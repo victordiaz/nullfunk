@@ -33,21 +33,74 @@ impl SampleData {
         self.left.len() as f32 / self.sample_rate.max(1) as f32
     }
 
-    /// Linearly interpolated stereo sample lookup at fractional frame position `pos`.
+    /// 4-point Catmull-Rom cubic interpolated stereo sample lookup at fractional frame position `pos`.
     pub fn sample_at(&self, pos: f64) -> Option<(f32, f32)> {
         if pos < 0.0 || self.left.is_empty() {
             return None;
         }
+        let len = self.left.len();
         let idx = pos as usize;
-        if idx >= self.left.len() {
+        if idx >= len {
             return None;
         }
-        let frac = (pos - idx as f64) as f32;
-        let next = (idx + 1).min(self.left.len() - 1);
-        let l = self.left[idx] + (self.left[next] - self.left[idx]) * frac;
-        let r = self.right[idx] + (self.right[next] - self.right[idx]) * frac;
+        let t = (pos - idx as f64) as f32;
+        let i0 = idx.saturating_sub(1);
+        let i1 = idx;
+        let i2 = (idx + 1).min(len - 1);
+        let i3 = (idx + 2).min(len - 1);
+        let l = catmull_rom(
+            self.left[i0],
+            self.left[i1],
+            self.left[i2],
+            self.left[i3],
+            t,
+        );
+        let r = catmull_rom(
+            self.right[i0],
+            self.right[i1],
+            self.right[i2],
+            self.right[i3],
+            t,
+        );
         Some((l, r))
     }
+
+    /// Stereo sample lookup with equal-power raised-cosine crossfade across `[loop_end - xfade, loop_end)`
+    /// into `[loop_start, loop_start + xfade)` for seamless acoustic sustain loops.
+    #[allow(dead_code)]
+    pub fn sample_at_looped(
+        &self,
+        pos: f64,
+        loop_start: f64,
+        loop_end: f64,
+        xfade_frames: f64,
+    ) -> Option<(f32, f32)> {
+        let base = self.sample_at(pos)?;
+        let xfade_start = loop_end - xfade_frames;
+        if xfade_frames > 1.0 && pos >= xfade_start && pos < loop_end {
+            let offset = pos - xfade_start;
+            let alpha = (offset / xfade_frames).clamp(0.0, 1.0) as f32;
+            let w_in = 0.5 - 0.5 * (std::f32::consts::PI * alpha).cos();
+            let w_out = 1.0 - w_in;
+            if let Some(loop_in) = self.sample_at(loop_start + offset) {
+                return Some((
+                    base.0 * w_out + loop_in.0 * w_in,
+                    base.1 * w_out + loop_in.1 * w_in,
+                ));
+            }
+        }
+        Some(base)
+    }
+}
+
+#[inline]
+fn catmull_rom(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * y1)
+        + (-y0 + y2) * t
+        + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2
+        + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,6 +134,7 @@ impl SampleBank {
         bank.insert(build_kick_909());
         bank.insert(build_kick_808());
         bank.insert(build_snare_909());
+        bank.insert(build_snare_808());
         bank.insert(build_clap_909());
         bank.insert(build_hat_closed());
         bank.insert(build_hat_open());
@@ -383,6 +437,43 @@ fn build_snare_909() -> SampleData {
     }
     SampleData {
         name: "snare-909".to_string(),
+        sample_rate: sr,
+        root_pitch: 38,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+fn build_snare_808() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 0.24) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    let mut seed_l = 0x8080_1234u32;
+    let mut seed_r = 0x8080_5678u32;
+    let mut prev_l = 0.0f32;
+    let mut prev_r = 0.0f32;
+    let mut p1 = 0.0f32;
+    let mut p2 = 0.0f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        // Classic TR-808 dual bridged-T resonant tones (~180 Hz & ~330 Hz) + snappy HP noise
+        p1 = (p1 + 180.0 / sr as f32).fract();
+        p2 = (p2 + 330.0 / sr as f32).fract();
+        let body = ((TAU * p1).sin() * 0.48 + (TAU * p2).sin() * 0.24) * (-t * 24.0).exp();
+        let nl = lcg_noise(&mut seed_l);
+        let nr = lcg_noise(&mut seed_r);
+        let hp_l = nl - prev_l * 0.82;
+        let hp_r = nr - prev_r * 0.82;
+        prev_l = nl;
+        prev_r = nr;
+        let snappy = (-t * 17.5).exp() * 0.65;
+        left.push(((body + hp_l * snappy) * 1.1).tanh() * 0.80);
+        right.push(((body + hp_r * snappy) * 1.1).tanh() * 0.80);
+    }
+    SampleData {
+        name: "snare-808".to_string(),
         sample_rate: sr,
         root_pitch: 38,
         source: "builtin".to_string(),
@@ -784,5 +875,42 @@ mod tests {
         assert!(bank.get("test-tone").is_some());
 
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn catmull_rom_interpolation_accurately_reconstructs_curved_waveform() {
+        let sr = 44_100u32;
+        let freq = 1_102.5f32; // ~40 samples per cycle, strong curvature between samples
+        let frames = 256usize;
+        let left: Vec<f32> = (0..frames)
+            .map(|i| (TAU * freq * i as f32 / sr as f32).sin())
+            .collect();
+        let sample = SampleData {
+            name: "sine-test".to_string(),
+            sample_rate: sr,
+            root_pitch: 69,
+            source: "test".to_string(),
+            right: left.clone(),
+            left,
+        };
+
+        let mut max_cubic_err = 0.0f32;
+        let mut max_lin_err = 0.0f32;
+        for step in 10..200 {
+            let pos = step as f64 + 0.37;
+            let expected = (TAU * freq * pos as f32 / sr as f32).sin();
+            let (interp_l, _) = sample.sample_at(pos).expect("valid sample");
+            let lin = sample.left[step] + (sample.left[step + 1] - sample.left[step]) * 0.37;
+            max_cubic_err = max_cubic_err.max((interp_l - expected).abs());
+            max_lin_err = max_lin_err.max((lin - expected).abs());
+        }
+        assert!(
+            max_cubic_err < 0.0005,
+            "expected Catmull-Rom error < 5e-4, got {max_cubic_err}"
+        );
+        assert!(
+            max_cubic_err < max_lin_err * 0.15,
+            "expected Catmull-Rom ({max_cubic_err}) to significantly outperform linear ({max_lin_err})"
+        );
     }
 }

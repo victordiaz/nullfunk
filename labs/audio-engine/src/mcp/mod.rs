@@ -17,7 +17,7 @@ use crate::engine::midi_in::MidiController;
 use crate::engine::synth;
 use crate::integrations::{f13, tavily};
 use crate::llm::{self, Backend};
-use crate::schema::{DjDirective, MusicPattern, NoteEvent};
+use crate::schema::{DjDirective, MusicPattern, NoteEvent, VALID_TRACK_ROLES};
 
 pub struct McpServer {
     engine: LiveEngine,
@@ -125,7 +125,7 @@ impl McpServer {
                             }
                         },
                         "serverInfo": {
-                            "name": "taktwerk",
+                            "name": "nullfunk-audio-engine",
                             "version": env!("CARGO_PKG_VERSION")
                         }
                     }
@@ -796,18 +796,205 @@ impl McpServer {
                 }
                 Ok(serde_json::to_value(radio)?)
             }
+            "get_radio_state" => {
+                let radio = self.engine.radio_snapshot()?;
+                Ok(serde_json::to_value(radio)?)
+            }
+            "apply_dj_directive" => {
+                let dir_val = args
+                    .get("directive")
+                    .cloned()
+                    .ok_or_else(|| anyhow!("missing required 'directive' DjDirective object"))?;
+                let parsed: DjDirective = serde_json::from_value(dir_val)
+                    .context("invalid 'directive' DjDirective object")?;
+                let clamped = parsed.clamped();
+                let radio = self.engine.apply_dj_directive(&clamped)?;
+                Ok(json!({
+                    "applied": clamped,
+                    "radio": radio
+                }))
+            }
+            "set_musical_context" => {
+                let applied_bpm = if let Some(bpm) = args.get("bpm").and_then(Value::as_f64) {
+                    Some(self.engine.set_bpm((bpm as f32).clamp(40.0, 240.0))?)
+                } else {
+                    None
+                };
+                let applied_swing = if let Some(swing) = args.get("swing").and_then(Value::as_f64) {
+                    Some(self.engine.set_swing((swing as f32).clamp(0.0, 0.45))?)
+                } else {
+                    None
+                };
+                let mode = args.get("mode").and_then(Value::as_str);
+                let radio = if let Some(mode_str) = mode {
+                    self.engine.set_key_mode(mode_str)?
+                } else {
+                    self.engine.radio_snapshot()?
+                };
+                Ok(json!({
+                    "bpm": applied_bpm,
+                    "swing": applied_swing,
+                    "mode": mode,
+                    "radio": radio
+                }))
+            }
+            "set_stem_mix" => {
+                let role = req_str(&args, "role")?.trim().to_lowercase();
+                if !VALID_TRACK_ROLES.contains(&role.as_str()) {
+                    bail!(
+                        "invalid role '{role}' (expected one of: {})",
+                        VALID_TRACK_ROLES.join(", ")
+                    );
+                }
+                let mute = args.get("mute").and_then(Value::as_bool);
+                let solo = args.get("solo").and_then(Value::as_bool);
+                let volume = args
+                    .get("volume")
+                    .and_then(Value::as_f64)
+                    .map(|v| (v as f32).clamp(0.0, 1.5));
+                let filter_cutoff = args
+                    .get("filter_cutoff")
+                    .and_then(Value::as_f64)
+                    .map(|v| (v as f32).clamp(80.0, 18_000.0));
+
+                let snap = self.engine.snapshot()?;
+                let mut matched_tracks = Vec::new();
+                for track in &snap.tracks {
+                    if track_matches_role(&track.id, &track.name, &role) {
+                        self.engine.update_track(
+                            &track.id,
+                            volume,
+                            None,
+                            mute,
+                            solo,
+                            filter_cutoff,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )?;
+                        matched_tracks.push(track.id.clone());
+                    }
+                }
+                let radio = self.engine.radio_snapshot()?;
+                Ok(json!({
+                    "role": role,
+                    "matched_tracks": matched_tracks,
+                    "radio": radio
+                }))
+            }
+            "trigger_transition" => {
+                let style = req_str(&args, "style")?;
+                match style {
+                    "breakdown_drop_drums" => {
+                        let snap = self.engine.snapshot()?;
+                        for track in &snap.tracks {
+                            if track_matches_role(&track.id, &track.name, "drums") {
+                                self.engine.update_track(
+                                    &track.id,
+                                    None,
+                                    None,
+                                    Some(true),
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                )?;
+                            }
+                        }
+                        self.engine.set_master_fx(
+                            None,
+                            None,
+                            Some(FilterMode::LowPass),
+                            Some(900.0),
+                            Some(0.42),
+                            Some(0.55),
+                            None,
+                            None,
+                            Some(0.62),
+                            None,
+                        )?;
+                    }
+                    "filter_sweep_down" => {
+                        self.engine.set_master_fx(
+                            None,
+                            None,
+                            Some(FilterMode::LowPass),
+                            Some(650.0),
+                            Some(0.55),
+                            Some(0.50),
+                            None,
+                            None,
+                            Some(0.58),
+                            None,
+                        )?;
+                    }
+                    "filter_sweep_up" => {
+                        let snap = self.engine.snapshot()?;
+                        for track in &snap.tracks {
+                            if track_matches_role(&track.id, &track.name, "drums") {
+                                self.engine.update_track(
+                                    &track.id,
+                                    None,
+                                    None,
+                                    Some(false),
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                    None,
+                                )?;
+                            }
+                        }
+                        self.engine.set_master_fx(
+                            None,
+                            None,
+                            Some(FilterMode::LowPass),
+                            Some(14_500.0),
+                            Some(0.15),
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )?;
+                    }
+                    "static_dial_sweep" => {
+                        self.engine
+                            .set_endless_params(None, None, None, Some(0.45), None)?;
+                        if let Some(target_mhz) =
+                            args.get("target_frequency_mhz").and_then(Value::as_f64)
+                        {
+                            let clamped_mhz = (target_mhz as f32).clamp(87.5, 108.0);
+                            self.engine.tune_frequency(clamped_mhz)?;
+                        }
+                    }
+                    "evolve_now" => {
+                        self.engine.mutate_now()?;
+                    }
+                    other => bail!(
+                        "unknown transition style '{other}' (expected breakdown_drop_drums, filter_sweep_down, filter_sweep_up, static_dial_sweep, evolve_now)"
+                    ),
+                }
+                let radio = self.engine.radio_snapshot()?;
+                Ok(json!({
+                    "style": style,
+                    "radio": radio
+                }))
+            }
             "direct_radio_dj" => {
                 let snap = self.engine.snapshot()?;
                 let current_mhz = snap.radio.frequency_mhz;
                 let state_summary = format!(
-                    "{:.1} MHz {}, {}, {:.0} BPM, {}, energy={:.2}, bar={}",
+                    "{:.1} MHz | {} | {:.0} BPM | {} | energy={:.2} | weather=clear",
                     snap.radio.frequency_mhz,
-                    snap.radio.station_name,
                     snap.radio.current_genre.as_str(),
                     snap.transport.bpm,
                     snap.radio.current_key,
-                    snap.radio.energy,
-                    snap.radio.bar_counter
+                    snap.radio.energy
                 );
                 let mut swapped: Option<(String, SynthPatch)> = None;
                 let directive = if let Some(dir_val) = args.get("directive") {
@@ -909,6 +1096,26 @@ fn parse_patch_from_args(args: &Value) -> Result<SynthPatch> {
         other => bail!(
             "unknown patch '{other}' (expected drums, acid_bass, supersaw, warm_pad, electric_piano, fm_bell, sampler)"
         ),
+    }
+}
+
+fn track_matches_role(track_id: &str, track_name: &str, role: &str) -> bool {
+    let id_l = track_id.to_lowercase();
+    let name_l = track_name.to_lowercase();
+    let matches_any = |needles: &[&str]| {
+        needles
+            .iter()
+            .any(|n| id_l.contains(n) || name_l.contains(n))
+    };
+    match role {
+        "drums" => matches_any(&["drum", "perc", "kick", "kit"]),
+        "bass" => matches_any(&["bass", "sub", "acid", "808"]),
+        "chords" => matches_any(&["chord", "keys", "piano", "rhodes", "epiano", "harp"]),
+        "pad" => matches_any(&["pad", "atmos", "string", "drone", "organ", "glass"]),
+        "arp" => matches_any(&["arp", "pluck", "marimba", "kalimba", "chime", "glock"]),
+        "lead" => matches_any(&["lead", "melody", "flute", "sax", "solo"]),
+        "dub-stab" => matches_any(&["dub-stab", "dub_stab", "stab"]),
+        _ => id_l == role || name_l == role,
     }
 }
 
@@ -1273,8 +1480,81 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "get_radio_state",
+            "description": "Return the compact RadioSnapshot JSON (frequency, station, genre, key, energy, mutation_rate, DSP overlays, macros, and meters) without clip note arrays or sample lists — ideal for small SLM context windows.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "apply_dj_directive",
+            "description": "Pure deterministic radio control: validate and clamp a canonical DjDirective JSON object and apply it directly to the live audio engine.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "directive": {
+                        "type": "object",
+                        "description": "Canonical 17-field DjDirective JSON object"
+                    }
+                },
+                "required": ["directive"]
+            }
+        },
+        {
+            "name": "set_musical_context",
+            "description": "Update tempo (bpm), groove swing, and/or modal scale (minor, major, dorian, phrygian, lydian, mixolydian, pentatonic) smoothly on the active radio station.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bpm": { "type": "number", "minimum": 40, "maximum": 240 },
+                    "swing": { "type": "number", "minimum": 0.0, "maximum": 0.45 },
+                    "mode": { "type": "string", "description": "Modal scale name e.g. 'dorian', 'phrygian', 'lydian', 'mixolydian', 'minor pentatonic', 'minor', 'major'" }
+                }
+            }
+        },
+        {
+            "name": "set_stem_mix",
+            "description": "Role-based stem mixing for the live radio session: mute, solo, adjust volume (0.0..1.5), or sweep filter_cutoff (80..18000 Hz) for all tracks matching a musical role.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "role": {
+                        "type": "string",
+                        "enum": ["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"]
+                    },
+                    "mute": { "type": "boolean" },
+                    "solo": { "type": "boolean" },
+                    "volume": { "type": "number", "minimum": 0.0, "maximum": 1.5 },
+                    "filter_cutoff": { "type": "number", "minimum": 80.0, "maximum": 18000.0 }
+                },
+                "required": ["role"]
+            }
+        },
+        {
+            "name": "trigger_transition",
+            "description": "Execute a deterministic DJ transition macro: breakdown_drop_drums, filter_sweep_down, filter_sweep_up, static_dial_sweep (with optional target_frequency_mhz), or evolve_now.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "style": {
+                        "type": "string",
+                        "enum": [
+                            "breakdown_drop_drums",
+                            "filter_sweep_down",
+                            "filter_sweep_up",
+                            "static_dial_sweep",
+                            "evolve_now"
+                        ]
+                    },
+                    "target_frequency_mhz": { "type": "number", "minimum": 87.5, "maximum": 108.0 }
+                },
+                "required": ["style"]
+            }
+        },
+        {
             "name": "direct_radio_dj",
-            "description": "Steer the autonomous radio DJ with a natural-language prompt (supports modal scales like 'D dorian', 'F lydian', mood/space words, 'no drums', and instrument swaps like 'baroque flute' or 'marimba') OR a raw DjDirective JSON object.",
+            "description": "Steer the autonomous radio DJ with a natural-language prompt (supports modal scales like 'D dorian', 'F lydian', mood/space words, 'no drums', and instrument swaps like 'baroque flute' or 'marimba') OR a raw DjDirective JSON object. Note: apply_dj_directive is preferred for pure deterministic control from labs/radio-director.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1325,7 +1605,10 @@ mod tests {
             }))
             .await
             .expect("init response");
-        assert_eq!(init["result"]["serverInfo"]["name"], "taktwerk");
+        assert_eq!(
+            init["result"]["serverInfo"]["name"],
+            "nullfunk-audio-engine"
+        );
 
         let list = server
             .handle_request(json!({
@@ -1498,5 +1781,120 @@ mod tests {
             .await
             .expect("mutate_radio response");
         assert_eq!(mutate_resp["result"]["isError"], false);
+
+        // Verify the 5 deterministic radio-director MCP tools
+        let radio_state = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_radio_state",
+                    "arguments": {}
+                }
+            }))
+            .await
+            .expect("get_radio_state response");
+        assert_eq!(radio_state["result"]["isError"], false);
+
+        let apply_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 13,
+                "method": "tools/call",
+                "params": {
+                    "name": "apply_dj_directive",
+                    "arguments": {
+                        "directive": {
+                            "station_name": "BUNKER 04 // BERLIN DUST",
+                            "dj_log": "Rain tapping the solar array. Keeping the drums off until the fog clears.",
+                            "genre": "berlin-techno",
+                            "frequency_mhz": 94.2,
+                            "bpm": 132,
+                            "key": "F minor",
+                            "energy": 0.72,
+                            "mutation_rate": 0.45,
+                            "filter_mode": "low_pass",
+                            "filter_cutoff": 4200.0,
+                            "filter_resonance": 0.35,
+                            "radio_static": 0.12,
+                            "tape_wear": 0.25,
+                            "delay_mix": 0.38,
+                            "reverb_mix": 0.30,
+                            "transition_bars": 4,
+                            "muted_roles": []
+                        }
+                    }
+                }
+            }))
+            .await
+            .expect("apply_dj_directive response");
+        assert_eq!(apply_resp["result"]["isError"], false);
+
+        let ctx_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 14,
+                "method": "tools/call",
+                "params": {
+                    "name": "set_musical_context",
+                    "arguments": {
+                        "bpm": 128.0,
+                        "swing": 0.12,
+                        "mode": "dorian"
+                    }
+                }
+            }))
+            .await
+            .expect("set_musical_context response");
+        assert_eq!(ctx_resp["result"]["isError"], false);
+
+        let mix_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 15,
+                "method": "tools/call",
+                "params": {
+                    "name": "set_stem_mix",
+                    "arguments": {
+                        "role": "drums",
+                        "mute": true,
+                        "volume": 0.8,
+                        "filter_cutoff": 2200.0
+                    }
+                }
+            }))
+            .await
+            .expect("set_stem_mix response");
+        assert_eq!(mix_resp["result"]["isError"], false);
+
+        for (req_id, style, freq) in [
+            (16, "breakdown_drop_drums", None),
+            (17, "filter_sweep_down", None),
+            (18, "filter_sweep_up", None),
+            (19, "static_dial_sweep", Some(95.6)),
+            (20, "evolve_now", None),
+        ] {
+            let mut arguments = json!({ "style": style });
+            if let Some(f) = freq {
+                arguments["target_frequency_mhz"] = json!(f);
+            }
+            let trans_resp = server
+                .handle_request(json!({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "trigger_transition",
+                        "arguments": arguments
+                    }
+                }))
+                .await
+                .expect("trigger_transition response");
+            assert_eq!(
+                trans_resp["result"]["isError"], false,
+                "trigger_transition style '{style}' failed"
+            );
+        }
     }
 }

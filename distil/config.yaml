@@ -17,40 +17,47 @@ synthgen:
   output_is_json: true
   train_generation_target: 1500
   validation_instructions: >-
-    Check the generated DjDirective JSON against the prompt and NULLFUNK NF-01 schema rules.
+    Check the generated DjDirective JSON against the State/Request prompt and NULLFUNK NF-01 schema rules.
     Reject the example if:
-    (1) the output is not valid raw JSON or contains markdown code fences or commentary;
-    (2) any of the 17 required fields (station_name, dj_log, genre, frequency_mhz, bpm, key,
+    (1) the input does not follow "State: <freq> MHz | <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <...>";
+    (2) the output is not valid raw JSON or contains markdown code fences or commentary;
+    (3) any of the 17 required fields (station_name, dj_log, genre, frequency_mhz, bpm, key,
         energy, mutation_rate, filter_mode, filter_cutoff, filter_resonance, radio_static,
         tape_wear, delay_mix, reverb_mix, transition_bars, muted_roles) is missing;
-    (3) station_name is empty or > 64 chars, or dj_log is empty or > 200 chars;
-    (4) genre is not one of berlin-techno, acid-house, melodic-techno, dub-techno, house,
+    (4) station_name is empty or > 64 chars, or dj_log is empty or > 200 chars, or dj_log narrates
+        technical audio/DSP terms (BPM, cutoff, resonance, Hz, filter);
+    (5) genre is not one of berlin-techno, acid-house, melodic-techno, dub-techno, house,
         lofi-hiphop, dubstep, trap, drum-and-bass, synthwave, rock, jazz, classical, ambient;
-    (5) any numeric field is out of bounds: frequency_mhz (87.5..=108.0), bpm (55..=180),
+    (6) any numeric field is out of bounds: frequency_mhz (87.5..=108.0), bpm (55..=180),
         energy/mutation_rate/radio_static/tape_wear/delay_mix/reverb_mix (0.0..=1.0),
         filter_cutoff (80.0..=18000.0), filter_resonance (0.0..=0.85), transition_bars (1..=8);
-    (6) filter_mode is not low_pass, high_pass, band_pass, or notch, or muted_roles contains
+    (7) filter_mode is not low_pass, high_pass, band_pass, or notch, or muted_roles contains
         any value outside drums, bass, chords, pad, arp, lead, dub-stab;
-    (7) the directive ignores explicit listener instructions (e.g. requested breakdown, genre,
-        BPM, filter sweep, static, or tape wear).
+    (8) the directive ignores explicit listener instructions (e.g. requested breakdown, genre,
+        modal scale, static, tape wear, or keeping the current station on tactical edits).
   mutators:
     - name: scenario
       values:
-        - "a post-apocalyptic weather or wasteland scene prompt (ash rain, dust storm, solar flare, rusted cranes at sunrise, underground bunker)"
-        - "a tactical live-DJ control prompt (drop drums for breakdown, sweep filter down, crank resonance, mute bass, solo pads, spike radio static)"
-        - "an AUTO-DJ SHIFT transition prompt moving smoothly from a current station (frequency, genre, BPM, energy) into a complementary next station"
-        - "a concise mood or activity request (late-night coding in a shelter, scavenging run, midnight highway patrol, quiet watchtower)"
-      target_distribution: [3, 3, 3, 2]
+        - "an emotional late-night survivor prompt (insomnia at 3 AM, waiting out a storm, repairing shelter gear, asking for warmth or memory of before)"
+        - "a wasteland weather or ionosphere cue (ash rain, solar Kp=7 geomagnetic storm, cold dawn over rusted cranes, dust storm clearing)"
+        - "a tactical single-station edit preserving the current frequency and genre (drop drums for breakdown, strip to chords and echo, open up the room)"
+        - "an AUTO-DJ SHIFT transition moving smoothly in key/BPM/energy from the current station to an adjacent or related station"
+      target_distribution: [3, 3, 3, 3]
     - name: genre_family
       values:
-        - "underground club electronics (berlin-techno, dub-techno, acid-house, melodic-techno, house)"
-        - "high-intensity bass and breakbeats (drum-and-bass, dubstep, trap)"
-        - "warm dusty downtempo and organic textures (lofi-hiphop, jazz, ambient, classical)"
-        - "retro and gritty analog broadcasts (synthwave, rock)"
-      target_distribution: [4, 3, 3, 2]
+        - "underground club electronics (berlin-techno 94.2, dub-techno 95.6, acid-house 97.1, house 98.5, melodic-techno 100.1)"
+        - "high-intensity bass and breakbeats (trap 104.8, dubstep 106.3, drum-and-bass 107.7)"
+        - "warm dusty downtempo and organic textures (ambient 88.1, classical 89.7, lofi-hiphop 91.3, jazz 92.8)"
+        - "retro and gritty analog broadcasts (synthwave 101.7, rock 103.2)"
+      target_distribution: [4, 3, 4, 2]
+    - name: modal_color
+      values:
+        - "standard minor or major keys (F minor, C major, A minor, D minor, G minor, Eb major)"
+        - "expressive modal scales (D dorian, E phrygian, F lydian, C mixolydian, A minor pentatonic)"
+      target_distribution: [3, 2]
     - name: signal_condition
       values:
         - "clean bunker relay with low radio_static (0.05-0.15) and subtle tape_wear (0.15-0.30)"
-        - "weathered cassette broadcast with warm tape_wear (0.50-0.85) and gentle low-pass rolloff"
+        - "weathered cassette broadcast with warm tape_wear (0.45-0.80) and gentle low-pass rolloff"
         - "storm or solar interference with elevated radio_static (0.35-0.75) and dramatic filter_mode"
       target_distribution: [3, 3, 2]

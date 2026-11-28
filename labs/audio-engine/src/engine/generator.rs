@@ -516,6 +516,13 @@ fn markov_progression(genre: LiveGenre, bars: u8, rng: &mut Rng, seed: u64) -> V
     out
 }
 
+/// Public Markov-chain harmonic progression generator so all tracks in a session
+/// or live bar-block share the exact same bar-by-bar chord degrees.
+pub fn generate_chord_progression(genre: LiveGenre, bars: u8, seed: u64) -> Vec<usize> {
+    let mut rng = Rng::new(seed);
+    markov_progression(genre, bars.clamp(1, 8), &mut rng, seed)
+}
+
 /// Classical/jazz smooth voice leading: maps chord degrees to pitches (`48..=79`) that minimize
 /// total pitch motion from `prev_chord` (preserving common tones and avoiding jarring jumps).
 fn voice_lead_chord<F>(prev_chord: &[u8], target_degs: &[usize], scale_note: &F) -> Vec<u8>
@@ -561,6 +568,20 @@ pub fn generate_role_clip(
     bars: u8,
     seed: u64,
 ) -> Clip {
+    let prog = generate_chord_progression(genre, bars, seed);
+    generate_role_clip_with_progression(genre, role, key, bars, seed, &prog)
+}
+
+/// Generate a fresh, musically coherent single clip for `role` using a shared chord `progression`
+/// so Bass, Chords, Pad, Arp, Lead, and DubStab stay harmonically locked on every bar.
+pub fn generate_role_clip_with_progression(
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bars: u8,
+    seed: u64,
+    progression: &[usize],
+) -> Clip {
     let bars = bars.clamp(1, 8);
     let (bass_root, scale) = parse_key(key);
     let mut rng = Rng::new(seed);
@@ -572,8 +593,13 @@ pub fn generate_role_clip(
         (i16::from(bass_root) + oct * 12 + i16::from(scale[deg])).clamp(24, 96) as u8
     };
 
-    // Markov-chain functional progression so harmony breathes and evolves continuously
-    let prog = markov_progression(genre, bars, &mut rng, seed);
+    let fallback_prog;
+    let prog: &[usize] = if progression.is_empty() {
+        fallback_prog = generate_chord_progression(genre, bars, seed);
+        &fallback_prog
+    } else {
+        progression
+    };
     let mut prev_chord_pitches: Vec<u8> = Vec::new();
 
     for bar in 0..u16::from(bars) {
@@ -645,13 +671,31 @@ pub fn generate_role_clip(
                     });
                     for s in 0..16u16 {
                         if s % 2 == 0 || (bar % 2 == 1 && s >= 11) {
+                            let accent = if s == 0 {
+                                88
+                            } else if s % 4 == 0 {
+                                78
+                            } else if s % 2 == 0 {
+                                60
+                            } else {
+                                44
+                            };
                             notes.push(NoteEvent {
                                 step: b + s,
-                                pitch: 42,
-                                velocity: if s % 4 == 0 { 84 } else { 58 },
+                                pitch: if s == 14 && rng.chance(40) { 44 } else { 42 },
+                                velocity: accent,
                                 duration_steps: 1,
                             });
                         }
+                    }
+                    // Subtle ghost snare before beat 3
+                    if rng.chance(45) {
+                        notes.push(NoteEvent {
+                            step: b + 7,
+                            pitch: 38,
+                            velocity: 38,
+                            duration_steps: 1,
+                        });
                     }
                 }
                 LiveGenre::DrumAndBass => {
@@ -659,7 +703,7 @@ pub fn generate_role_clip(
                         notes.push(NoteEvent {
                             step: b + k,
                             pitch: 36,
-                            velocity: 122,
+                            velocity: if k == 0 { 124 } else { 114 },
                             duration_steps: 1,
                         });
                     }
@@ -675,21 +719,36 @@ pub fn generate_role_clip(
                         notes.push(NoteEvent {
                             step: b + s,
                             pitch: 38,
-                            velocity: 118,
+                            velocity: if s == 4 { 120 } else { 114 },
                             duration_steps: 1,
                         });
                     }
+                    // Classic DnB ghost snare shuffle
                     notes.push(NoteEvent {
                         step: b + 7,
                         pitch: 38,
-                        velocity: 62,
+                        velocity: 52,
                         duration_steps: 1,
                     });
+                    if rng.chance(60) {
+                        notes.push(NoteEvent {
+                            step: b + 9,
+                            pitch: 38,
+                            velocity: 42,
+                            duration_steps: 1,
+                        });
+                    }
                     for h in (0..16u16).step_by(2) {
                         notes.push(NoteEvent {
                             step: b + h,
-                            pitch: if h == 14 { 46 } else { 42 },
-                            velocity: if h % 4 == 0 { 86 } else { 62 },
+                            pitch: if h == 14 {
+                                46
+                            } else if h == 6 && rng.chance(40) {
+                                44
+                            } else {
+                                42
+                            },
+                            velocity: if h % 4 == 0 { 86 } else { 58 },
                             duration_steps: 1,
                         });
                     }
@@ -700,7 +759,7 @@ pub fn generate_role_clip(
                         notes.push(NoteEvent {
                             step: b + k,
                             pitch: 36,
-                            velocity: 120,
+                            velocity: if k == 0 || k == 8 { 122 } else { 108 },
                             duration_steps: 1,
                         });
                     }
@@ -709,6 +768,15 @@ pub fn generate_role_clip(
                             step: b + s,
                             pitch: 38,
                             velocity: 124,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Ghost snare on step 15 for live-drummer push
+                    if bar != 3 && rng.chance(40) {
+                        notes.push(NoteEvent {
+                            step: b + 15,
+                            pitch: 38,
+                            velocity: 44,
                             duration_steps: 1,
                         });
                     }
@@ -727,25 +795,37 @@ pub fn generate_role_clip(
                         notes.push(NoteEvent {
                             step: b + h,
                             pitch: if bar >= 2 { 51 } else { 42 },
-                            velocity: if h % 4 == 0 { 92 } else { 70 },
+                            velocity: if h == 0 {
+                                96
+                            } else if h % 4 == 0 {
+                                88
+                            } else {
+                                66
+                            },
                             duration_steps: 1,
                         });
                     }
                 }
                 LiveGenre::Jazz => {
-                    // Swung jazz ride pattern (ding-ding-a-ding) + feather kick + rimshot comping
+                    // Swung jazz ride pattern (ding-ding-a-ding) + feather kick + cajon/conga/shaker comping
                     for &r in &[0u16, 4, 6, 8, 12, 14] {
                         notes.push(NoteEvent {
                             step: b + r,
                             pitch: 51,
-                            velocity: if r % 4 == 0 { 84 } else { 62 },
+                            velocity: if r == 0 || r == 8 {
+                                84
+                            } else if r % 4 == 0 {
+                                76
+                            } else {
+                                56
+                            },
                             duration_steps: 2,
                         });
                     }
                     notes.push(NoteEvent {
                         step: b,
-                        pitch: 36,
-                        velocity: 68,
+                        pitch: if bar % 2 == 1 { 35 } else { 36 }, // cajon-bass / feather kick
+                        velocity: 66,
                         duration_steps: 1,
                     });
                     notes.push(NoteEvent {
@@ -763,8 +843,33 @@ pub fn generate_role_clip(
                     if rng.chance(65) {
                         notes.push(NoteEvent {
                             step: b + 10,
-                            pitch: 37,
-                            velocity: 72,
+                            pitch: 37, // cajon-tap
+                            velocity: 68,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Organic shaker & conga brushwork accents
+                    if rng.chance(55) {
+                        notes.push(NoteEvent {
+                            step: b + 2,
+                            pitch: 44, // real-shaker
+                            velocity: 44,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(45) {
+                        notes.push(NoteEvent {
+                            step: b + 14,
+                            pitch: if bar % 2 == 0 { 43 } else { 45 }, // conga-low / conga-high
+                            velocity: 50,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(38) {
+                        notes.push(NoteEvent {
+                            step: b + 7,
+                            pitch: 38, // ghost snare
+                            velocity: 36,
                             duration_steps: 1,
                         });
                     }
@@ -780,8 +885,8 @@ pub fn generate_role_clip(
                     for &k in kicks {
                         notes.push(NoteEvent {
                             step: b + k,
-                            pitch: 36,
-                            velocity: if k == 0 { 98 } else { 82 },
+                            pitch: if k == 7 || k == 3 { 35 } else { 36 }, // cajon-bass ghost kick
+                            velocity: if k == 0 { 98 } else { 78 },
                             duration_steps: 1,
                         });
                     }
@@ -790,36 +895,58 @@ pub fn generate_role_clip(
                         notes.push(NoteEvent {
                             step: b + s,
                             pitch: if groove == 2 && s == 4 { 39 } else { 38 },
-                            velocity: 88,
+                            velocity: if s == 4 { 90 } else { 84 },
                             duration_steps: 1,
                         });
                     }
-                    // Organic dusty shaker + ghost hats + occasional soft conga/rim
+                    // Soft ghost snare on 15 or 9 for J Dilla pocket feel
+                    if rng.chance(50) {
+                        notes.push(NoteEvent {
+                            step: b + if bar % 2 == 0 { 15 } else { 9 },
+                            pitch: 38,
+                            velocity: 36,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Organic dusty real-shaker + metric-accented hats
                     for h in (0..16u16).step_by(2) {
                         if rng.chance(85) {
                             notes.push(NoteEvent {
                                 step: b + h,
                                 pitch: if h % 4 == 2 { 44 } else { 42 },
-                                velocity: if h % 4 == 0 { 66 } else { 44 },
+                                velocity: if h == 0 || h == 8 {
+                                    68
+                                } else if h % 4 == 0 {
+                                    58
+                                } else {
+                                    40
+                                },
                                 duration_steps: 1,
                             });
                         }
                     }
-                    if rng.chance(55) {
+                    // Occasional warm cajon-tap / conga / clave percussion color
+                    if rng.chance(60) {
+                        let perc_pitch = match (bar + seed as u16) % 4 {
+                            0 => 37, // cajon-tap
+                            1 => 43, // conga-low
+                            2 => 45, // conga-high
+                            _ => 50, // clave-808
+                        };
                         notes.push(NoteEvent {
                             step: b + if bar % 2 == 0 { 14 } else { 6 },
-                            pitch: if rng.chance(50) { 37 } else { 43 },
-                            velocity: 54,
+                            pitch: perc_pitch,
+                            velocity: 52,
                             duration_steps: 1,
                         });
                     }
                 }
                 LiveGenre::Ambient | LiveGenre::Classical => {
-                    // Subtle organic minimal pulse (soft rim + dusty shaker + distant conga)
+                    // Subtle organic minimal pulse (cajon-bass + cajon-tap + real-shaker + distant conga/clave)
                     if bar % 2 == 0 {
                         notes.push(NoteEvent {
                             step: b,
-                            pitch: 36,
+                            pitch: 35, // cajon-bass
                             velocity: 48,
                             duration_steps: 1,
                         });
@@ -827,7 +954,7 @@ pub fn generate_role_clip(
                     if rng.chance(65) {
                         notes.push(NoteEvent {
                             step: b + 10,
-                            pitch: 37,
+                            pitch: 37, // cajon-tap
                             velocity: 40,
                             duration_steps: 1,
                         });
@@ -835,8 +962,24 @@ pub fn generate_role_clip(
                     if rng.chance(55) {
                         notes.push(NoteEvent {
                             step: b + 6,
-                            pitch: 44,
+                            pitch: 44, // real-shaker
                             velocity: 36,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(40) {
+                        notes.push(NoteEvent {
+                            step: b + 14,
+                            pitch: if bar % 2 == 0 { 43 } else { 45 }, // conga-low / conga-high
+                            velocity: 38,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(28) {
+                        notes.push(NoteEvent {
+                            step: b + 3,
+                            pitch: 50, // clave-808
+                            velocity: 34,
                             duration_steps: 1,
                         });
                     }
@@ -1370,11 +1513,21 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
         ],
     };
 
+    // Shared harmonic progression across ALL tracks so Bass, Chords, Pad, Arp, and Lead never clash!
+    let shared_prog = generate_chord_progression(genre, 4, seed);
+
     let tracks = roles
         .iter()
         .enumerate()
         .map(|(i, &(name, role, ch))| {
-            let clip = generate_role_clip(genre, role, key, 4, seed.wrapping_add(i as u64 * 97));
+            let clip = generate_role_clip_with_progression(
+                genre,
+                role,
+                key,
+                4,
+                seed.wrapping_add(i as u64 * 97),
+                &shared_prog,
+            );
             Track {
                 name: name.to_string(),
                 instrument: role.to_instrument(),
@@ -1405,89 +1558,90 @@ pub struct RadioStation {
 }
 
 /// All 14 `LiveGenre`s mapped across the analog FM dial (87.5..=108.0 MHz).
+/// Unified 1:1 with `ARCHITECTURE.md` and `distil/` station frequencies.
 pub const RADIO_STATIONS: &[RadioStation] = &[
     RadioStation {
         frequency_mhz: 88.1,
         genre: LiveGenre::Ambient,
-        name: "ASHES AMBIENT",
+        name: "DRIFTWOOD 88 // ASH AMBIENT",
         default_key: "D minor",
     },
     RadioStation {
-        frequency_mhz: 89.5,
+        frequency_mhz: 89.7,
         genre: LiveGenre::Classical,
-        name: "VAULT CHAMBER CLASSICAL",
+        name: "CONSERVATORY RUIN // CHAMBER FM",
         default_key: "C minor",
     },
     RadioStation {
-        frequency_mhz: 90.9,
+        frequency_mhz: 91.3,
         genre: LiveGenre::LofiHiphop,
-        name: "SPREE RAIN LO-FI",
+        name: "RUSTY TAPE // LO-FI SHELTER",
         default_key: "C major",
     },
     RadioStation {
-        frequency_mhz: 92.3,
+        frequency_mhz: 92.8,
         genre: LiveGenre::Jazz,
-        name: "RUINS JAZZ",
+        name: "VELVET BUNKER // SMOKE JAZZ",
         default_key: "G minor",
     },
     RadioStation {
-        frequency_mhz: 93.7,
-        genre: LiveGenre::DubTechno,
-        name: "SUBWAY DUB",
-        default_key: "F minor",
-    },
-    RadioStation {
-        frequency_mhz: 95.1,
+        frequency_mhz: 94.2,
         genre: LiveGenre::BerlinTechno,
-        name: "BUNKER 04 TECHNO",
+        name: "BUNKER 04 // BERLIN DUST",
         default_key: "F minor",
     },
     RadioStation {
-        frequency_mhz: 96.5,
+        frequency_mhz: 95.6,
+        genre: LiveGenre::DubTechno,
+        name: "SUB-BASEMENT // DUB ECHO",
+        default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 97.1,
         genre: LiveGenre::AcidHouse,
-        name: "ACID FALLOUT",
+        name: "ACID REACTOR // 303 SECTOR",
         default_key: "A minor",
     },
     RadioStation {
-        frequency_mhz: 97.9,
+        frequency_mhz: 98.5,
         genre: LiveGenre::House,
-        name: "RUST BELT HOUSE",
+        name: "SOLAR ROOFTOP // WAREHOUSE FM",
         default_key: "D minor",
     },
     RadioStation {
-        frequency_mhz: 99.3,
+        frequency_mhz: 100.1,
         genre: LiveGenre::MelodicTechno,
-        name: "IRON HORIZON MELODIC",
+        name: "HORIZON RELAY // MELODIC PULSE",
         default_key: "E minor",
     },
     RadioStation {
-        frequency_mhz: 100.7,
+        frequency_mhz: 101.7,
         genre: LiveGenre::Synthwave,
-        name: "NEON WASTELAND",
+        name: "NEON WASTELAND // OUTRUN 84",
         default_key: "A minor",
     },
     RadioStation {
-        frequency_mhz: 102.1,
+        frequency_mhz: 103.2,
         genre: LiveGenre::Rock,
-        name: "OUTPOST ROCK",
+        name: "IRON BRIDGE // GRIT ROCK",
         default_key: "E minor",
     },
     RadioStation {
-        frequency_mhz: 103.5,
+        frequency_mhz: 104.8,
         genre: LiveGenre::Trap,
-        name: "FALLOUT 808 TRAP",
+        name: "CONCRETE SUB // 808 TRAP",
         default_key: "C minor",
     },
     RadioStation {
-        frequency_mhz: 104.9,
+        frequency_mhz: 106.3,
         genre: LiveGenre::Dubstep,
-        name: "REACTOR DUBSTEP",
+        name: "FAULTLINE // WOBBLE DUB",
         default_key: "F minor",
     },
     RadioStation {
-        frequency_mhz: 106.7,
+        frequency_mhz: 107.7,
         genre: LiveGenre::DrumAndBass,
-        name: "SOLAR DNB",
+        name: "SOLAR FLARE // BREAKCORE DNB",
         default_key: "G minor",
     },
 ];
@@ -1498,7 +1652,7 @@ pub fn station_for_frequency(mhz: f32) -> (LiveGenre, &'static str, f32) {
     let clamped = if mhz.is_finite() {
         mhz.clamp(87.5, 108.0)
     } else {
-        95.1
+        94.2
     };
     let mut best = &RADIO_STATIONS[0];
     let mut best_dist = (clamped - best.frequency_mhz).abs();
@@ -1519,7 +1673,7 @@ pub fn station_info_for_genre(genre: LiveGenre) -> &'static RadioStation {
     RADIO_STATIONS
         .iter()
         .find(|s| s.genre == genre)
-        .unwrap_or(&RADIO_STATIONS[5])
+        .unwrap_or(&RADIO_STATIONS[4])
 }
 
 /// Canonical FM frequency for a given `LiveGenre`.
@@ -1537,7 +1691,7 @@ fn mix_u64(mut x: u64) -> u64 {
 /// Procedurally evolve a clip for a monotonic `bar_index: u64` so the endless audio engine
 /// continuously drifts (fills, velocity humanization, scale-locked melodic drift, octave jumps,
 /// harmonic inversions, and energy-scaled density) and never repeats identically.
-#[allow(clippy::too_many_arguments)]
+#[allow(dead_code, clippy::too_many_arguments)]
 pub fn evolve_track_clip(
     genre: LiveGenre,
     role: TrackRole,
@@ -1547,6 +1701,35 @@ pub fn evolve_track_clip(
     energy: f32,
     mutation_rate: f32,
     seed: u64,
+) -> Clip {
+    let bar_seed = mix_u64(seed ^ bar_index.wrapping_mul(0x517C_C1B7_2722_0A95));
+    let prog = generate_chord_progression(genre, bars.clamp(1, 8), bar_seed);
+    evolve_track_clip_with_progression(
+        genre,
+        role,
+        key,
+        bar_index,
+        bars,
+        energy,
+        mutation_rate,
+        seed,
+        &prog,
+    )
+}
+
+/// Procedurally evolve a clip using a shared harmonic `progression` so all tracks stay
+/// harmonically synchronized across bar boundaries.
+#[allow(clippy::too_many_arguments)]
+pub fn evolve_track_clip_with_progression(
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bar_index: u64,
+    bars: u8,
+    energy: f32,
+    mutation_rate: f32,
+    seed: u64,
+    progression: &[usize],
 ) -> Clip {
     let bars = bars.clamp(1, 8);
     let energy = if energy.is_finite() {
@@ -1561,7 +1744,8 @@ pub fn evolve_track_clip(
     };
 
     let bar_seed = mix_u64(seed ^ bar_index.wrapping_mul(0x517C_C1B7_2722_0A95));
-    let mut clip = generate_role_clip(genre, role, key, bars, bar_seed);
+    let mut clip =
+        generate_role_clip_with_progression(genre, role, key, bars, bar_seed, progression);
     mutate_clip_for_bar(
         &mut clip, genre, role, key, bar_index, energy, mutation, bar_seed,
     );
@@ -1780,16 +1964,105 @@ pub fn mutate_clip_for_bar(
             }
         }
         TrackRole::Arp | TrackRole::Lead | TrackRole::DubStab => {
-            // Scale-locked melodic motif drift
-            let drift_deg = (bar_index as usize) % scale.len();
-            for note in &mut clip.notes {
-                if rng.chance(mut_pct / 2) {
-                    let delta: i16 = if rng.chance(55) { 2 } else { -2 };
-                    let shifted = (i16::from(note.pitch) + delta).clamp(52, 92) as u8;
-                    note.pitch = snap_to_scale(shifted, 52, 92);
+            // Structured melodic motif operations instead of random chromatic ±2 jumps:
+            // 0 = diatonic step-sequence, 1 = rhythmic shift, 2 = octave echo,
+            // 3 = call-and-response rests, 4 = passing-tone ornament
+            let shift_diatonic = |pitch: u8, deg_delta: i32, min_p: u8, max_p: u8| -> u8 {
+                let root_pc = i32::from(bass_root % 12);
+                let rel = i32::from(pitch) - root_pc;
+                let oct = rel.div_euclid(12);
+                let pc = rel.rem_euclid(12) as u8;
+                let mut cur_idx = 0usize;
+                let mut best_d = 12u8;
+                for (i, &iv) in scale.iter().enumerate() {
+                    let d = pc.abs_diff(iv).min(12 - pc.abs_diff(iv));
+                    if d < best_d {
+                        best_d = d;
+                        cur_idx = i;
+                    }
+                }
+                let slen = scale.len() as i32;
+                let total_deg = oct * slen + cur_idx as i32 + deg_delta;
+                let new_oct = total_deg.div_euclid(slen);
+                let new_deg = total_deg.rem_euclid(slen) as usize;
+                let p = new_oct * 12 + root_pc + i32::from(scale[new_deg]);
+                p.clamp(i32::from(min_p), i32::from(max_p)) as u8
+            };
+
+            let motif_op = ((bar_index as usize) + (rng.next_u32() as usize % 2)) % 5;
+            if rng.chance(mut_pct.max(30)) {
+                match motif_op {
+                    0 => {
+                        // Diatonic step-sequence: lift or drop odd bars by ±1 scale step
+                        let step_dir = if rng.chance(55) { 1 } else { -1 };
+                        for note in &mut clip.notes {
+                            if (note.step / 16) % 2 == 1 {
+                                note.pitch = shift_diatonic(note.pitch, step_dir, 52, 92);
+                            }
+                        }
+                    }
+                    1 => {
+                        // Rhythmic shift: syncopate non-downbeat notes by ±2 steps within their bar
+                        let shift: i32 = if rng.chance(50) { 2 } else { -2 };
+                        for note in &mut clip.notes {
+                            let step_in_bar = note.step % 16;
+                            if step_in_bar != 0 {
+                                let bar_base = note.step - step_in_bar;
+                                let new_in_bar =
+                                    (i32::from(step_in_bar) + shift).rem_euclid(16) as u16;
+                                note.step = (bar_base + new_in_bar) % max_steps;
+                            }
+                        }
+                    }
+                    2 => {
+                        // Octave echo: append a softer octave-up/down echo 2 steps after selected anchor notes
+                        let mut echoes = Vec::new();
+                        for note in &clip.notes {
+                            if note.step % 8 == 0 && rng.chance(60) {
+                                let echo_pitch = if note.pitch <= 76 {
+                                    note.pitch + 12
+                                } else {
+                                    note.pitch.saturating_sub(12)
+                                };
+                                echoes.push(NoteEvent {
+                                    step: (note.step + 2) % max_steps,
+                                    pitch: echo_pitch.clamp(52, 92),
+                                    velocity: (note.velocity * 3 / 5).clamp(32, 96),
+                                    duration_steps: 1,
+                                });
+                            }
+                        }
+                        clip.notes.extend(echoes);
+                    }
+                    3 => {
+                        // Call-and-response rests: leave breathing space in the second half of odd bars
+                        clip.notes.retain(|n| {
+                            let bar_num = n.step / 16;
+                            let step_in_bar = n.step % 16;
+                            !(bar_num % 2 == 1 && step_in_bar >= 8 && rng.chance(65))
+                        });
+                    }
+                    _ => {
+                        // Passing-tone ornament: insert a soft diatonic approach note 1 step before strong hits
+                        let mut ornaments = Vec::new();
+                        for note in &clip.notes {
+                            let step_in_bar = note.step % 16;
+                            if (step_in_bar == 4 || step_in_bar == 12) && rng.chance(55) {
+                                let dir = if rng.chance(50) { -1 } else { 1 };
+                                ornaments.push(NoteEvent {
+                                    step: note.step.saturating_sub(1),
+                                    pitch: shift_diatonic(note.pitch, dir, 52, 92),
+                                    velocity: (note.velocity * 2 / 3).clamp(30, 88),
+                                    duration_steps: 1,
+                                });
+                            }
+                        }
+                        clip.notes.extend(ornaments);
+                    }
                 }
             }
             // Euclidean polyrhythmic pluck accents (E(5,16) or E(3,16)) for organic variation
+            let drift_deg = (bar_index as usize) % scale.len();
             if effective_energy > 0.35 && rng.chance(mut_pct.max(35)) {
                 let pulses = if matches!(genre, LiveGenre::Ambient) {
                     3
@@ -1862,12 +2135,59 @@ mod tests {
                 st.name
             );
         }
-        // Halfway between 95.1 (BUNKER 04 TECHNO) and 96.5 (ACID FALLOUT) is 95.8 MHz
-        let (_, _, mid_strength) = station_for_frequency(95.8);
+        // Halfway between 94.2 (BUNKER 04 // BERLIN DUST) and 95.6 (SUB-BASEMENT // DUB ECHO) is 94.9 MHz
+        let (_, _, mid_strength) = station_for_frequency(94.9);
         assert!(
             mid_strength < 0.35,
             "expected weak signal between stations, got {mid_strength}"
         );
+    }
+
+    #[test]
+    fn shared_chord_progression_locks_all_tracks_in_session() {
+        let seed = 1337u64;
+        let genre = LiveGenre::House;
+        let key = "D minor";
+        let expected_prog = generate_chord_progression(genre, 4, seed);
+        let (bass_root, scale) = parse_key(key);
+
+        let pattern = generate_genre_session(genre, key, seed);
+        let bass = pattern
+            .tracks
+            .iter()
+            .find(|t| t.instrument == Instrument::Bass)
+            .expect("bass track");
+        let chords = pattern
+            .tracks
+            .iter()
+            .find(|t| t.instrument == Instrument::Chords)
+            .expect("chords track");
+
+        for bar in 0..4u16 {
+            let deg = expected_prog[bar as usize];
+            let expected_pc = (bass_root + scale[deg % scale.len()]) % 12;
+            let bar_step = bar * 16;
+
+            let bass_note = bass
+                .notes
+                .iter()
+                .find(|n| n.step == bar_step)
+                .expect("bass downbeat");
+            assert_eq!(
+                bass_note.pitch % 12,
+                expected_pc,
+                "bar {bar}: bass pitch class did not match shared chord progression"
+            );
+
+            let chord_has_root = chords
+                .notes
+                .iter()
+                .any(|n| n.step == bar_step && (n.pitch % 12) == expected_pc);
+            assert!(
+                chord_has_root,
+                "bar {bar}: chord track missing shared chord root pitch class {expected_pc}"
+            );
+        }
     }
 
     #[test]

@@ -2,41 +2,83 @@
 //! - `Offline`: Local Distil Labs fine-tuned SLM served via `llama-server` (loopback only, zero internet).
 //! - `Gemini`: Google DeepMind Gemini API (online teacher / live hybrid comparison mode).
 
-use crate::engine::generator::RADIO_STATIONS;
+use crate::engine::generator::{LiveGenre, RADIO_STATIONS};
 use crate::schema::{DjDirective, MusicPattern};
 use anyhow::{Context, Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// Exact system prompt matching `distil/job_description.json` for NULLFUNK NF-01 Autonomous Radio DJ.
-pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic underground FM radio DJ and live synthesizer director. Given a listener request (or autonomous shift trigger) and the current radio station state, output a single raw JSON DjDirective object that steers the endless generative audio engine.
-
-Strict schema:
-{
-  "station_name": string (non-empty, <= 64 chars, evocative salvage/post-apocalyptic station name),
-  "dj_log": string (non-empty, <= 200 chars, short atmospheric post-apocalyptic DJ broadcast transmission),
-  "genre": "berlin-techno" | "acid-house" | "melodic-techno" | "dub-techno" | "house" | "lofi-hiphop" | "dubstep" | "trap" | "drum-and-bass" | "synthwave" | "rock" | "jazz" | "classical" | "ambient",
-  "frequency_mhz": number (87.5..=108.0),
-  "bpm": integer (55..=180 matching the chosen genre),
-  "key": string (non-empty musical key e.g. "F minor", "C major"),
-  "energy": number (0.0..=1.0),
-  "mutation_rate": number (0.0..=1.0),
-  "filter_mode": "low_pass" | "high_pass" | "band_pass" | "notch",
-  "filter_cutoff": number (80.0..=18000.0),
-  "filter_resonance": number (0.0..=0.85),
-  "radio_static": number (0.0..=1.0),
-  "tape_wear": number (0.0..=1.0),
-  "delay_mix": number (0.0..=1.0),
-  "reverb_mix": number (0.0..=1.0),
-  "transition_bars": integer (1..=8),
-  "muted_roles": array of subset of ["drums","bass","chords","pad","arp","lead","dub-stab"]
+/// Canonical 14-station NULLFUNK NF-01 FM band map shared across Distil Labs training data,
+/// system prompt, and live radio steering.
+pub fn canonical_frequency_for_genre(genre: LiveGenre) -> f32 {
+    match genre {
+        LiveGenre::Ambient => 88.1,
+        LiveGenre::Classical => 89.7,
+        LiveGenre::LofiHiphop => 91.3,
+        LiveGenre::Jazz => 92.8,
+        LiveGenre::BerlinTechno => 94.2,
+        LiveGenre::DubTechno => 95.6,
+        LiveGenre::AcidHouse => 97.1,
+        LiveGenre::House => 98.5,
+        LiveGenre::MelodicTechno => 100.1,
+        LiveGenre::Synthwave => 101.7,
+        LiveGenre::Rock => 103.2,
+        LiveGenre::Trap => 104.8,
+        LiveGenre::Dubstep => 106.3,
+        LiveGenre::DrumAndBass => 107.7,
+    }
 }
 
-Rules:
-- Match frequency_mhz, bpm, key, filter, and texture to the requested mood and genre.
-- Keep dj_log evocative, concise, and in-character as a solar-powered bunker pirate radio AI.
-- Output ONLY the raw JSON object. No markdown fences, no commentary."#;
+/// Format the unified two-line user prompt shared between `distil/dj_train.jsonl` and live serving.
+pub fn format_dj_user_prompt(current_state_summary: &str, prompt: &str) -> String {
+    let state = current_state_summary.trim();
+    let state_line = if state.starts_with("State:") {
+        state.to_string()
+    } else {
+        format!("State: {state}")
+    };
+    let req = prompt.trim();
+    if req.starts_with("Request:") {
+        format!("{state_line}\n{req}")
+    } else {
+        format!("{state_line}\nRequest: {req}")
+    }
+}
+
+/// Exact system prompt matching `distil/job_description.json::task_description` verbatim for NULLFUNK NF-01 Autonomous Radio DJ.
+pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic FM radio DJ running 100% offline inside a weathered hardware radio-synth. Given the current radio state and a listener request (or AUTO-DJ SHIFT cue) formatted as:
+State: <freq> MHz | <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>
+Request: <survivor prompt or AUTO-DJ SHIFT cue>
+output a single raw JSON DjDirective object that steers the endless procedural Rust audio engine.
+
+Strict schema (ALL 17 fields required):
+{
+  "station_name": string (non-empty, <= 64 chars, evocative wasteland FM callsign),
+  "dj_log": string (non-empty, <= 200 chars, short human, haunting, understated in-world shortwave transmission; NEVER mention BPM, filter cutoff, resonance, Hz, or synth/DSP terms),
+  "genre": one of "berlin-techno" | "acid-house" | "melodic-techno" | "dub-techno" | "house" | "lofi-hiphop" | "dubstep" | "trap" | "drum-and-bass" | "synthwave" | "rock" | "jazz" | "classical" | "ambient",
+  "frequency_mhz": float (87.5..=108.0),
+  "bpm": integer (55..=180, authentic for the chosen genre),
+  "key": string (e.g. "F minor", "C major", "D dorian", "E phrygian", "F lydian", "C mixolydian", "A minor pentatonic", "Eb major"),
+  "energy": float (0.0..=1.0),
+  "mutation_rate": float (0.0..=1.0, how aggressively the procedural engine evolves patterns),
+  "filter_mode": "low_pass" | "high_pass" | "band_pass" | "notch",
+  "filter_cutoff": float (80.0..=18000.0, Hz),
+  "filter_resonance": float (0.0..=0.85),
+  "radio_static": float (0.0..=1.0, FM white-noise & crackle level),
+  "tape_wear": float (0.0..=1.0, wow/flutter and analog saturation),
+  "delay_mix": float (0.0..=1.0),
+  "reverb_mix": float (0.0..=1.0),
+  "transition_bars": integer (1..=8, smooth crossfade duration in bars),
+  "muted_roles": array of zero or more of "drums" | "bass" | "chords" | "pad" | "arp" | "lead" | "dub-stab"
+}
+
+DJ rules:
+- Honor explicit listener requests for genre, mood, modal color, breakdowns, static/tape wear, or muted roles; for tactical edits on the current station, preserve frequency_mhz and genre.
+- For AUTO-DJ SHIFT prompts, make smooth, musically coherent transitions in BPM, key, energy, and frequency_mhz rather than jarring random jumps.
+- Keep frequency_mhz aligned with the canonical 14-station NULLFUNK band map (88.1 ambient, 89.7 classical, 91.3 lofi-hiphop, 92.8 jazz, 94.2 berlin-techno, 95.6 dub-techno, 97.1 acid-house, 98.5 house, 100.1 melodic-techno, 101.7 synthwave, 103.2 rock, 104.8 trap, 106.3 dubstep, 107.7 drum-and-bass) unless a specific frequency is requested.
+- Write dj_log like a lonely, gentle shortwave operator keeping watch (WALL-E meets late-night pirate radio): grounded in weather, batteries, rooftops, and quiet companionship, never narrating technical parameters.
+- Output ONLY the raw JSON object. No markdown code fences, no commentary, no extra keys."#;
 
 /// Exact system prompt matching `distil/job_description.json`.
 pub const COMPOSER_SYSTEM_PROMPT: &str = r#"You are an offline real-time MIDI music composer engine. Given a musical prompt (genre, mood, optional BPM, key, or instrumentation), compose a complete, musically coherent multi-track MIDI loop as a single raw JSON object.
@@ -295,12 +337,10 @@ pub async fn dj_direct_offline(prompt: &str, current_state_summary: &str) -> Res
         .build()
         .context("failed to build HTTP client")?;
 
-    let user_content = format!(
-        "Current radio state: {current_state_summary}\nListener / Auto-DJ request: {prompt}"
-    );
+    let user_content = format_dj_user_prompt(current_state_summary, prompt);
     let payload = OpenAiChatRequest {
         model: &model,
-        temperature: 0.75,
+        temperature: 0.35,
         messages: vec![
             OpenAiMessage {
                 role: "system",
@@ -356,9 +396,7 @@ pub async fn dj_direct_gemini(prompt: &str, current_state_summary: &str) -> Resu
         .build()
         .context("failed to build HTTP client")?;
 
-    let user_content = format!(
-        "Current radio state: {current_state_summary}\nListener / Auto-DJ request: {prompt}"
-    );
+    let user_content = format_dj_user_prompt(current_state_summary, prompt);
     let payload = GeminiRequest {
         system_instruction: GeminiContent {
             parts: vec![GeminiPart {
@@ -441,14 +479,12 @@ pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective
     let bpm_offset = ((h % 7) as i16) - 3;
     let bpm = (st.genre.default_bpm() as i16 + bpm_offset).clamp(55, 180) as u16;
 
+    let freq = canonical_frequency_for_genre(st.genre);
     DjDirective {
         station_name: st.name.to_string(),
-        dj_log: format!(
-            "[LOCAL HEURISTIC] {:.1} MHz {} — {msg}",
-            st.frequency_mhz, st.name
-        ),
+        dj_log: format!("[LOCAL HEURISTIC] {:.1} MHz {} — {msg}", freq, st.name),
         genre: st.genre.as_str().to_string(),
-        frequency_mhz: st.frequency_mhz,
+        frequency_mhz: freq,
         bpm,
         key: st.default_key.to_string(),
         energy,
@@ -657,15 +693,16 @@ pub fn directive_from_prompt(prompt: &str, seed: u64, current_mhz: f32) -> DjDir
         muted_roles.push("bass".to_string());
     }
 
+    let freq = canonical_frequency_for_genre(genre);
     let summary_prompt: String = prompt.trim().chars().take(80).collect();
     DjDirective {
         station_name: st.name.to_string(),
         dj_log: format!(
             "[LOCAL DJ] {:.1} MHz {} · {} · \"{summary_prompt}\"",
-            st.frequency_mhz, st.name, key
+            freq, st.name, key
         ),
         genre: genre.as_str().to_string(),
-        frequency_mhz: st.frequency_mhz,
+        frequency_mhz: freq,
         bpm,
         key,
         energy,
@@ -775,6 +812,38 @@ mod tests {
         assert_eq!(
             extract_instrument_hint("warm marimba plucks"),
             Some(("arp", "marimba"))
+        );
+    }
+
+    #[test]
+    fn dj_system_prompt_matches_distil_job_description_verbatim() {
+        let path = if std::path::Path::new("distil/job_description.json").exists() {
+            std::path::PathBuf::from("distil/job_description.json")
+        } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../distil/job_description.json")
+        };
+        let raw = std::fs::read_to_string(&path).expect("distil/job_description.json must exist");
+        let parsed: serde_json::Value = serde_json::from_str(&raw).expect("valid JSON");
+        let task_desc = parsed
+            .get("task_description")
+            .and_then(|v| v.as_str())
+            .expect("task_description string");
+        assert_eq!(
+            DJ_SYSTEM_PROMPT, task_desc,
+            "DJ_SYSTEM_PROMPT must match distil/job_description.json::task_description verbatim"
+        );
+    }
+
+    #[test]
+    fn format_dj_user_prompt_matches_train_format() {
+        let formatted = format_dj_user_prompt(
+            "94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog",
+            "It's 3 AM and I can't sleep",
+        );
+        assert_eq!(
+            formatted,
+            "State: 94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog\nRequest: It's 3 AM and I can't sleep"
         );
     }
 }

@@ -28,6 +28,7 @@ pub fn render_pcm(pattern: &MusicPattern) -> Vec<f32> {
             let vel = f32::from(note.velocity) / 127.0;
             let freq = midi_to_hz(note.pitch);
 
+            let mut drum_phase = 0.0f32;
             for i in 0..num_samples {
                 let idx = start_idx + i;
                 if idx >= total_samples {
@@ -35,7 +36,7 @@ pub fn render_pcm(pattern: &MusicPattern) -> Vec<f32> {
                 }
                 let t = i as f32 / SAMPLE_RATE as f32;
                 let sample = match track.instrument {
-                    Instrument::Drums => synth_drum(note.pitch, t, vel),
+                    Instrument::Drums => synth_drum(note.pitch, t, vel, &mut drum_phase),
                     Instrument::Bass => synth_bass(freq, t, dur_sec, vel),
                     Instrument::Chords | Instrument::Pad => synth_pad(freq, t, dur_sec, vel),
                     Instrument::Lead | Instrument::Arp => synth_lead(freq, t, dur_sec, vel),
@@ -53,19 +54,22 @@ pub fn render_pcm(pattern: &MusicPattern) -> Vec<f32> {
     buffer
 }
 
-fn synth_drum(pitch: u8, t: f32, vel: f32) -> f32 {
+fn synth_drum(pitch: u8, t: f32, vel: f32, phase: &mut f32) -> f32 {
     match pitch {
         35 | 36 => {
-            // Punchy 909-style kick
+            // Punchy 909-style kick with continuous phase integration
             let env = (-t * 14.0).exp();
             let freq = 48.0 + 135.0 * (-t * 34.0).exp();
-            (TAU * freq * t).sin() * env * vel * 0.85
+            *phase = (*phase + freq / SAMPLE_RATE as f32).fract();
+            (TAU * *phase).sin() * env * vel * 0.85
         }
         38..=40 => {
-            // Snare / clap
+            // Snare / clap with phase-integrated pitched body
             let env = (-t * 22.0).exp();
             let noise = pseudo_noise(t) * 0.72;
-            let body = (TAU * 185.0 * t).sin() * 0.28;
+            let body_freq = 185.0 + 55.0 * (-t * 42.0).exp();
+            *phase = (*phase + body_freq / SAMPLE_RATE as f32).fract();
+            let body = (TAU * *phase).sin() * 0.28;
             (noise + body) * env * vel * 0.55
         }
         _ => {

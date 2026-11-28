@@ -247,7 +247,15 @@ impl NullfunkApp {
             new_track_counter: 1,
             reel_angle: 0.0,
             radar_angle: 0.0,
-            active_view: UiView::Faceplate,
+            active_view: match std::env::var("NF01_INITIAL_VIEW")
+                .unwrap_or_default()
+                .to_lowercase()
+                .as_str()
+            {
+                "console" | "dj" => UiView::DjConsole,
+                "jam" | "steps" => UiView::JamSteps,
+                _ => UiView::Faceplate,
+            },
             slm_online: false,
             last_slm_probe: std::time::Instant::now()
                 .checked_sub(std::time::Duration::from_secs(10))
@@ -1447,601 +1455,657 @@ impl NullfunkApp {
     /// View 2: Faithful 3-column implementation of `assets/ui-dj-console.svg`.
     fn render_dj_console_view(&mut self, ui: &mut egui::Ui, snap: &SessionSnapshot) {
         let total_w = ui.available_width();
-        let col_w = ((total_w - 28.0) / 3.0).max(320.0);
+        let col_gap = 12.0;
+        let col_w = ((total_w - 2.0 * col_gap) / 3.0).max(280.0);
         let col_h = (ui.available_height() - 6.0).max(480.0);
 
         ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = col_gap;
             // --- COLUMN 1: UNIT-07 // AUTO-DJ LOG ---
-            egui::Frame::new()
-                .fill(Color32::from_rgb(0x0A, 0x0B, 0x09))
-                .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
-                .corner_radius(CornerRadius::same(14))
-                .inner_margin(14.0)
-                .show(ui, |ui| {
-                    ui.set_width(col_w - 28.0);
-                    ui.set_height(col_h - 28.0);
-                    ui.label(
-                        RichText::new("UNIT-07 // AUTO-DJ LOG")
-                            .monospace()
-                            .strong()
-                            .size(12.0)
-                            .color(OCHRE_GOLD),
-                    );
-                    ui.add_space(6.0);
-
-                    let morph_txt = if snap.radio.morph_bars_remaining > 0 {
-                        format!(
-                            "ACTIVE TRANSITION: MORPHING {} BARS",
-                            snap.radio.morph_bars_remaining
-                        )
-                    } else {
-                        format!(
-                            "ARC: {} · {} · {:.0} BPM",
-                            snap.radio.section_name, snap.radio.station_name, snap.transport.bpm
-                        )
-                    };
-                    ui.label(
-                        RichText::new(morph_txt)
-                            .monospace()
-                            .size(10.0)
-                            .color(TEXT_MUTED),
-                    );
-                    let (bar_r, _) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), 10.0),
-                        egui::Sense::hover(),
-                    );
-                    ui.painter().rect_filled(
-                        bar_r,
-                        CornerRadius::same(5),
-                        Color32::from_rgb(0x1A, 0x1C, 0x18),
-                    );
-                    let fill_frac = if snap.radio.morph_bars_remaining > 0 {
-                        1.0 - (f32::from(snap.radio.morph_bars_remaining) / 8.0).clamp(0.1, 0.9)
-                    } else {
-                        snap.radio.signal_strength.clamp(0.0, 1.0)
-                    };
-                    ui.painter().rect_filled(
-                        Rect::from_min_size(
-                            bar_r.min,
-                            Vec2::new(bar_r.width() * fill_frac, bar_r.height()),
-                        ),
-                        CornerRadius::same(5),
-                        AMBER_OLED,
-                    );
-                    ui.add_space(3.0);
-                    ui.label(
-                        RichText::new(&self.last_transition_label)
-                            .monospace()
-                            .strong()
-                            .size(9.5)
-                            .color(OP1_BLUE),
-                    );
-
-                    ui.add_space(8.0);
-
-                    // Scrollable Broadcast Log Feed
-                    egui::ScrollArea::vertical()
-                        .max_height((col_h - 262.0).max(150.0))
+            ui.allocate_ui_with_layout(
+                Vec2::new(col_w, col_h),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    egui::Frame::new()
+                        .fill(Color32::from_rgb(0x0A, 0x0B, 0x09))
+                        .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
+                        .corner_radius(CornerRadius::same(14))
+                        .inner_margin(12.0)
                         .show(ui, |ui| {
-                            for (idx, entry) in self.dj_history.iter().enumerate() {
-                                let stroke_col = if idx == 0 {
-                                    OCHRE_GOLD
-                                } else {
-                                    Color32::from_rgb(0x28, 0x2B, 0x24)
-                                };
-                                egui::Frame::new()
-                                    .fill(Color32::from_rgb(0x12, 0x14, 0x11))
-                                    .stroke(Stroke::new(1.0_f32, stroke_col))
-                                    .corner_radius(CornerRadius::same(8))
-                                    .inner_margin(8.0)
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        let header_line = if entry.latency_ms > 0 {
-                                            format!(
-                                                "[BAR {:04} · {}ms · {}]",
-                                                entry.bar, entry.latency_ms, entry.source
-                                            )
-                                        } else {
-                                            format!("[BAR {:04} · {}]", entry.bar, entry.source)
-                                        };
-                                        ui.label(
-                                            RichText::new(header_line).monospace().size(9.5).color(
-                                                if idx == 0 { AMBER_OLED } else { TEXT_MUTED },
-                                            ),
-                                        );
-                                        ui.label(
-                                            RichText::new(format!("\"{}\"", entry.text))
-                                                .monospace()
-                                                .size(11.0)
-                                                .color(if idx == 0 {
-                                                    TEXT_LIGHT
-                                                } else {
-                                                    TEXT_MUTED
-                                                }),
-                                        );
-                                    });
+                            ui.set_width((col_w - 26.0).max(220.0));
+                            ui.set_height(col_h - 26.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new("UNIT-07 // AUTO-DJ LOG")
+                                        .monospace()
+                                        .strong()
+                                        .size(12.0)
+                                        .color(OCHRE_GOLD),
+                                );
                                 ui.add_space(6.0);
-                            }
-                        });
 
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("DIRECT THE RADIO DJ:")
-                                .monospace()
-                                .strong()
-                                .size(10.0)
-                                .color(TEXT_MUTED),
-                        );
-                        egui::ComboBox::from_id_salt("console_backend_combo")
-                            .selected_text(match self.ai_backend {
-                                Backend::Offline => "Distil SLM",
-                                Backend::Gemini => "Gemini",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut self.ai_backend,
-                                    Backend::Offline,
-                                    "Offline Distil SLM",
+                                let morph_txt = if snap.radio.morph_bars_remaining > 0 {
+                                    format!(
+                                        "ACTIVE TRANSITION: MORPHING {} BARS",
+                                        snap.radio.morph_bars_remaining
+                                    )
+                                } else {
+                                    format!(
+                                        "ARC: {} · {} · {:.0} BPM",
+                                        snap.radio.section_name,
+                                        snap.radio.station_name,
+                                        snap.transport.bpm
+                                    )
+                                };
+                                ui.label(
+                                    RichText::new(morph_txt)
+                                        .monospace()
+                                        .size(10.0)
+                                        .color(TEXT_MUTED),
                                 );
-                                ui.selectable_value(
-                                    &mut self.ai_backend,
-                                    Backend::Gemini,
-                                    "Gemini",
+                                let (bar_r, _) = ui.allocate_exact_size(
+                                    Vec2::new(ui.available_width(), 10.0),
+                                    egui::Sense::hover(),
                                 );
+                                ui.painter().rect_filled(
+                                    bar_r,
+                                    CornerRadius::same(5),
+                                    Color32::from_rgb(0x1A, 0x1C, 0x18),
+                                );
+                                let fill_frac = if snap.radio.morph_bars_remaining > 0 {
+                                    1.0 - (f32::from(snap.radio.morph_bars_remaining) / 8.0)
+                                        .clamp(0.1, 0.9)
+                                } else {
+                                    snap.radio.signal_strength.clamp(0.0, 1.0)
+                                };
+                                ui.painter().rect_filled(
+                                    Rect::from_min_size(
+                                        bar_r.min,
+                                        Vec2::new(bar_r.width() * fill_frac, bar_r.height()),
+                                    ),
+                                    CornerRadius::same(5),
+                                    AMBER_OLED,
+                                );
+                                ui.add_space(3.0);
+                                ui.label(
+                                    RichText::new(&self.last_transition_label)
+                                        .monospace()
+                                        .strong()
+                                        .size(9.5)
+                                        .color(OP1_BLUE),
+                                );
+
+                                ui.add_space(8.0);
+
+                                // Scrollable Broadcast Log Feed
+                                egui::ScrollArea::vertical()
+                                    .max_height((col_h - 262.0).max(150.0))
+                                    .show(ui, |ui| {
+                                        for (idx, entry) in self.dj_history.iter().enumerate() {
+                                            let stroke_col = if idx == 0 {
+                                                OCHRE_GOLD
+                                            } else {
+                                                Color32::from_rgb(0x28, 0x2B, 0x24)
+                                            };
+                                            egui::Frame::new()
+                                                .fill(Color32::from_rgb(0x12, 0x14, 0x11))
+                                                .stroke(Stroke::new(1.0_f32, stroke_col))
+                                                .corner_radius(CornerRadius::same(8))
+                                                .inner_margin(8.0)
+                                                .show(ui, |ui| {
+                                                    ui.set_width(ui.available_width());
+                                                    let header_line = if entry.latency_ms > 0 {
+                                                        format!(
+                                                            "[BAR {:04} · {}ms · {}]",
+                                                            entry.bar,
+                                                            entry.latency_ms,
+                                                            entry.source
+                                                        )
+                                                    } else {
+                                                        format!(
+                                                            "[BAR {:04} · {}]",
+                                                            entry.bar, entry.source
+                                                        )
+                                                    };
+                                                    ui.label(
+                                                        RichText::new(header_line)
+                                                            .monospace()
+                                                            .size(9.5)
+                                                            .color(if idx == 0 {
+                                                                AMBER_OLED
+                                                            } else {
+                                                                TEXT_MUTED
+                                                            }),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "\"{}\"",
+                                                            entry.text
+                                                        ))
+                                                        .monospace()
+                                                        .size(11.0)
+                                                        .color(if idx == 0 {
+                                                            TEXT_LIGHT
+                                                        } else {
+                                                            TEXT_MUTED
+                                                        }),
+                                                    );
+                                                });
+                                            ui.add_space(6.0);
+                                        }
+                                    });
+
+                                ui.add_space(8.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new("DIRECT THE RADIO DJ:")
+                                            .monospace()
+                                            .strong()
+                                            .size(10.0)
+                                            .color(TEXT_MUTED),
+                                    );
+                                    egui::ComboBox::from_id_salt("console_backend_combo")
+                                        .selected_text(match self.ai_backend {
+                                            Backend::Offline => "Distil SLM",
+                                            Backend::Gemini => "Gemini",
+                                        })
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(
+                                                &mut self.ai_backend,
+                                                Backend::Offline,
+                                                "Offline Distil SLM",
+                                            );
+                                            ui.selectable_value(
+                                                &mut self.ai_backend,
+                                                Backend::Gemini,
+                                                "Gemini",
+                                            );
+                                        });
+                                });
+
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.dj_prompt)
+                                        .desired_width(ui.available_width())
+                                        .font(egui::FontId::monospace(11.5)),
+                                );
+                                ui.add_space(8.0);
+
+                                ui.horizontal(|ui| {
+                                    let half = (ui.available_width() - 8.0) * 0.5;
+                                    let send_btn = egui::Button::new(
+                                        RichText::new("SEND TO DJ")
+                                            .monospace()
+                                            .strong()
+                                            .size(11.5)
+                                            .color(BONE_WHITE),
+                                    )
+                                    .fill(TE_ORANGE)
+                                    .corner_radius(CornerRadius::same(8))
+                                    .min_size(Vec2::new(half, 38.0));
+                                    if ui.add_enabled(!self.dj_busy, send_btn).clicked() {
+                                        self.trigger_dj_request(None, true);
+                                    }
+
+                                    let auto_btn = egui::Button::new(
+                                        RichText::new("AUTO-SHIFT")
+                                            .monospace()
+                                            .strong()
+                                            .size(11.5)
+                                            .color(OCHRE_GOLD),
+                                    )
+                                    .fill(Color32::from_rgb(0x1E, 0x20, 0x1B))
+                                    .stroke(Stroke::new(1.4_f32, OCHRE_GOLD))
+                                    .corner_radius(CornerRadius::same(8))
+                                    .min_size(Vec2::new(half, 38.0));
+                                    if ui.add_enabled(!self.dj_busy, auto_btn).clicked() {
+                                        self.trigger_dj_request(
+                                            Some(
+                                                "Autonomous shift to a new atmospheric station."
+                                                    .to_string(),
+                                            ),
+                                            true,
+                                        );
+                                    }
+                                });
                             });
-                    });
-
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.dj_prompt)
-                            .desired_width(ui.available_width())
-                            .font(egui::FontId::monospace(11.5)),
-                    );
-                    ui.add_space(8.0);
-
-                    ui.horizontal(|ui| {
-                        let half = (ui.available_width() - 8.0) * 0.5;
-                        let send_btn = egui::Button::new(
-                            RichText::new("SEND TO DJ")
-                                .monospace()
-                                .strong()
-                                .size(11.5)
-                                .color(BONE_WHITE),
-                        )
-                        .fill(TE_ORANGE)
-                        .corner_radius(CornerRadius::same(8))
-                        .min_size(Vec2::new(half, 38.0));
-                        if ui.add_enabled(!self.dj_busy, send_btn).clicked() {
-                            self.trigger_dj_request(None, true);
-                        }
-
-                        let auto_btn = egui::Button::new(
-                            RichText::new("AUTO-SHIFT")
-                                .monospace()
-                                .strong()
-                                .size(11.5)
-                                .color(OCHRE_GOLD),
-                        )
-                        .fill(Color32::from_rgb(0x1E, 0x20, 0x1B))
-                        .stroke(Stroke::new(1.4_f32, OCHRE_GOLD))
-                        .corner_radius(CornerRadius::same(8))
-                        .min_size(Vec2::new(half, 38.0));
-                        if ui.add_enabled(!self.dj_busy, auto_btn).clicked() {
-                            self.trigger_dj_request(
-                                Some("Autonomous shift to a new atmospheric station.".to_string()),
-                                true,
-                            );
-                        }
-                    });
-                });
-
-            ui.add_space(14.0);
+                        });
+                },
+            );
 
             // --- COLUMN 2: VERTICAL STEM MIXER & OP-1 3D WIREFRAME EQ ---
-            egui::Frame::new()
-                .fill(CARD_DARK)
-                .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
-                .corner_radius(CornerRadius::same(14))
-                .inner_margin(14.0)
-                .show(ui, |ui| {
-                    ui.set_width(col_w - 28.0);
-                    ui.set_height(col_h - 28.0);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("STEM MIXER & MUTES")
-                                .monospace()
-                                .strong()
-                                .size(12.0)
-                                .color(TEXT_LIGHT),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("+ Pad").clicked() {
-                                self.add_new_track(SynthPatch::TapePad, "tape-pad");
-                            }
-                            if ui.small_button("+ Pluck").clicked() {
-                                self.add_new_track(SynthPatch::GlassPluck, "glass-pluck");
-                            }
+            ui.allocate_ui_with_layout(
+                Vec2::new(col_w, col_h),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    egui::Frame::new()
+                        .fill(CARD_DARK)
+                        .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
+                        .corner_radius(CornerRadius::same(14))
+                        .inner_margin(12.0)
+                        .show(ui, |ui| {
+                            ui.set_width((col_w - 26.0).max(220.0));
+                            ui.set_height(col_h - 26.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new("STEM MIXER & MUTES")
+                                            .monospace()
+                                            .strong()
+                                            .size(12.0)
+                                            .color(TEXT_LIGHT),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.small_button("+ Pad").clicked() {
+                                                self.add_new_track(SynthPatch::TapePad, "tape-pad");
+                                            }
+                                            if ui.small_button("+ Pluck").clicked() {
+                                                self.add_new_track(
+                                                    SynthPatch::GlassPluck,
+                                                    "glass-pluck",
+                                                );
+                                            }
+                                        },
+                                    );
+                                });
+                                ui.label(
+                                    RichText::new("DRAG FADER · CLICK ON/M TO MUTE")
+                                        .monospace()
+                                        .size(9.5)
+                                        .color(TEXT_MUTED),
+                                );
+                                ui.add_space(10.0);
+
+                                // Vertical colored stem faders (matches ui-dj-console.svg lines 56-91)
+                                let fader_colors = [
+                                    TE_ORANGE,
+                                    OCHRE_GOLD,
+                                    OP1_BLUE,
+                                    PHOSPHOR_GREEN,
+                                    Color32::from_rgb(0xA7, 0x8B, 0xFA),
+                                ];
+                                ui.horizontal(|ui| {
+                                    for (idx, track) in snap.tracks.iter().take(5).enumerate() {
+                                        let col = fader_colors[idx % fader_colors.len()];
+                                        let mut vol = track.volume;
+                                        let (changed, mute_toggled) = draw_vertical_stem_fader(
+                                            ui,
+                                            &track.id,
+                                            &track.name,
+                                            &mut vol,
+                                            track.mute,
+                                            col,
+                                        );
+                                        if changed {
+                                            let _ = self.engine.update_track(
+                                                &track.id,
+                                                Some(vol),
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                            );
+                                        }
+                                        if mute_toggled {
+                                            let _ = self.engine.update_track(
+                                                &track.id,
+                                                None,
+                                                None,
+                                                Some(!track.mute),
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                                None,
+                                            );
+                                        }
+                                        ui.add_space(6.0);
+                                    }
+                                    // Dedicated RAIN, VINYL & NIGHT overlay faders
+                                    let mut amb = snap.radio.ambience;
+                                    let amb_muted = amb < 0.01;
+                                    let (amb_changed, amb_toggle) = draw_vertical_stem_fader(
+                                        ui, "rain_amb", "RAIN", &mut amb, amb_muted, OP1_BLUE,
+                                    );
+                                    if amb_changed {
+                                        let _ = self.engine.set_overlays(Some(amb), None, None);
+                                    }
+                                    if amb_toggle {
+                                        let _ = self.engine.set_overlays(
+                                            Some(if amb < 0.01 { 0.38 } else { 0.0 }),
+                                            None,
+                                            None,
+                                        );
+                                    }
+                                    ui.add_space(4.0);
+
+                                    let mut vin = snap.radio.vinyl_overlay;
+                                    let vin_muted = vin < 0.01;
+                                    let (vin_changed, vin_toggle) = draw_vertical_stem_fader(
+                                        ui,
+                                        "vinyl_amb",
+                                        "VINYL",
+                                        &mut vin,
+                                        vin_muted,
+                                        OCHRE_GOLD,
+                                    );
+                                    if vin_changed {
+                                        let _ = self.engine.set_overlays(None, Some(vin), None);
+                                    }
+                                    if vin_toggle {
+                                        let _ = self.engine.set_overlays(
+                                            None,
+                                            Some(if vin < 0.01 { 0.30 } else { 0.0 }),
+                                            None,
+                                        );
+                                    }
+                                    ui.add_space(4.0);
+
+                                    let mut ngt = snap.radio.night_overlay;
+                                    let ngt_muted = ngt < 0.01;
+                                    let (ngt_changed, ngt_toggle) = draw_vertical_stem_fader(
+                                        ui,
+                                        "night_amb",
+                                        "NIGHT",
+                                        &mut ngt,
+                                        ngt_muted,
+                                        ENCODER_GREY,
+                                    );
+                                    if ngt_changed {
+                                        let _ = self.engine.set_overlays(None, None, Some(ngt));
+                                    }
+                                    if ngt_toggle {
+                                        let _ = self.engine.set_overlays(
+                                            None,
+                                            None,
+                                            Some(if ngt < 0.01 { 0.22 } else { 0.0 }),
+                                        );
+                                    }
+                                });
+
+                                ui.add_space(12.0);
+
+                                // Interactive OP-1 Wireframe 3D Geometric EQ Box (drag LOW / MID / HIGH up/down!)
+                                let eq_h = (ui.available_height() - 4.0).max(120.0);
+                                let (low_ch, mid_ch, high_ch) = draw_op1_wireframe_eq_box(
+                                    ui,
+                                    snap,
+                                    &mut self.eq_low,
+                                    &mut self.eq_mid,
+                                    &mut self.eq_high,
+                                    Vec2::new(ui.available_width(), eq_h),
+                                );
+                                if low_ch {
+                                    // LOW cylinder steers analog sub warmth (master drive) + bass stem level
+                                    let _ = self.engine.set_master_fx(
+                                        None,
+                                        Some((self.eq_low * 0.45).clamp(0.0, 0.55)),
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                    if let Some(bass) = snap.tracks.iter().find(|t| {
+                                        t.id.contains("bass")
+                                            || t.name.to_lowercase().contains("bass")
+                                    }) {
+                                        let _ = self.engine.update_track(
+                                            &bass.id,
+                                            Some((0.25 + self.eq_low * 0.90).clamp(0.1, 1.2)),
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                        );
+                                    }
+                                }
+                                if mid_ch {
+                                    // MID prism steers SVF resonance focus + tape warmth
+                                    let _ = self.engine.set_master_fx(
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        Some((0.05 + self.eq_mid * 0.50).clamp(0.05, 0.65)),
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                    let _ = self.engine.set_endless_params(
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        Some((0.04 + self.eq_mid * 0.36).clamp(0.0, 0.45)),
+                                    );
+                                }
+                                if high_ch {
+                                    // HIGH pyramid steers air/brightness (MOOD macro & master ZDF cutoff)
+                                    let _ = self.engine.set_mood_macro(self.eq_high);
+                                }
+                            });
                         });
-                    });
-                    ui.label(
-                        RichText::new("DRAG FADER · CLICK ON/M TO MUTE")
-                            .monospace()
-                            .size(9.5)
-                            .color(TEXT_MUTED),
-                    );
-                    ui.add_space(10.0);
-
-                    // Vertical colored stem faders (matches ui-dj-console.svg lines 56-91)
-                    let fader_colors = [
-                        TE_ORANGE,
-                        OCHRE_GOLD,
-                        OP1_BLUE,
-                        PHOSPHOR_GREEN,
-                        Color32::from_rgb(0xA7, 0x8B, 0xFA),
-                    ];
-                    ui.horizontal(|ui| {
-                        for (idx, track) in snap.tracks.iter().take(5).enumerate() {
-                            let col = fader_colors[idx % fader_colors.len()];
-                            let mut vol = track.volume;
-                            let (changed, mute_toggled) = draw_vertical_stem_fader(
-                                ui,
-                                &track.id,
-                                &track.name,
-                                &mut vol,
-                                track.mute,
-                                col,
-                            );
-                            if changed {
-                                let _ = self.engine.update_track(
-                                    &track.id,
-                                    Some(vol),
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                );
-                            }
-                            if mute_toggled {
-                                let _ = self.engine.update_track(
-                                    &track.id,
-                                    None,
-                                    None,
-                                    Some(!track.mute),
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                );
-                            }
-                            ui.add_space(6.0);
-                        }
-                        // Dedicated RAIN, VINYL & NIGHT overlay faders
-                        let mut amb = snap.radio.ambience;
-                        let amb_muted = amb < 0.01;
-                        let (amb_changed, amb_toggle) = draw_vertical_stem_fader(
-                            ui, "rain_amb", "RAIN", &mut amb, amb_muted, OP1_BLUE,
-                        );
-                        if amb_changed {
-                            let _ = self.engine.set_overlays(Some(amb), None, None);
-                        }
-                        if amb_toggle {
-                            let _ = self.engine.set_overlays(
-                                Some(if amb < 0.01 { 0.38 } else { 0.0 }),
-                                None,
-                                None,
-                            );
-                        }
-                        ui.add_space(4.0);
-
-                        let mut vin = snap.radio.vinyl_overlay;
-                        let vin_muted = vin < 0.01;
-                        let (vin_changed, vin_toggle) = draw_vertical_stem_fader(
-                            ui,
-                            "vinyl_amb",
-                            "VINYL",
-                            &mut vin,
-                            vin_muted,
-                            OCHRE_GOLD,
-                        );
-                        if vin_changed {
-                            let _ = self.engine.set_overlays(None, Some(vin), None);
-                        }
-                        if vin_toggle {
-                            let _ = self.engine.set_overlays(
-                                None,
-                                Some(if vin < 0.01 { 0.30 } else { 0.0 }),
-                                None,
-                            );
-                        }
-                        ui.add_space(4.0);
-
-                        let mut ngt = snap.radio.night_overlay;
-                        let ngt_muted = ngt < 0.01;
-                        let (ngt_changed, ngt_toggle) = draw_vertical_stem_fader(
-                            ui,
-                            "night_amb",
-                            "NIGHT",
-                            &mut ngt,
-                            ngt_muted,
-                            ENCODER_GREY,
-                        );
-                        if ngt_changed {
-                            let _ = self.engine.set_overlays(None, None, Some(ngt));
-                        }
-                        if ngt_toggle {
-                            let _ = self.engine.set_overlays(
-                                None,
-                                None,
-                                Some(if ngt < 0.01 { 0.22 } else { 0.0 }),
-                            );
-                        }
-                    });
-
-                    ui.add_space(12.0);
-
-                    // Interactive OP-1 Wireframe 3D Geometric EQ Box (drag LOW / MID / HIGH up/down!)
-                    let eq_h = (ui.available_height() - 4.0).max(120.0);
-                    let (low_ch, mid_ch, high_ch) = draw_op1_wireframe_eq_box(
-                        ui,
-                        snap,
-                        &mut self.eq_low,
-                        &mut self.eq_mid,
-                        &mut self.eq_high,
-                        Vec2::new(ui.available_width(), eq_h),
-                    );
-                    if low_ch {
-                        // LOW cylinder steers analog sub warmth (master drive) + bass stem level
-                        let _ = self.engine.set_master_fx(
-                            None,
-                            Some((self.eq_low * 0.45).clamp(0.0, 0.55)),
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                        );
-                        if let Some(bass) = snap.tracks.iter().find(|t| {
-                            t.id.contains("bass") || t.name.to_lowercase().contains("bass")
-                        }) {
-                            let _ = self.engine.update_track(
-                                &bass.id,
-                                Some((0.25 + self.eq_low * 0.90).clamp(0.1, 1.2)),
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                            );
-                        }
-                    }
-                    if mid_ch {
-                        // MID prism steers SVF resonance focus + tape warmth
-                        let _ = self.engine.set_master_fx(
-                            None,
-                            None,
-                            None,
-                            None,
-                            Some((0.05 + self.eq_mid * 0.50).clamp(0.05, 0.65)),
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                        );
-                        let _ = self.engine.set_endless_params(
-                            None,
-                            None,
-                            None,
-                            None,
-                            Some((0.04 + self.eq_mid * 0.36).clamp(0.0, 0.45)),
-                        );
-                    }
-                    if high_ch {
-                        // HIGH pyramid steers air/brightness (MOOD macro & master ZDF cutoff)
-                        let _ = self.engine.set_mood_macro(self.eq_high);
-                    }
-                });
-
-            ui.add_space(14.0);
+                },
+            );
 
             // --- COLUMN 3: ENERGY/CHAOS PHOSPHOR RADAR + 6 RADIO DSP ENCODERS ---
-            egui::Frame::new()
-                .fill(CARD_DARK)
-                .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
-                .corner_radius(CornerRadius::same(14))
-                .inner_margin(14.0)
-                .show(ui, |ui| {
-                    ui.set_width(col_w - 28.0);
-                    ui.set_height(col_h - 28.0);
-                    ui.label(
-                        RichText::new("RADIO DSP & EVOLUTION")
-                            .monospace()
-                            .strong()
-                            .size(12.0)
-                            .color(TEXT_LIGHT),
-                    );
-                    ui.add_space(8.0);
+            ui.allocate_ui_with_layout(
+                Vec2::new(col_w, col_h),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    egui::Frame::new()
+                        .fill(CARD_DARK)
+                        .stroke(Stroke::new(1.6_f32, Color32::from_rgb(0x33, 0x36, 0x2E)))
+                        .corner_radius(CornerRadius::same(14))
+                        .inner_margin(12.0)
+                        .show(ui, |ui| {
+                            ui.set_width((col_w - 26.0).max(220.0));
+                            ui.set_height(col_h - 26.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new("RADIO DSP & EVOLUTION")
+                                        .monospace()
+                                        .strong()
+                                        .size(12.0)
+                                        .color(TEXT_LIGHT),
+                                );
+                                ui.add_space(8.0);
 
-                    // Interactive Circular Phosphor Radar OLED (drag dot to steer Energy & Chaos!)
-                    let mut energy = snap.radio.energy;
-                    let mut chaos = snap.radio.mutation_rate;
-                    if draw_energy_chaos_radar(
-                        ui,
-                        &mut energy,
-                        &mut chaos,
-                        self.radar_angle,
-                        snap.radio.bar_counter,
-                        Vec2::new(ui.available_width(), 205.0),
-                    ) {
-                        let _ = self.engine.set_endless_params(
-                            None,
-                            Some(energy),
-                            Some(chaos),
-                            None,
-                            None,
-                        );
-                    }
+                                // Interactive Circular Phosphor Radar OLED (drag dot to steer Energy & Chaos!)
+                                let mut energy = snap.radio.energy;
+                                let mut chaos = snap.radio.mutation_rate;
+                                if draw_energy_chaos_radar(
+                                    ui,
+                                    &mut energy,
+                                    &mut chaos,
+                                    self.radar_angle,
+                                    snap.radio.bar_counter,
+                                    Vec2::new(ui.available_width(), 205.0),
+                                ) {
+                                    let _ = self.engine.set_endless_params(
+                                        None,
+                                        Some(energy),
+                                        Some(chaos),
+                                        None,
+                                        None,
+                                    );
+                                }
 
-                    ui.add_space(12.0);
+                                ui.add_space(12.0);
 
-                    // 6 Radial-Tick Radio DSP Encoders (2 rows x 3, matches ui-dj-console.svg!)
-                    let dial_w = (ui.available_width() / 3.0).max(86.0);
-                    ui.horizontal(|ui| {
-                        let mut tape = snap.radio.tape_wear;
-                        if draw_ticked_encoder(
-                            ui,
-                            "TAPE WEAR",
-                            &format!("{:.0}%", tape * 100.0),
-                            &mut tape,
-                            0.0..=1.0,
-                            0.12,
-                            OCHRE_GOLD,
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ =
-                                self.engine
-                                    .set_endless_params(None, None, None, None, Some(tape));
-                        }
+                                // 6 Radial-Tick Radio DSP Encoders (2 rows x 3, matches ui-dj-console.svg!)
+                                let dial_w = (ui.available_width() / 3.0).max(86.0);
+                                ui.horizontal(|ui| {
+                                    let mut tape = snap.radio.tape_wear;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "TAPE WEAR",
+                                        &format!("{:.0}%", tape * 100.0),
+                                        &mut tape,
+                                        0.0..=1.0,
+                                        0.12,
+                                        OCHRE_GOLD,
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_endless_params(
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            Some(tape),
+                                        );
+                                    }
 
-                        let mut st = snap.radio.radio_static;
-                        if draw_ticked_encoder(
-                            ui,
-                            "STATIC",
-                            &format!("{:.0}%", st * 100.0),
-                            &mut st,
-                            0.0..=1.0,
-                            0.0,
-                            TE_ORANGE,
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ =
-                                self.engine
-                                    .set_endless_params(None, None, None, Some(st), None);
-                        }
+                                    let mut st = snap.radio.radio_static;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "STATIC",
+                                        &format!("{:.0}%", st * 100.0),
+                                        &mut st,
+                                        0.0..=1.0,
+                                        0.0,
+                                        TE_ORANGE,
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_endless_params(
+                                            None,
+                                            None,
+                                            None,
+                                            Some(st),
+                                            None,
+                                        );
+                                    }
 
-                        let mut dly = snap.master_fx.delay_mix;
-                        if draw_ticked_encoder(
-                            ui,
-                            "DUB DELAY",
-                            &format!("{:.0}%", dly * 100.0),
-                            &mut dly,
-                            0.0..=1.0,
-                            0.26,
-                            OP1_BLUE,
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ = self.engine.set_master_fx(
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(dly),
-                                None,
-                                None,
-                                None,
-                                None,
-                            );
-                        }
-                    });
+                                    let mut dly = snap.master_fx.delay_mix;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "DUB DELAY",
+                                        &format!("{:.0}%", dly * 100.0),
+                                        &mut dly,
+                                        0.0..=1.0,
+                                        0.26,
+                                        OP1_BLUE,
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_master_fx(
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            Some(dly),
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                        );
+                                    }
+                                });
 
-                    ui.add_space(6.0);
+                                ui.add_space(6.0);
 
-                    ui.horizontal(|ui| {
-                        let mut rev = snap.master_fx.reverb_mix;
-                        if draw_ticked_encoder(
-                            ui,
-                            "REVERB",
-                            &format!("{:.0}%", rev * 100.0),
-                            &mut rev,
-                            0.0..=1.0,
-                            0.32,
-                            PHOSPHOR_GREEN,
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ = self.engine.set_master_fx(
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(rev),
-                                None,
-                            );
-                        }
+                                ui.horizontal(|ui| {
+                                    let mut rev = snap.master_fx.reverb_mix;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "REVERB",
+                                        &format!("{:.0}%", rev * 100.0),
+                                        &mut rev,
+                                        0.0..=1.0,
+                                        0.32,
+                                        PHOSPHOR_GREEN,
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_master_fx(
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            Some(rev),
+                                            None,
+                                        );
+                                    }
 
-                        let mut res = snap.master_fx.filter_resonance;
-                        if draw_ticked_encoder(
-                            ui,
-                            "RESONANCE",
-                            &format!("{:.2}", res),
-                            &mut res,
-                            0.0..=0.85,
-                            0.10,
-                            AMBER_OLED,
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ = self.engine.set_master_fx(
-                                None,
-                                None,
-                                None,
-                                None,
-                                Some(res),
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                            );
-                        }
+                                    let mut res = snap.master_fx.filter_resonance;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "RESONANCE",
+                                        &format!("{:.2}", res),
+                                        &mut res,
+                                        0.0..=0.85,
+                                        0.10,
+                                        AMBER_OLED,
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_master_fx(
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            Some(res),
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                        );
+                                    }
 
-                        let mut drv = snap.master_fx.drive;
-                        if draw_ticked_encoder(
-                            ui,
-                            "DRIVE",
-                            &format!("{:.0}%", drv * 100.0),
-                            &mut drv,
-                            0.0..=1.0,
-                            0.02,
-                            Color32::from_rgb(0xC6, 0xC8, 0xBC),
-                            dial_w,
-                            24.0,
-                        ) {
-                            let _ = self.engine.set_master_fx(
-                                None,
-                                Some(drv),
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                                None,
-                            );
-                        }
-                    });
-                });
+                                    let mut drv = snap.master_fx.drive;
+                                    if draw_ticked_encoder(
+                                        ui,
+                                        "DRIVE",
+                                        &format!("{:.0}%", drv * 100.0),
+                                        &mut drv,
+                                        0.0..=1.0,
+                                        0.02,
+                                        Color32::from_rgb(0xC6, 0xC8, 0xBC),
+                                        dial_w,
+                                        24.0,
+                                    ) {
+                                        let _ = self.engine.set_master_fx(
+                                            None,
+                                            Some(drv),
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                            None,
+                                        );
+                                    }
+                                });
+                            });
+                        });
+                },
+            );
         });
     }
 
@@ -2894,90 +2958,93 @@ fn draw_vertical_stem_fader(
     let max_v = if id.ends_with("_amb") { 1.0 } else { 1.5 };
 
     ui.push_id(format!("fader_{id}"), |ui| {
-        ui.vertical_centered(|ui| {
-            ui.set_width(44.0);
-            let (rect, resp) =
-                ui.allocate_exact_size(Vec2::new(34.0, 185.0), egui::Sense::click_and_drag());
-            if (resp.clicked() || resp.dragged())
-                && let Some(pos) = resp.interact_pointer_pos()
-            {
-                let norm = (1.0 - (pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
-                let next = norm * max_v;
-                if (next - *value).abs() > 1e-3 {
-                    *value = next;
-                    changed = true;
+        ui.allocate_ui_with_layout(
+            Vec2::new(48.0, 238.0),
+            egui::Layout::top_down(egui::Align::Center),
+            |ui| {
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(34.0, 185.0), egui::Sense::click_and_drag());
+                if (resp.clicked() || resp.dragged())
+                    && let Some(pos) = resp.interact_pointer_pos()
+                {
+                    let norm = (1.0 - (pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+                    let next = norm * max_v;
+                    if (next - *value).abs() > 1e-3 {
+                        *value = next;
+                        changed = true;
+                    }
                 }
-            }
 
-            let norm = (*value / max_v).clamp(0.0, 1.0);
-            let p = ui.painter();
-            p.rect_filled(
-                rect,
-                CornerRadius::same(6),
-                Color32::from_rgb(0x0B, 0x0C, 0x0A),
-            );
-            p.rect_stroke(
-                rect,
-                CornerRadius::same(6),
-                Stroke::new(1.3_f32, Color32::from_rgb(0x2D, 0x30, 0x28)),
-                egui::StrokeKind::Inside,
-            );
-            let fill_h = (rect.height() - 10.0) * norm;
-            let bar_col = if muted {
-                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 65)
-            } else {
-                color
-            };
-            p.rect_filled(
-                Rect::from_min_max(
-                    Pos2::new(rect.left() + 5.0, rect.bottom() - 5.0 - fill_h),
-                    Pos2::new(rect.right() - 5.0, rect.bottom() - 5.0),
-                ),
-                CornerRadius::same(3),
-                bar_col,
-            );
-            let cap_y =
-                (rect.bottom() - 9.0 - fill_h).clamp(rect.top() + 3.0, rect.bottom() - 10.0);
-            p.rect_filled(
-                Rect::from_min_size(Pos2::new(rect.left() + 2.0, cap_y), Vec2::new(30.0, 7.0)),
-                CornerRadius::same(2),
-                TEXT_LIGHT,
-            );
+                let norm = (*value / max_v).clamp(0.0, 1.0);
+                let p = ui.painter();
+                p.rect_filled(
+                    rect,
+                    CornerRadius::same(6),
+                    Color32::from_rgb(0x0B, 0x0C, 0x0A),
+                );
+                p.rect_stroke(
+                    rect,
+                    CornerRadius::same(6),
+                    Stroke::new(1.3_f32, Color32::from_rgb(0x2D, 0x30, 0x28)),
+                    egui::StrokeKind::Inside,
+                );
+                let fill_h = (rect.height() - 10.0) * norm;
+                let bar_col = if muted {
+                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 65)
+                } else {
+                    color
+                };
+                p.rect_filled(
+                    Rect::from_min_max(
+                        Pos2::new(rect.left() + 5.0, rect.bottom() - 5.0 - fill_h),
+                        Pos2::new(rect.right() - 5.0, rect.bottom() - 5.0),
+                    ),
+                    CornerRadius::same(3),
+                    bar_col,
+                );
+                let cap_y =
+                    (rect.bottom() - 9.0 - fill_h).clamp(rect.top() + 3.0, rect.bottom() - 10.0);
+                p.rect_filled(
+                    Rect::from_min_size(Pos2::new(rect.left() + 2.0, cap_y), Vec2::new(30.0, 7.0)),
+                    CornerRadius::same(2),
+                    TEXT_LIGHT,
+                );
 
-            let short: String = name.chars().take(6).collect::<String>().to_uppercase();
-            ui.label(
-                RichText::new(short)
-                    .monospace()
-                    .strong()
-                    .size(10.0)
-                    .color(Color32::from_rgb(0xC6, 0xC8, 0xBC)),
-            );
+                let short: String = name.chars().take(6).collect::<String>().to_uppercase();
+                ui.label(
+                    RichText::new(short)
+                        .monospace()
+                        .strong()
+                        .size(10.0)
+                        .color(Color32::from_rgb(0xC6, 0xC8, 0xBC)),
+                );
 
-            let m_btn = egui::Button::new(
-                RichText::new(if muted { "M" } else { "ON" })
-                    .monospace()
-                    .strong()
-                    .size(10.0)
-                    .color(if muted { Color32::BLACK } else { TEXT_MUTED }),
-            )
-            .fill(if muted {
-                TE_ORANGE
-            } else {
-                Color32::from_rgb(0x23, 0x26, 0x20)
-            })
-            .stroke(Stroke::new(
-                1.1_f32,
-                if muted {
+                let m_btn = egui::Button::new(
+                    RichText::new(if muted { "M" } else { "ON" })
+                        .monospace()
+                        .strong()
+                        .size(10.0)
+                        .color(if muted { Color32::BLACK } else { TEXT_MUTED }),
+                )
+                .fill(if muted {
                     TE_ORANGE
                 } else {
-                    Color32::from_rgb(0x3D, 0x40, 0x37)
-                },
-            ))
-            .min_size(Vec2::new(32.0, 22.0));
-            if ui.add(m_btn).clicked() {
-                mute_clicked = true;
-            }
-        });
+                    Color32::from_rgb(0x23, 0x26, 0x20)
+                })
+                .stroke(Stroke::new(
+                    1.1_f32,
+                    if muted {
+                        TE_ORANGE
+                    } else {
+                        Color32::from_rgb(0x3D, 0x40, 0x37)
+                    },
+                ))
+                .min_size(Vec2::new(32.0, 22.0));
+                if ui.add(m_btn).clicked() {
+                    mute_clicked = true;
+                }
+            },
+        );
     });
 
     (changed, mute_clicked)

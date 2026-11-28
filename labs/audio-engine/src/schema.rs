@@ -257,7 +257,7 @@ pub const VALID_TRACK_ROLES: &[&str] =
     &["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"];
 
 /// Canonical Autonomous Radio DJ directive contract shared between the Distil Labs SLM
-/// (`distil/job_description.json`, `distil/train.jsonl`) and the NULLFUNK NF-01 Rust audio engine.
+/// (`distil/job_description.json`, `distil/dj_train.jsonl`) and the NULLFUNK NF-01 Rust audio engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DjDirective {
     pub station_name: String,  // non-empty, <= 64 chars
@@ -874,5 +874,45 @@ mod tests {
         assert_eq!(safe.bpm, 180);
         assert_eq!(safe.transition_bars, 1);
         assert_eq!(safe.muted_roles, vec!["drums".to_string()]);
+    }
+
+    #[test]
+    fn distil_dj_train_jsonl_matches_rust_schema() {
+        let train_path = if std::path::Path::new("distil/dj_train.jsonl").exists() {
+            std::path::PathBuf::from("distil/dj_train.jsonl")
+        } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../distil/dj_train.jsonl")
+        };
+        let content =
+            std::fs::read_to_string(&train_path).expect("distil/dj_train.jsonl must exist");
+        let mut count = 0usize;
+        for (idx, line) in content.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let row: serde_json::Value = serde_json::from_str(line)
+                .unwrap_or_else(|e| panic!("line {} invalid JSON: {e}", idx + 1));
+            let input = row
+                .get("input")
+                .and_then(|v| v.as_str())
+                .unwrap_or_else(|| panic!("line {} missing string 'input'", idx + 1));
+            assert!(
+                input.starts_with("State: ") && input.contains("\nRequest: "),
+                "line {} input must follow 'State: ...\\nRequest: ...' format, got: {input}",
+                idx + 1
+            );
+            let output = row
+                .get("output")
+                .and_then(|v| v.as_str())
+                .unwrap_or_else(|| panic!("line {} missing string 'output'", idx + 1));
+            DjDirective::parse_and_validate(output).unwrap_or_else(|e| {
+                panic!("line {} output failed DjDirective validation: {e}", idx + 1)
+            });
+            count += 1;
+        }
+        assert!(
+            count >= 20,
+            "expected at least 20 seed examples in distil/dj_train.jsonl, found {count}"
+        );
     }
 }

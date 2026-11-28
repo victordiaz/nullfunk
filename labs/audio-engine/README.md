@@ -20,13 +20,89 @@ cargo run -- demo --style berlin-techno --out output/smoke
 # Run the MCP stdio server for LLM / AI DJ control
 cargo run -- mcp
 
-# Run formatting, strict lints, and all 27 unit/integration tests
+# Run formatting, strict lints, and all 36 unit/integration tests
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
 > **GUI Shortcuts**: Press **`1`** (`01 FACEPLATE`), **`2`** (`02 DJ CONSOLE`), or **`3`** (`03 JAM & STEPS`) anytime you aren't typing in a prompt box.
+
+---
+
+## Live Screenshots
+
+### 01 · Main Radio-Synth Faceplate
+![NULLFUNK NF-01 Main Faceplate](docs/screenshots/nf01-faceplate.png)
+*4-section OP-1 OLED (FM dial, twin tape reels, interactive SVF curve, dual-trace live scope), Distil SLM telemetry + speaker matrix, Performance Deck (`FREQ` / `MOOD` / `LAYERS` / `SPACE`, inline `LP`/`HP`/`BP`/`NOTCH` filter mode, `RAIN`/`VINYL`/`NIGHT`/`TAPE` overlays, modal `SCALE` switcher, 1-click studio acoustic `SOUND` hot-swap), DJ ticker, and 8 station presets.*
+
+### 02 · Autonomous AI DJ & Modulation Matrix
+![NULLFUNK NF-01 DJ Console](docs/screenshots/nf01-dj-console.png)
+*3-column AI DJ console: live `UNIT-07` Auto-DJ transmission log with inference latency (`ms`) and `127.0.0.1:8080` Distil SLM loopback health indicator, vertical stem & overlay mixer with draggable 3D wireframe `LOW`/`MID`/`HIGH` EQ, interactive Energy/Chaos phosphor radar, and 6 rotary DSP encoders.*
+
+### 03 · Live Jam Pads & 16-Step Sequencer
+![NULLFUNK NF-01 Jam and Steps](docs/screenshots/nf01-jam-steps.png)
+*Per-stem clip editor, instant CC0 acoustic/synth patch selector, and playable live jam pads.*
+
+---
+
+## System & DSP Diagrams
+
+### Real-Time Audio & DSP Signal Chain (`src/engine/live.rs`)
+
+```mermaid
+flowchart LR
+    subgraph Voices["Multi-Stem Sources (Zero-Alloc Audio Thread)"]
+        S1["CC0 Studio Acoustic Sampler<br/>(VCSL WAVs + 0x808 Kits)"]
+        S2["Organic Synths<br/>(LoFiKeys, TapePad, GlassPluck, SubDrone)"]
+        S3["16-Voice Karplus-Strong Pool<br/>+ Off-Grid AsyncNoteCloud"]
+    end
+
+    subgraph TrackFX["Per-Track FX & Continuous LAYERS Crossfade"]
+        TFX["Drive -> Bitcrush -> Track SVF + LFO -> Stereo Chorus"]
+        LAY["Continuous LAYERS Gain + Sidechain Ducking + Pan"]
+    end
+
+    subgraph Sends["Spatial & Atmosphere Bus"]
+        DEL["Tempo-Synced Stereo Delay"]
+        REV["Dattorro Figure-8 Plate Reverb<br/>+ ShimmerGrain (+1 Oct)"]
+        AMB["AmbienceDsp<br/>(Rain / Vinyl / Night)"]
+    end
+
+    subgraph Master["Cohesive Master Radio Bus"]
+        SVF["Master Cytomic/TPT ZDF SVF<br/>(LP / HP / BP / NOTCH)"]
+        TAPE["TapeWearDsp<br/>(Wow / Flutter / Warmth)"]
+        STAT["RadioStaticDsp<br/>(Detune Carrier Hiss)"]
+        LIM["DC Blocker -> Soft-Knee Limiter -> cpal 1024-Frame Out"]
+    end
+
+    S1 & S2 & S3 --> TFX --> LAY
+    LAY --> DEL & REV
+    LAY & DEL & REV & AMB --> SVF --> TAPE --> STAT --> LIM
+```
+
+### Endless Generative & AI DJ / MCP Control Loop
+
+```mermaid
+flowchart TD
+    USER["Listener / MCP Client / Hardware UI"] -->|Natural Prompt or Macros| ROUTER{"Control Backend"}
+    ROUTER -->|Offline Local| SLM["Distil Labs SLM<br/>(Qwen3.5 @ 127.0.0.1:8080)"]
+    ROUTER -->|Hybrid Online| GEM["Google Gemini DJ"]
+    ROUTER -->|Zero-LLM Fallback| HEUR["directive_from_prompt()<br/>(Mood, Mode, Stems, Instruments)"]
+    ROUTER -->|Direct JSON-RPC| MCP["MCP Server (19 Tools)<br/>tune_radio · set_radio_macros<br/>direct_radio_dj · swap_instrument · mutate_radio"]
+
+    SLM & GEM & HEUR --> DIR["Validated & Clamped DjDirective<br/>(src/schema.rs)"]
+    DIR & MCP --> STATE["LiveEngine SessionState"]
+
+    subgraph Evolution["Endless Non-Repeating Polymetric Engine"]
+        POLY["Coprime Polymetric Loops<br/>(3 / 4 / 5 / 7 Bars per Stem)"]
+        HARM["Markov Harmony + Voice Leading<br/>+ Modal Scales (Dorian / Lydian / Phrygian)"]
+        EUCL["Euclidean Polyrhythms E(k,n)<br/>+ 8-Bar Acoustic Timbre Rotation"]
+        ARC["SectionPhase Arcs<br/>(Drift -> Groove -> Bloom -> Peak -> Breakdown)"]
+    end
+
+    STATE <--> POLY & HARM & EUCL & ARC
+```
 
 ---
 
@@ -95,7 +171,7 @@ labs/audio-engine/
 ## Verification & Quality Gates
 
 - `#![forbid(unsafe_code)]` enforced crate-wide; all untrusted LLM/MCP values validated and clamped.
-- **27/27 automated tests passing**, covering:
+- **36/36 automated tests passing**, covering:
   - `DjDirective` & `MusicPattern` schema validation and `distil/train.jsonl` contract checks
   - Cytomic SVF stability, Dattorro plate + Karplus-Strong bounds, zero-idle-static silence, and click-free radio static
   - All 14 genres, Euclidean rhythm distribution, modal scale parsing, and non-repeating bar evolution
