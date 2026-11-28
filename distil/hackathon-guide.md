@@ -24,7 +24,7 @@ Instead of spending platform credits/queue time on Distil `synthgen` (`make-rows
    ```bash
    python3 distil/generate_teacher_samples.py \
      --provider gemini \
-     --gemini-model gemini-2.5-flash \
+     --gemini-model gemini-4-neon \
      --count 1650 \
      --workers 10 \
      --resume \

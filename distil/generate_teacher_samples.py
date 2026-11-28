@@ -1104,8 +1104,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--gemini-model",
-        default=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-        help="Gemini model ID when --provider gemini.",
+        default=os.environ.get("GEMINI_MODEL", "gemini-4-neon"),
+        help="Gemini model ID when --provider gemini (default: gemini-4-neon).",
     )
     parser.add_argument(
         "--sleep-ms",
