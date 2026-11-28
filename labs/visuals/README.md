@@ -123,13 +123,12 @@ labs/visuals/
 
 ## Running Locally
 
-From the repository root:
+From `labs/visuals/`:
 
 ```bash
+cd labs/visuals
 npm install
 npm run dev
 ```
 
-Then open either:
-- **Standalone page:** `http://localhost:<port>/labs/visuals/`
-- **Inside the main app:** click **Topo HUD** in the top navigation bar (routes to `/labs/visuals`).
+Then open the local Vite URL printed in the terminal (e.g. `http://localhost:5173/`).
