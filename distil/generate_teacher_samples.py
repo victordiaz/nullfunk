@@ -20,11 +20,13 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import random
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -651,19 +653,36 @@ def call_gemini(system_prompt: str, user_prompt: str, api_key: str, model: str) 
         "system_instruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
         "generationConfig": {
-            "temperature": 0.6,
+            "temperature": 0.65,
             "responseMimeType": "application/json",
         },
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    return body["candidates"][0]["content"]["parts"][0]["text"]
+    data = json.dumps(payload).encode("utf-8")
+    last_err: Exception | None = None
+    for attempt in range(4):
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            return body["candidates"][0]["content"]["parts"][0]["text"]
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_err = exc
+            if attempt < 3:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+    raise RuntimeError(f"Gemini call failed after retries: {last_err}")
 
 
 def call_openai_compat(
@@ -671,7 +690,7 @@ def call_openai_compat(
 ) -> str:
     payload = {
         "model": model,
-        "temperature": 0.6,
+        "temperature": 0.65,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -680,15 +699,27 @@ def call_openai_compat(
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(
-        api_url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=45) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    return body["choices"][0]["message"]["content"]
+    data = json.dumps(payload).encode("utf-8")
+    last_err: Exception | None = None
+    for attempt in range(4):
+        req = urllib.request.Request(api_url, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            return body["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_err = exc
+            if attempt < 3:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            raise
+    raise RuntimeError(f"OpenAI-compat call failed after retries: {last_err}")
 
 
 def validate_jsonl_file(path: Path) -> int:
@@ -765,8 +796,19 @@ def main() -> int:
     parser.add_argument(
         "--sleep-ms",
         type=int,
-        default=150,
-        help="Delay between API calls in ms for remote providers.",
+        default=50,
+        help="Per-worker delay between API calls in ms for remote providers.",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=8,
+        help="Concurrent worker threads for remote providers (default: 8).",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume/append to an existing --out file without regenerating existing inputs.",
     )
     args = parser.parse_args()
 
@@ -779,17 +821,33 @@ def main() -> int:
     rows: list[dict[str, str]] = []
     seen_inputs: set[str] = set()
 
+    if args.resume and args.out.exists():
+        for line in args.out.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row["input"] not in seen_inputs:
+                seen_inputs.add(row["input"])
+                rows.append({"input": row["input"], "output": row["output"]})
+        print(f"Resuming from {args.out}: loaded {len(rows)} existing rows.")
+
     if args.include_seeds and SEED_PATH.exists():
         for line in SEED_PATH.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             row = json.loads(line)
-            seen_inputs.add(row["input"])
-            rows.append({"input": row["input"], "output": row["output"]})
+            if row["input"] not in seen_inputs:
+                seen_inputs.add(row["input"])
+                rows.append({"input": row["input"], "output": row["output"]})
 
     needed = max(0, args.count - len(rows))
-    scenarios = build_prompt_scenarios(needed * 2, args.seed)
-    rng = random.Random(args.seed + 7)
+    scenarios = build_prompt_scenarios(max(needed * 2, 100), args.seed)
+    pending: list[tuple[str, dict[str, Any], str]] = []
+    queued_inputs = set(seen_inputs)
+    for item in scenarios:
+        if item[0] not in queued_inputs:
+            queued_inputs.add(item[0])
+            pending.append(item)
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     teacher_url = os.environ.get("TEACHER_API_URL", "http://127.0.0.1:8080/v1/chat/completions")
@@ -800,49 +858,74 @@ def main() -> int:
         print("ERROR: GEMINI_API_KEY is not set in environment or .env", file=sys.stderr)
         return 1
 
-    rejected = 0
-    for inp, target, kind in scenarios:
-        if len(rows) >= args.count:
-            break
-        if inp in seen_inputs:
-            continue
-
-        try:
-            if args.provider == "local-synth":
-                directive = synthesize_local_directive(inp, target, kind, rng)
-            elif args.provider == "gemini":
-                raw = call_gemini(system_prompt, inp, gemini_key, args.gemini_model)
-                directive = json.loads(strip_markdown_fences(raw))
-                if args.sleep_ms > 0:
-                    time.sleep(args.sleep_ms / 1000.0)
-            else:
-                raw = call_openai_compat(
-                    system_prompt, inp, teacher_url, teacher_key, teacher_model
-                )
-                directive = json.loads(strip_markdown_fences(raw))
-                if args.sleep_ms > 0:
-                    time.sleep(args.sleep_ms / 1000.0)
-
-            errs = validate_directive(directive)
-            if errs:
-                rejected += 1
-                continue
-
-            seen_inputs.add(inp)
-            rows.append(
-                {
-                    "input": inp,
-                    "output": json.dumps(directive, separators=(",", ":"), ensure_ascii=False),
-                }
-            )
-        except (urllib.error.URLError, json.JSONDecodeError, KeyError, TimeoutError) as exc:
-            rejected += 1
-            print(f"[warn] skipped sample ({exc})", file=sys.stderr)
-
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    # Write initial seed/resumed rows first so incremental appends are crash-safe
     with args.out.open("w", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    rejected = 0
+    if args.provider == "local-synth":
+        rng = random.Random(args.seed + 7)
+        with args.out.open("a", encoding="utf-8") as fh:
+            for inp, target, kind in pending:
+                if len(rows) >= args.count:
+                    break
+                directive = synthesize_local_directive(inp, target, kind, rng)
+                if validate_directive(directive):
+                    rejected += 1
+                    continue
+                row = {
+                    "input": inp,
+                    "output": json.dumps(directive, separators=(",", ":"), ensure_ascii=False),
+                }
+                rows.append(row)
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    else:
+        lock = threading.Lock()
+        workers = max(1, args.workers)
+
+        def process_one(item: tuple[str, dict[str, Any], str]) -> dict[str, str] | None:
+            inp, _target, _kind = item
+            try:
+                if args.provider == "gemini":
+                    raw = call_gemini(system_prompt, inp, gemini_key, args.gemini_model)
+                else:
+                    raw = call_openai_compat(
+                        system_prompt, inp, teacher_url, teacher_key, teacher_model
+                    )
+                if args.sleep_ms > 0:
+                    time.sleep(args.sleep_ms / 1000.0)
+                directive = json.loads(strip_markdown_fences(raw))
+                errs = validate_directive(directive)
+                if errs:
+                    return None
+                return {
+                    "input": inp,
+                    "output": json.dumps(directive, separators=(",", ":"), ensure_ascii=False),
+                }
+            except Exception as exc:
+                print(f"[warn] skipped sample ({exc})", file=sys.stderr)
+                return None
+
+        batch_limit = min(len(pending), int(needed * 1.35) + workers)
+        with args.out.open("a", encoding="utf-8") as fh:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for res in pool.map(process_one, pending[:batch_limit]):
+                    with lock:
+                        if len(rows) >= args.count:
+                            break
+                        if res is None:
+                            rejected += 1
+                            continue
+                        rows.append(res)
+                        fh.write(json.dumps(res, ensure_ascii=False) + "\n")
+                        fh.flush()
+                        if len(rows) % 50 == 0 or len(rows) == args.count:
+                            print(
+                                f"[progress] {len(rows)}/{args.count} valid (rejected={rejected})",
+                                flush=True,
+                            )
 
     print(
         f"Wrote {len(rows)} teacher samples to {args.out} "
