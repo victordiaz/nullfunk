@@ -204,6 +204,10 @@ struct NullfunkApp {
     eq_mid: f32,
     eq_high: f32,
     last_transition_label: String,
+    vis_low: f32,
+    vis_mid: f32,
+    vis_high: f32,
+    vis_time: f32,
 }
 
 impl NullfunkApp {
@@ -263,7 +267,11 @@ impl NullfunkApp {
             eq_low: 0.52,
             eq_mid: 0.58,
             eq_high: 0.64,
-            last_transition_label: "90.9 SPREE RAIN LO-FI · LOCKED".to_string(),
+            last_transition_label: "91.3 RUSTY TAPE · LOCKED".to_string(),
+            vis_low: 0.0,
+            vis_mid: 0.0,
+            vis_high: 0.0,
+            vis_time: 0.0,
         }
     }
 
@@ -530,8 +538,16 @@ impl eframe::App for NullfunkApp {
             }
         }
 
-        let Ok(snap) = self.engine.snapshot() else {
-            return;
+        let snap = match self.engine.snapshot() {
+            Ok(s) => s,
+            Err(err) => {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(BG_OUTER).inner_margin(24.0))
+                    .show(ctx, |ui| {
+                        ui.colored_label(TE_ORANGE, format!("Audio engine state error: {err}"));
+                    });
+                return;
+            }
         };
 
         // Always keep selected_track_id valid across station switches
@@ -562,6 +578,25 @@ impl eframe::App for NullfunkApp {
         if snap.transport.playing {
             self.reel_angle = (self.reel_angle + snap.transport.bpm * 0.00048).rem_euclid(TAU);
             self.radar_angle = (self.radar_angle + 0.032).rem_euclid(TAU);
+            // Live 3-band (LOW / MID / HIGH) energy extraction from the 128-sample scope buffer
+            let (raw_lo, raw_mid, raw_hi) = extract_3band_energy(
+                &snap.radio.scope_wave,
+                snap.radio.meter_l.max(snap.radio.meter_r),
+            );
+            let smooth = |cur: f32, target: f32, atk: f32, rel: f32| -> f32 {
+                let c = if target > cur { atk } else { rel };
+                (cur + c * (target - cur)).clamp(0.0, 1.5)
+            };
+            self.vis_low = smooth(self.vis_low, raw_lo, 0.45, 0.14);
+            self.vis_mid = smooth(self.vis_mid, raw_mid, 0.38, 0.14);
+            self.vis_high = smooth(self.vis_high, raw_hi, 0.52, 0.18);
+            self.vis_time = (self.vis_time + 0.026 + self.vis_low * 0.030 + self.vis_high * 0.022)
+                .rem_euclid(TAU * 64.0);
+        } else {
+            self.vis_low *= 0.88;
+            self.vis_mid *= 0.88;
+            self.vis_high *= 0.88;
+            self.vis_time = (self.vis_time + 0.008).rem_euclid(TAU * 64.0);
         }
         if snap.transport.playing || self.dj_busy {
             ctx.request_repaint_after(Duration::from_millis(33));
@@ -790,9 +825,15 @@ impl NullfunkApp {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = col_gap;
 
-            // LEFT HALF: PURE BLACK 4-SECTION OP-1 OLED VIEWPORT
-            let (tuned_mhz, filter_update) =
-                draw_faceplate_oled(ui, snap, self.reel_angle, Vec2::new(left_w, top_h));
+            // LEFT HALF: PURE BLACK 4-SECTION OP-1 OLED VIEWPORT (with 3D audio-reactive wireframes)
+            let (tuned_mhz, filter_update) = draw_faceplate_oled(
+                ui,
+                snap,
+                self.reel_angle,
+                self.vis_time,
+                (self.vis_low, self.vis_mid, self.vis_high),
+                Vec2::new(left_w, top_h),
+            );
             if let Some(mhz) = tuned_mhz
                 && let Ok(r) = self.engine.tune_frequency(mhz)
             {
@@ -1322,23 +1363,95 @@ impl NullfunkApp {
             ui.spacing_mut().item_spacing.x = gap;
 
             #[allow(clippy::type_complexity)]
-            let stations: &[(&str, &str, f32, f32, f32, f32, f32, f32, f32)] = &[
-                // (freq_str, short_name, mhz, energy, rain, vinyl, tape, cutoff_hz, rev)
-                ("88.1", "ASHES", 88.1, 0.34, 0.50, 0.24, 0.18, 3_600.0, 0.56),
-                ("89.5", "VAULT", 89.5, 0.42, 0.28, 0.22, 0.14, 5_200.0, 0.52),
-                ("90.9", "LO-FI", 90.9, 0.48, 0.38, 0.32, 0.18, 4_200.0, 0.38),
-                ("92.3", "JAZZ", 92.3, 0.50, 0.30, 0.28, 0.16, 4_800.0, 0.36),
-                ("93.7", "DUB", 93.7, 0.56, 0.32, 0.22, 0.16, 4_600.0, 0.46),
-                ("97.9", "HOUSE", 97.9, 0.62, 0.20, 0.16, 0.12, 6_400.0, 0.32),
-                ("99.3", "DRIFT", 99.3, 0.64, 0.24, 0.18, 0.14, 5_800.0, 0.42),
+            let stations: &[(LiveGenre, &str, f32, f32, f32, f32, f32, f32)] = &[
+                // (genre, short_name, energy, rain, vinyl, tape, cutoff_hz, rev)
                 (
-                    "100.7", "SYNTH", 100.7, 0.64, 0.18, 0.16, 0.18, 6_200.0, 0.38,
+                    LiveGenre::Ambient,
+                    "ASHES",
+                    0.36,
+                    0.42,
+                    0.20,
+                    0.16,
+                    4_800.0,
+                    0.52,
+                ),
+                (
+                    LiveGenre::Classical,
+                    "VAULT",
+                    0.44,
+                    0.22,
+                    0.18,
+                    0.12,
+                    6_400.0,
+                    0.46,
+                ),
+                (
+                    LiveGenre::LofiHiphop,
+                    "LO-FI",
+                    0.52,
+                    0.30,
+                    0.26,
+                    0.16,
+                    6_200.0,
+                    0.36,
+                ),
+                (
+                    LiveGenre::Jazz,
+                    "JAZZ",
+                    0.54,
+                    0.20,
+                    0.22,
+                    0.14,
+                    7_200.0,
+                    0.32,
+                ),
+                (
+                    LiveGenre::DubTechno,
+                    "DUB",
+                    0.58,
+                    0.24,
+                    0.16,
+                    0.14,
+                    5_800.0,
+                    0.42,
+                ),
+                (
+                    LiveGenre::BerlinTechno,
+                    "TECHNO",
+                    0.72,
+                    0.08,
+                    0.06,
+                    0.08,
+                    8_400.0,
+                    0.26,
+                ),
+                (
+                    LiveGenre::House,
+                    "HOUSE",
+                    0.66,
+                    0.14,
+                    0.12,
+                    0.10,
+                    7_800.0,
+                    0.28,
+                ),
+                (
+                    LiveGenre::Synthwave,
+                    "SYNTH",
+                    0.66,
+                    0.12,
+                    0.12,
+                    0.16,
+                    7_600.0,
+                    0.34,
                 ),
             ];
             let t_btn_w = ((total_w * 0.285 - 2.0 * gap) / 3.0).clamp(92.0, 156.0);
             let btn_w = ((total_w - 3.0 * t_btn_w - 10.0 * gap) / 8.0).max(64.0);
 
-            for &(f_txt, name, mhz, energy, rain, vinyl, tape, cutoff, rev) in stations {
+            for &(genre, name, energy, rain, vinyl, tape, cutoff, rev) in stations {
+                let mhz = frequency_for_genre(genre);
+                let f_txt = format!("{mhz:.1}");
                 let active = (snap.radio.frequency_mhz - mhz).abs() < 0.25;
                 let (rect, resp) =
                     ui.allocate_exact_size(Vec2::new(btn_w, btn_h), egui::Sense::click());
@@ -1365,7 +1478,7 @@ impl NullfunkApp {
                 p.text(
                     Pos2::new(rect.center().x, rect.top() + btn_h * 0.34),
                     egui::Align2::CENTER_CENTER,
-                    f_txt,
+                    &f_txt,
                     egui::FontId::monospace(13.0),
                     if active { Color32::BLACK } else { TEXT_LIGHT },
                 );
@@ -2440,6 +2553,8 @@ fn draw_faceplate_oled(
     ui: &mut egui::Ui,
     snap: &SessionSnapshot,
     reel_angle: f32,
+    vis_time: f32,
+    vis_bands: (f32, f32, f32),
     size: Vec2,
 ) -> (Option<f32>, Option<(f32, f32)>) {
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
@@ -2453,10 +2568,10 @@ fn draw_faceplate_oled(
         egui::StrokeKind::Inside,
     );
 
-    // 4-section hairline grid dividers (exact proportions of ui-radio-faceplate.svg)
-    let y1 = rect.top() + rect.height() * 0.205;
-    let y2 = rect.top() + rect.height() * 0.405;
-    let y3 = rect.top() + rect.height() * 0.690;
+    // 4-section hairline grid dividers (giving generous space to the 3D wireframe stage at bottom)
+    let y1 = rect.top() + rect.height() * 0.185;
+    let y2 = rect.top() + rect.height() * 0.365;
+    let y3 = rect.top() + rect.height() * 0.615;
     let x_mid = rect.left() + rect.width() * 0.50;
     for y in [y1, y2, y3] {
         p.line_segment(
@@ -2726,15 +2841,28 @@ fn draw_faceplate_oled(
         Stroke::new(2.2_f32, TE_ORANGE),
     );
 
-    // --- SECTION 4: Dual-Trace Live Oscilloscope Waveform ---
+    // --- SECTION 4: 3D Audio-Reactive Wireframe Stage + Dual-Trace Oscilloscope ---
     let scope_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 18.0, y3 + 10.0),
-        Pos2::new(rect.right() - 18.0, rect.bottom() - 24.0),
+        Pos2::new(rect.left() + 12.0, y3 + 6.0),
+        Pos2::new(rect.right() - 12.0, rect.bottom() - 22.0),
     );
+    let (vis_low, vis_mid, vis_high) = vis_bands;
+    draw_3d_audio_wireframes(
+        p,
+        scope_rect,
+        vis_time,
+        vis_low,
+        vis_mid,
+        vis_high,
+        snap.radio.space_macro,
+        &snap.radio.scope_wave,
+    );
+
+    // Subtle translucent dual-trace oscilloscope gliding across the lower third
     if snap.radio.scope_wave.len() >= 2 {
         let n = snap.radio.scope_wave.len();
-        let half_h = scope_rect.height() * 0.48;
-        let cy = scope_rect.center().y;
+        let half_h = scope_rect.height() * 0.28;
+        let cy = scope_rect.bottom() - scope_rect.height() * 0.28;
         let mut pts_g = Vec::with_capacity(n);
         let mut pts_b = Vec::with_capacity(n);
         for (i, &s) in snap.radio.scope_wave.iter().enumerate() {
@@ -2746,13 +2874,16 @@ fn draw_faceplate_oled(
         p.add(egui::Shape::line(
             pts_b,
             Stroke::new(
-                1.4_f32,
-                Color32::from_rgba_unmultiplied(0x5B, 0x8C, 0xFF, 165),
+                1.2_f32,
+                Color32::from_rgba_unmultiplied(0x5B, 0x8C, 0xFF, 115),
             ),
         ));
         p.add(egui::Shape::line(
             pts_g,
-            Stroke::new(2.0_f32, PHOSPHOR_GREEN),
+            Stroke::new(
+                1.5_f32,
+                Color32::from_rgba_unmultiplied(0x4A, 0xDE, 0x80, 155),
+            ),
         ));
     }
     let peak_db = if snap.radio.meter_l.max(snap.radio.meter_r) > 1e-4 {
@@ -2763,14 +2894,19 @@ fn draw_faceplate_oled(
     p.text(
         Pos2::new(rect.left() + 18.0, rect.bottom() - 16.0),
         egui::Align2::LEFT_TOP,
-        format!("OUT L/R {peak_db:+.1} dB"),
+        format!(
+            "OUT {peak_db:+.1} dB  ·  LO {:2.0}%  MID {:2.0}%  HI {:2.0}%",
+            (vis_low * 100.0).min(100.0),
+            (vis_mid * 100.0).min(100.0),
+            (vis_high * 100.0).min(100.0)
+        ),
         egui::FontId::monospace(9.5),
         PHOSPHOR_GREEN,
     );
     p.text(
         Pos2::new(rect.right() - 18.0, rect.bottom() - 16.0),
         egui::Align2::RIGHT_TOP,
-        "DRUMS · BASS · KEYS · PAD · RAIN",
+        "3D VECTOR STAGE · LIVE SCOPE",
         egui::FontId::monospace(9.5),
         AMBER_OLED,
     );
@@ -2795,6 +2931,306 @@ fn draw_faceplate_oled(
     }
 
     (new_freq, new_filter)
+}
+
+/// Extract live 3-band `(low, mid, high)` normalized audio energy from the 128-sample scope buffer
+/// + stereo peak meter, zero allocations and zero extra audio-thread work.
+fn extract_3band_energy(wave: &[f32], meter_peak: f32) -> (f32, f32, f32) {
+    if wave.len() < 4 {
+        return (meter_peak * 0.5, meter_peak * 0.3, meter_peak * 0.2);
+    }
+    let mut lp_slow = 0.0_f32;
+    let mut lp_fast = 0.0_f32;
+    let mut prev = wave[0];
+    let mut sum_lo = 0.0_f32;
+    let mut sum_mid = 0.0_f32;
+    let mut sum_hi = 0.0_f32;
+
+    for &s in wave {
+        let x = s.clamp(-1.0, 1.0);
+        lp_slow += 0.14 * (x - lp_slow);
+        lp_fast += 0.52 * (x - lp_fast);
+        let mid = lp_fast - lp_slow;
+        let hi = x - prev;
+        prev = x;
+        sum_lo += lp_slow * lp_slow;
+        sum_mid += mid * mid;
+        sum_hi += hi * hi;
+    }
+    let inv_n = 1.0 / (wave.len() as f32);
+    let rms_lo = (sum_lo * inv_n).sqrt();
+    let rms_mid = (sum_mid * inv_n).sqrt();
+    let rms_hi = (sum_hi * inv_n).sqrt();
+
+    let low = (rms_lo * 2.6 + meter_peak * 0.45).clamp(0.0, 1.3);
+    let mid = (rms_mid * 4.4).clamp(0.0, 1.3);
+    let high = (rms_hi * 4.8).clamp(0.0, 1.3);
+    (low, mid, high)
+}
+
+/// Render a 3D perspective wireframe polyhedron stage inside the main OLED:
+/// - Subtle 3D perspective horizon grid
+/// - Left: Rotating 3D Octahedron / Double-Pyramid pulsing & twisting with LOW / KICK (OP-1 Blue)
+/// - Center: Tall Rotating 3D Square Pyramid + inner echo warping with MID / HARMONY (Phosphor Green)
+/// - Right: Spinning 3D Crystal Tetrahedron spiking with HIGH / AIR transients (Amber + Bone White)
+/// - Orbit: Tilted 3D Hexagonal Halo expanding with SPACE / REVERB (TE Orange)
+#[allow(clippy::too_many_arguments)]
+fn draw_3d_audio_wireframes(
+    p: &egui::Painter,
+    rect: Rect,
+    t: f32,
+    low: f32,
+    mid: f32,
+    high: f32,
+    space: f32,
+    wave: &[f32],
+) {
+    let cp = p.with_clip_rect(rect);
+
+    // 1. Subtle 3D perspective horizon grid receding into the pure-black OLED
+    let horizon_y = rect.top() + rect.height() * 0.54;
+    let grid_col = Color32::from_rgba_unmultiplied(0x2A, 0x35, 0x2C, 90);
+    for i in 1..=4 {
+        let frac = (i as f32 / 4.0).powf(1.55);
+        let y = horizon_y + frac * (rect.bottom() - horizon_y);
+        cp.line_segment(
+            [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
+            Stroke::new(0.8_f32, grid_col),
+        );
+    }
+    let vp_x = rect.center().x;
+    for k in -4..=4 {
+        let bot_x = vp_x + (k as f32) * (rect.width() * 0.17);
+        let top_x = vp_x + (k as f32) * (rect.width() * 0.045);
+        cp.line_segment(
+            [Pos2::new(top_x, horizon_y), Pos2::new(bot_x, rect.bottom())],
+            Stroke::new(0.8_f32, grid_col),
+        );
+    }
+
+    let project_poly = |center: Pos2,
+                        scale: f32,
+                        rot: (f32, f32, f32),
+                        verts: &[[f32; 3]],
+                        edges: &[(usize, usize)],
+                        color: Color32,
+                        stroke_w: f32| {
+        let (rx, ry, rz) = rot;
+        let (sx, cx) = rx.sin_cos();
+        let (sy, cy) = ry.sin_cos();
+        let (sz, cz) = rz.sin_cos();
+        let cam_dist = 3.6_f32;
+
+        let mut proj: Vec<(Pos2, f32)> = Vec::with_capacity(verts.len());
+        for &[vx, vy, vz] in verts {
+            // Rotate X
+            let y1 = vy * cx - vz * sx;
+            let z1 = vy * sx + vz * cx;
+            // Rotate Y
+            let x2 = vx * cy + z1 * sy;
+            let z2 = -vx * sy + z1 * cy;
+            // Rotate Z
+            let x3 = x2 * cz - y1 * sz;
+            let y3 = x2 * sz + y1 * cz;
+
+            let depth = (cam_dist + z2).max(0.8);
+            let persp = (cam_dist / depth) * scale;
+            proj.push((Pos2::new(center.x + x3 * persp, center.y - y3 * persp), z2));
+        }
+
+        // Subtle outer phosphor glow pass + crisp foreground depth-shaded edges
+        for &(a, b) in edges {
+            let (pa, za) = proj[a];
+            let (pb, zb) = proj[b];
+            let z_avg = (za + zb) * 0.5;
+            let depth_fade = ((1.35 - z_avg * 0.35).clamp(0.35, 1.0) * 255.0) as u8;
+            let glow_a = (f32::from(depth_fade) * 0.24) as u8;
+            cp.line_segment(
+                [pa, pb],
+                Stroke::new(
+                    stroke_w + 2.2,
+                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), glow_a),
+                ),
+            );
+            cp.line_segment(
+                [pa, pb],
+                Stroke::new(
+                    stroke_w,
+                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), depth_fade),
+                ),
+            );
+        }
+        // Bright vertex nodes
+        for &(pt, z) in &proj {
+            if z < 0.8 {
+                cp.circle_filled(pt, 1.8, color);
+            }
+        }
+    };
+
+    let base_scale = (rect.height() * 0.34)
+        .min(rect.width() * 0.13)
+        .clamp(24.0, 56.0);
+    let cy = rect.top() + rect.height() * 0.48;
+    let w_sample = |idx: usize| -> f32 {
+        if wave.is_empty() {
+            0.0
+        } else {
+            wave[idx % wave.len()].clamp(-1.0, 1.0)
+        }
+    };
+
+    // 2. Orbiting Background Halo (SPACE / REVERB — TE Orange)
+    let halo_r = 1.25 + space * 0.55 + (low + mid) * 0.22;
+    let mut halo_verts = Vec::with_capacity(6);
+    let mut halo_edges = Vec::with_capacity(6);
+    for i in 0..6 {
+        let a = (i as f32) * (TAU / 6.0);
+        let warp = 1.0 + w_sample(i * 19) * 0.18 * (0.4 + mid);
+        halo_verts.push([
+            a.cos() * halo_r * warp,
+            a.sin() * 0.28,
+            a.sin() * halo_r * warp,
+        ]);
+        halo_edges.push((i, (i + 1) % 6));
+    }
+    project_poly(
+        Pos2::new(rect.center().x, cy + 4.0),
+        base_scale * 1.15,
+        (
+            0.45 + (t * 0.25).sin() * 0.18,
+            t * 0.42,
+            (t * 0.3).cos() * 0.12,
+        ),
+        &halo_verts,
+        &halo_edges,
+        Color32::from_rgba_unmultiplied(0xFF, 0x57, 0x22, 175),
+        1.2,
+    );
+
+    // 3. LEFT POLYHEDRON: 3D Octahedron / Double-Pyramid reacting to LOW / KICK (OP-1 Blue)
+    let lo_grow = 0.82 + low * 0.68;
+    let lo_twist = (t * 1.6).sin() * low * 0.32;
+    let oct_verts: [[f32; 3]; 6] = [
+        [lo_twist * 0.3, 1.22 * lo_grow, 0.0],
+        [-lo_twist * 0.3, -1.15 * lo_grow, 0.0],
+        [0.92 * lo_grow, lo_twist * 0.2, 0.0],
+        [-0.92 * lo_grow, -lo_twist * 0.2, 0.0],
+        [0.0, -lo_twist * 0.2, 0.92 * lo_grow],
+        [0.0, lo_twist * 0.2, -0.92 * lo_grow],
+    ];
+    const OCT_EDGES: [(usize, usize); 12] = [
+        (0, 2),
+        (0, 3),
+        (0, 4),
+        (0, 5),
+        (1, 2),
+        (1, 3),
+        (1, 4),
+        (1, 5),
+        (2, 4),
+        (4, 3),
+        (3, 5),
+        (5, 2),
+    ];
+    project_poly(
+        Pos2::new(
+            rect.left() + rect.width() * 0.21,
+            cy + (t * 0.9).sin() * 4.0,
+        ),
+        base_scale,
+        (0.38 + low * 0.35, t * 0.85, (t * 0.5).sin() * 0.25),
+        &oct_verts,
+        &OCT_EDGES,
+        OP1_BLUE,
+        1.65,
+    );
+
+    // 4. CENTER POLYHEDRON: Tall 3D Pyramid + Inner Harmonic Echo reacting to MID (Phosphor Green)
+    let mid_h = 1.28 + mid * 0.78;
+    let mid_w = 0.92 + low * 0.28;
+    let w0 = w_sample(16) * (0.25 + mid * 0.45);
+    let w1 = w_sample(48) * (0.25 + mid * 0.45);
+    let w2 = w_sample(80) * (0.25 + mid * 0.45);
+    let w3 = w_sample(112) * (0.25 + mid * 0.45);
+    let pyr_verts: [[f32; 3]; 5] = [
+        [w0 * 0.5, mid_h, w1 * 0.5],
+        [-mid_w + w0 * 0.3, -0.78, -mid_w],
+        [mid_w + w1 * 0.3, -0.78, -mid_w],
+        [mid_w + w2 * 0.3, -0.78, mid_w],
+        [-mid_w + w3 * 0.3, -0.78, mid_w],
+    ];
+    const PYR_EDGES: [(usize, usize); 8] = [
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (0, 4),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (4, 1),
+    ];
+    let center_pos = Pos2::new(rect.center().x, cy - 2.0 + (t * 0.7 + 1.2).sin() * 4.0);
+    let mid_rot = (
+        0.32 + (t * 0.55).sin() * 0.28,
+        -t * 1.05,
+        mid * 0.25 * (t * 1.4).cos(),
+    );
+    project_poly(
+        center_pos,
+        base_scale * 1.08,
+        mid_rot,
+        &pyr_verts,
+        &PYR_EDGES,
+        PHOSPHOR_GREEN,
+        1.8,
+    );
+    // Inner counter-rotating harmonic core pyramid
+    project_poly(
+        center_pos,
+        base_scale * (0.50 + mid * 0.22),
+        (-mid_rot.0, -mid_rot.1 * 1.4, mid_rot.2),
+        &pyr_verts,
+        &PYR_EDGES,
+        AMBER_OLED,
+        1.1,
+    );
+
+    // 5. RIGHT POLYHEDRON: Spinning 3D Crystal Tetrahedron spiking with HIGH / AIR (Bone White + Ochre)
+    let hi_s = 0.85 + high * 0.72;
+    let hi_jit = w_sample(96) * high * 0.38;
+    let tet_verts: [[f32; 3]; 4] = [
+        [hi_jit, 1.18 * hi_s, -hi_jit * 0.5],
+        [-1.02 * hi_s, -0.75 * hi_s, -0.58 * hi_s],
+        [1.02 * hi_s, -0.75 * hi_s, -0.58 * hi_s],
+        [0.0, -0.75 * hi_s, 1.15 * hi_s],
+    ];
+    const TET_EDGES: [(usize, usize); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (2, 3), (3, 1)];
+    let right_pos = Pos2::new(
+        rect.left() + rect.width() * 0.79,
+        cy + (t * 1.1 + 2.4).sin() * 4.0,
+    );
+    project_poly(
+        right_pos,
+        base_scale * 0.96,
+        (0.42 + t * 0.65, t * (1.35 + high * 0.8), t * 0.55),
+        &tet_verts,
+        &TET_EDGES,
+        BONE_WHITE,
+        1.65,
+    );
+    // Outer ochre wireframe echo spinning inversely on high transients
+    if high > 0.08 {
+        project_poly(
+            right_pos,
+            base_scale * (1.12 + high * 0.25),
+            (-0.35 - t * 0.5, -t * 1.1, t * 0.4),
+            &tet_verts,
+            &TET_EDGES,
+            OCHRE_GOLD,
+            1.0,
+        );
+    }
 }
 
 /// Rounded-square dot-matrix speaker grille matching `assets/ui-radio-faceplate.svg` lines 98-99.
@@ -3301,6 +3737,7 @@ fn patch_display_name(patch: &SynthPatch) -> String {
         SynthPatch::GlassPluck => "Glass Pluck (Kalimba)".to_string(),
         SynthPatch::AcousticPluck => "Acoustic Pluck (Karplus-Strong)".to_string(),
         SynthPatch::Sampler { sample_name, .. } => format!("Sample: {sample_name}"),
+        SynthPatch::SoundFont { program, .. } => format!("SoundFont GM #{program}"),
     }
 }
 

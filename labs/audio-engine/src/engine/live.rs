@@ -39,6 +39,7 @@ use super::generator::{
     generate_genre_session, generate_role_clip, station_for_frequency, station_info_for_genre,
 };
 use super::sampler::{SampleBank, SampleData, SampleInfo};
+use super::sf2::Sf2Engine;
 use super::synth::{SAMPLE_RATE, midi_to_hz};
 use super::va_dsp::{
     JP8000_DETUNE_OFFSETS, JP8000_PAN_L, StereoLadderFilter, StereoOnePoleHp, analog_tri,
@@ -70,6 +71,12 @@ pub enum SynthPatch {
         pitched: bool,
         #[serde(default = "default_root_pitch")]
         root_pitch: u8,
+    },
+    /// Pure-safe-Rust multi-sampled General MIDI SoundFont2 instrument (`rustysynth`).
+    SoundFont {
+        program: u8,
+        #[serde(default)]
+        bank: u8,
     },
 }
 
@@ -109,6 +116,12 @@ impl SynthPatch {
                     Instrument::Drums
                 }
             }
+            SynthPatch::SoundFont { program, .. } => match program {
+                32..=39 => Instrument::Bass,
+                0..=7 => Instrument::Chords,
+                48..=51 | 88..=95 => Instrument::Pad,
+                _ => Instrument::Lead,
+            },
         }
     }
 }
@@ -517,6 +530,11 @@ impl LiveTrack {
             SynthPatch::GlassPluck => (0.76, 8_400.0, 0.10, 0.34, 0.38, 0.14 * sc_mult),
             SynthPatch::AcousticPluck => (0.86, 8_400.0, 0.08, 0.30, 0.38, 0.12 * sc_mult),
             SynthPatch::Sampler { .. } => (0.90, 9_400.0, 0.10, 0.24, 0.36, 0.22 * sc_mult),
+            SynthPatch::SoundFont { program, .. } => match program {
+                32..=39 => (0.88, 3_600.0, 0.08, 0.04, 0.10, 0.18 * sc_mult),
+                0..=7 => (0.88, 8_600.0, 0.08, 0.22, 0.34, 0.14 * sc_mult),
+                _ => (0.84, 9_200.0, 0.08, 0.24, 0.38, 0.14 * sc_mult),
+            },
         };
 
         let (drive, chorus) = match &patch {
@@ -1225,7 +1243,9 @@ impl Voice {
                     );
                     (fl * env * vel * 0.56, fr * env * vel * 0.56)
                 }
-                SynthPatch::Sampler { .. } | SynthPatch::AcousticPluck => (0.0, 0.0),
+                SynthPatch::Sampler { .. }
+                | SynthPatch::AcousticPluck
+                | SynthPatch::SoundFont { .. } => (0.0, 0.0),
             },
         };
         (out_l * fast_fade, out_r * fast_fade)
@@ -2481,6 +2501,7 @@ pub struct SessionState {
     next_track_uid: u64,
     pub tracks: Vec<LiveTrack>,
     pub sample_bank: SampleBank,
+    sf2_engine: Option<Sf2Engine>,
     pub master_fx: MasterFx,
     master_filter: StereoSvf,
     voices: Vec<Voice>,
@@ -2572,6 +2593,7 @@ impl SessionState {
             next_track_uid: 1,
             tracks: Vec::with_capacity(MAX_TRACKS_LIVE),
             sample_bank: SampleBank::with_builtin_samples(),
+            sf2_engine: Sf2Engine::try_load_default(sr),
             master_fx: default_fx,
             master_filter: StereoSvf::default(),
             voices: Vec::with_capacity(MAX_VOICES),
@@ -2641,8 +2663,12 @@ impl SessionState {
                 ks.decay = 0.96;
             }
         }
+        if let Some(sf2) = self.sf2_engine.as_mut() {
+            sf2.note_off_all();
+        }
         self.sidechain_env = 0.0;
 
+        let has_sf2 = self.sf2_engine.is_some();
         for (idx, t) in pattern.tracks.iter().enumerate() {
             let low = t.name.to_lowercase();
             let sampler_or = |sample_name: &str, root: u8, fallback: SynthPatch| {
@@ -2656,12 +2682,21 @@ impl SessionState {
                     fallback
                 }
             };
-            // Heavily sample-based acoustic & vintage instruments for natural, non-synthetic lo-fi/ambient tone
+            let sf2_or = |program: u8, fallback: SynthPatch| {
+                if has_sf2 {
+                    SynthPatch::SoundFont { program, bank: 0 }
+                } else {
+                    fallback
+                }
+            };
+            // Multi-sampled SoundFont2 + CC0 acoustic instruments for studio-grade organic tone
             let patch = match genre {
                 LiveGenre::LofiHiphop => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
-                    Instrument::Bass => SynthPatch::SubDrone,
-                    Instrument::Chords => sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys),
+                    Instrument::Bass => sf2_or(32, SynthPatch::SubDrone), // Acoustic Upright Bass
+                    Instrument::Chords => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys)) // Rhodes EP
+                    }
                     Instrument::Pad => sampler_or("pipe-organ-pad", 48, SynthPatch::TapePad),
                     Instrument::Lead | Instrument::Arp => sampler_or(
                         if low.contains("kalimba") {
@@ -2689,24 +2724,38 @@ impl SessionState {
                 },
                 LiveGenre::Jazz => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
-                    // Woody plucked acoustic upright double-bass (NOT a slow SubDrone!)
-                    Instrument::Bass => SynthPatch::AcousticPluck,
+                    // Studio multi-sampled Acoustic Upright Bass (GM 32)
+                    Instrument::Bass => sf2_or(32, SynthPatch::AcousticPluck),
+                    // Studio multi-sampled Rhodes EP (GM 4) / Acoustic Grand Piano
                     Instrument::Chords | Instrument::Pad => {
-                        sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)
+                        sf2_or(4, sampler_or("upright-piano", 69, SynthPatch::LoFiKeys))
                     }
-                    // Warm smoky Rhodes Mk1 / Vibraphone lead (NO screechy pitch-shifted sax/flute!)
+                    // Studio multi-sampled Jazz Vibraphone (GM 11) — warm, mellow, zero flute!
                     Instrument::Lead | Instrument::Arp => {
-                        sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)
+                        sf2_or(11, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano))
                     }
                 },
                 LiveGenre::Classical => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
-                    Instrument::Bass => sampler_or("pipe-organ-pad", 48, SynthPatch::SubDrone),
-                    Instrument::Pad => sampler_or("wine-glasses", 63, SynthPatch::TapePad),
-                    Instrument::Arp => sampler_or("concert-harp", 69, SynthPatch::AcousticPluck),
+                    Instrument::Bass => {
+                        sf2_or(42, sampler_or("pipe-organ-pad", 48, SynthPatch::SubDrone))
+                    } // Cello
+                    Instrument::Pad => {
+                        sf2_or(48, sampler_or("wine-glasses", 63, SynthPatch::TapePad))
+                    } // String Ensemble
+                    Instrument::Arp => sf2_or(
+                        46,
+                        sampler_or("concert-harp", 69, SynthPatch::AcousticPluck),
+                    ), // Orchestral Harp
                     Instrument::Lead | Instrument::Chords => {
-                        sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)
+                        sf2_or(0, sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)) // Acoustic Grand Piano
                     }
+                },
+                LiveGenre::Rock => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(33, SynthPatch::AcidBass), // Electric Finger Bass
+                    Instrument::Chords | Instrument::Lead => sf2_or(29, SynthPatch::SuperSaw), // Overdriven Guitar
+                    _ => SynthPatch::from_instrument(t.instrument),
                 },
                 LiveGenre::DubTechno => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
@@ -2870,6 +2919,31 @@ impl SessionState {
         // Trigger club sidechain ducking when kick fires on a drums track
         if matches!(track.patch, SynthPatch::Drums) && (pitch == 35 || pitch == 36) && !track.mute {
             self.sidechain_env = 1.0;
+        }
+
+        // Multi-sampled SoundFont2 acoustic instruments (`rustysynth`)
+        if let SynthPatch::SoundFont { program, bank } = track.patch {
+            if !track.mute
+                && let Some(sf2) = self.sf2_engine.as_mut()
+            {
+                // Map track idx -> MIDI channel 0..=15 skipping GM percussion channel 9
+                let mut ch = (idx % 15) as u8;
+                if ch >= 9 {
+                    ch += 1;
+                }
+                let eff_vol = (track.volume * track.auto_layer_gain).clamp(0.05, 1.4);
+                sf2.note_on(
+                    ch,
+                    bank,
+                    program,
+                    pitch.min(127),
+                    velocity.clamp(1, 127),
+                    gate_sec,
+                    track.pan,
+                    eff_vol,
+                );
+            }
+            return;
         }
 
         // Physical waveguide Karplus-Strong acoustic pluck uses the zero-alloc resonator pool
@@ -3116,6 +3190,15 @@ impl SessionState {
         let Some(idx) = self.find_track_index(track_id) else {
             return;
         };
+        if matches!(self.tracks[idx].patch, SynthPatch::SoundFont { .. })
+            && let Some(sf2) = self.sf2_engine.as_mut()
+        {
+            let mut ch = (idx % 15) as u8;
+            if ch >= 9 {
+                ch += 1;
+            }
+            sf2.note_off(ch, pitch.min(127));
+        }
         let uid = self.tracks[idx].uid;
         for v in &mut self.voices {
             if v.track_uid == uid && v.pitch == pitch && !v.released {
@@ -3754,6 +3837,19 @@ impl SessionState {
                 delay_in_r += tr * track.delay_send;
                 rev_in_l += tl * track.reverb_send;
                 rev_in_r += tr * track.reverb_send;
+            }
+
+            // Mix multi-sampled SoundFont2 acoustic instruments straight into our Radio DSP + studio FX
+            if let Some(sf2) = self.sf2_engine.as_mut() {
+                let (sf_l, sf_r) = sf2.render_block(1, 1.0 / sr);
+                let sl = sf_l[0] * 1.15;
+                let sr_s = sf_r[0] * 1.15;
+                master_l += sl;
+                master_r += sr_s;
+                delay_in_l += sl * 0.14;
+                delay_in_r += sr_s * 0.14;
+                rev_in_l += sl * 0.28;
+                rev_in_r += sr_s * 0.28;
             }
 
             // Eno super-slow organic macro breathing LFO (~28 second cycle)
