@@ -27,6 +27,7 @@ pub enum LiveGenre {
 }
 
 impl LiveGenre {
+    #[allow(dead_code)]
     pub const ALL: &'static [LiveGenre] = &[
         LiveGenre::BerlinTechno,
         LiveGenre::AcidHouse,
@@ -211,35 +212,45 @@ impl TrackRole {
             Self::Drums => SynthPatch::Drums,
             Self::Bass => match genre {
                 LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::ElectricPiano,
+                LiveGenre::Ambient | LiveGenre::LofiHiphop | LiveGenre::DubTechno => {
+                    SynthPatch::SubDrone
+                }
                 _ => SynthPatch::AcidBass,
             },
             Self::Chords => match genre {
-                LiveGenre::LofiHiphop
-                | LiveGenre::Jazz
-                | LiveGenre::House
-                | LiveGenre::Classical => SynthPatch::ElectricPiano,
+                LiveGenre::LofiHiphop | LiveGenre::Jazz => SynthPatch::LoFiKeys,
+                LiveGenre::House | LiveGenre::Classical => SynthPatch::ElectricPiano,
+                LiveGenre::Ambient | LiveGenre::DubTechno => SynthPatch::TapePad,
                 LiveGenre::Rock => SynthPatch::SuperSaw,
                 _ => SynthPatch::WarmPad,
             },
-            Self::Pad => SynthPatch::WarmPad,
+            Self::Pad => match genre {
+                LiveGenre::Ambient
+                | LiveGenre::LofiHiphop
+                | LiveGenre::DubTechno
+                | LiveGenre::MelodicTechno => SynthPatch::TapePad,
+                _ => SynthPatch::WarmPad,
+            },
             Self::Arp => match genre {
-                LiveGenre::Classical | LiveGenre::Ambient => SynthPatch::ElectricPiano,
+                LiveGenre::Classical => SynthPatch::ElectricPiano,
+                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::GlassPluck,
                 LiveGenre::Trap => SynthPatch::FmBell,
                 _ => SynthPatch::SuperSaw,
             },
             Self::Lead => match genre {
-                LiveGenre::DubTechno
-                | LiveGenre::LofiHiphop
-                | LiveGenre::Trap
-                | LiveGenre::Ambient => SynthPatch::FmBell,
-                LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::ElectricPiano,
+                LiveGenre::Ambient | LiveGenre::LofiHiphop | LiveGenre::DubTechno => {
+                    SynthPatch::GlassPluck
+                }
+                LiveGenre::Trap => SynthPatch::FmBell,
+                LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::LoFiKeys,
                 _ => SynthPatch::SuperSaw,
             },
             Self::DubStab => SynthPatch::Sampler {
-                sample_name: if matches!(genre, LiveGenre::AcidHouse | LiveGenre::Dubstep) {
-                    "acid-stab".to_string()
-                } else {
-                    "dub-chord-stab".to_string()
+                sample_name: match genre {
+                    LiveGenre::AcidHouse | LiveGenre::Dubstep => "acid-stab".to_string(),
+                    LiveGenre::Ambient => "bunker-chord-wash".to_string(),
+                    LiveGenre::LofiHiphop => "kalimba-pluck".to_string(),
+                    _ => "dub-chord-stab".to_string(),
                 },
                 pitched: true,
                 root_pitch: 60,
@@ -319,6 +330,181 @@ impl Rng {
     }
 }
 
+/// Musical song-structure section for endless non-repeating radio arcs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionPhase {
+    Drift,
+    Groove,
+    Bloom,
+    Peak,
+    Breakdown,
+}
+
+impl SectionPhase {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Drift => "DRIFT",
+            Self::Groove => "GROOVE",
+            Self::Bloom => "BLOOM",
+            Self::Peak => "PEAK",
+            Self::Breakdown => "BREAKDOWN",
+        }
+    }
+}
+
+/// Deterministic, non-repeating 4-bar song-structure arc for any monotonic `bar_index`.
+pub fn section_for_bar(bar_index: u64, seed: u64) -> SectionPhase {
+    let block = bar_index / 4;
+    let h = mix_u64(seed ^ block.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    match block % 6 {
+        0 => SectionPhase::Drift,
+        1 => SectionPhase::Groove,
+        2 => SectionPhase::Bloom,
+        3 => {
+            if h & 1 == 0 {
+                SectionPhase::Peak
+            } else {
+                SectionPhase::Bloom
+            }
+        }
+        4 => SectionPhase::Breakdown,
+        _ => {
+            if h.is_multiple_of(3) {
+                SectionPhase::Drift
+            } else {
+                SectionPhase::Groove
+            }
+        }
+    }
+}
+
+/// Rich 6-progression library per genre family so harmony continuously evolves across 8-bar phrases.
+fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
+    let idx = (phrase_idx % 6) as usize;
+    match genre {
+        LiveGenre::LofiHiphop | LiveGenre::Jazz => [
+            [1, 4, 0, 5], // ii7 - V9 - Imaj7 - vi7
+            [3, 4, 2, 5], // IVmaj7 - V - iii7 - vi7
+            [5, 3, 0, 4], // vi7 - IVmaj7 - Imaj7 - V
+            [0, 5, 1, 4], // Imaj7 - vi7 - ii7 - V
+            [1, 2, 3, 4], // ii7 - iii7 - IVmaj7 - V
+            [3, 1, 4, 0], // IVmaj7 - ii7 - V - Imaj7
+        ][idx],
+        LiveGenre::Ambient => [
+            [0, 5, 2, 4], // i - VI - III - v
+            [0, 3, 5, 6], // i - iv - VI - VII
+            [5, 2, 6, 0], // VI - III - VII - i
+            [0, 6, 3, 5], // i - VII - iv - VI
+            [3, 5, 0, 2], // iv - VI - i - III
+            [0, 2, 3, 6], // i - III - iv - VII
+        ][idx],
+        LiveGenre::MelodicTechno | LiveGenre::Synthwave => [
+            [0, 5, 2, 6], // i - VI - III - VII
+            [0, 3, 5, 4], // i - iv - VI - v
+            [5, 6, 0, 0], // VI - VII - i - i
+            [0, 6, 5, 3], // i - VII - VI - iv
+            [3, 0, 5, 6], // iv - i - VI - VII
+            [0, 2, 5, 6], // i - III - VI - VII
+        ][idx],
+        LiveGenre::BerlinTechno | LiveGenre::DubTechno => [
+            [0, 0, 5, 6],
+            [0, 0, 3, 0],
+            [0, 5, 0, 6],
+            [0, 0, 6, 5],
+            [0, 3, 0, 5],
+            [0, 0, 2, 6],
+        ][idx],
+        LiveGenre::AcidHouse | LiveGenre::Dubstep | LiveGenre::Trap => [
+            [0, 0, 3, 5],
+            [0, 5, 3, 6],
+            [0, 0, 5, 4],
+            [0, 3, 6, 5],
+            [0, 6, 5, 3],
+            [0, 0, 6, 4],
+        ][idx],
+        LiveGenre::Classical => [
+            [0, 3, 4, 0],
+            [0, 5, 3, 4],
+            [0, 2, 5, 4],
+            [3, 4, 0, 5],
+            [0, 1, 4, 0],
+            [5, 3, 4, 0],
+        ][idx],
+        LiveGenre::House | LiveGenre::DrumAndBass | LiveGenre::Rock => [
+            [0, 5, 3, 4],
+            [0, 3, 5, 4],
+            [5, 3, 0, 4],
+            [0, 6, 3, 4],
+            [3, 4, 5, 0],
+            [0, 2, 3, 4],
+        ][idx],
+    }
+}
+
+/// Markov-chain harmonic progression generator: transitions between functional scale degrees
+/// using musical probabilities so harmony wanders organically without sounding chaotic or looped.
+fn markov_progression(genre: LiveGenre, bars: u8, rng: &mut Rng, seed: u64) -> Vec<usize> {
+    let base = chord_progression_for(genre, seed.wrapping_shr(3));
+    let mut out = Vec::with_capacity(bars as usize);
+    let mut cur = base[0];
+    for i in 0..usize::from(bars) {
+        out.push(cur);
+        // Blend canonical progression anchor with Markov functional transitions
+        if i % 4 == 0 && rng.chance(45) {
+            cur = base[(i + 1) % base.len()];
+        } else {
+            let next_choices: &[usize] = match cur % 7 {
+                0 => &[5, 3, 2, 6, 1], // Tonic -> vi/VI, iv/IV, iii/III, VII, ii
+                1 => &[4, 3, 5, 0],    // ii -> V, IV, vi, I
+                2 => &[5, 3, 6, 0],    // III -> VI, IV, VII, I
+                3 => &[4, 0, 1, 5, 6], // iv/IV -> V, I, ii, VI, VII
+                4 => &[0, 5, 3, 6],    // V -> I, vi (deceptive), IV, VII
+                5 => &[3, 1, 2, 4, 0], // vi/VI -> iv/IV, ii, iii, V, I
+                _ => &[0, 5, 2, 3],    // VII -> I, VI, III, iv
+            };
+            cur = next_choices[rng.pick(next_choices.len())];
+        }
+    }
+    out
+}
+
+/// Classical/jazz smooth voice leading: maps chord degrees to pitches (`48..=79`) that minimize
+/// total pitch motion from `prev_chord` (preserving common tones and avoiding jarring jumps).
+fn voice_lead_chord<F>(prev_chord: &[u8], target_degs: &[usize], scale_note: &F) -> Vec<u8>
+where
+    F: Fn(i16, usize) -> u8,
+{
+    if prev_chord.is_empty() {
+        return target_degs.iter().map(|&d| scale_note(1, d)).collect();
+    }
+    let avg_prev: i16 =
+        prev_chord.iter().map(|&p| i16::from(p)).sum::<i16>() / (prev_chord.len() as i16);
+    let mut voiced = Vec::with_capacity(target_degs.len());
+    for (i, &d) in target_degs.iter().enumerate() {
+        let base_p = scale_note(1, d);
+        let anchor = prev_chord
+            .get(i)
+            .copied()
+            .map(i16::from)
+            .unwrap_or(avg_prev);
+        let mut best_p = base_p;
+        let mut best_dist = (i16::from(base_p) - anchor).abs();
+        for oct_shift in [-12i16, 12i16] {
+            let cand = i16::from(base_p) + oct_shift;
+            if (48..=79).contains(&cand) {
+                let dist = (cand - anchor).abs();
+                if dist < best_dist {
+                    best_dist = dist;
+                    best_p = cand as u8;
+                }
+            }
+        }
+        voiced.push(best_p);
+    }
+    voiced.sort_unstable();
+    voiced
+}
+
 /// Generate a fresh, musically coherent single clip for `role` in `genre` & `key`.
 pub fn generate_role_clip(
     genre: LiveGenre,
@@ -338,18 +524,9 @@ pub fn generate_role_clip(
         (i16::from(bass_root) + oct * 12 + i16::from(scale[deg])).clamp(24, 96) as u8
     };
 
-    // Genre-authentic 4-bar chord degree progression
-    let prog: [usize; 4] = match genre {
-        LiveGenre::BerlinTechno | LiveGenre::DubTechno => [0, 0, 5, 6],
-        LiveGenre::AcidHouse | LiveGenre::Dubstep | LiveGenre::Trap => [0, 0, 3, 5],
-        LiveGenre::MelodicTechno | LiveGenre::Synthwave => [0, 5, 2, 6],
-        LiveGenre::House => [0, 5, 3, 4],
-        LiveGenre::LofiHiphop | LiveGenre::Jazz => [1, 4, 0, 5], // ii - V - I - vi
-        LiveGenre::DrumAndBass => [0, 5, 3, 4],
-        LiveGenre::Rock => [0, 5, 3, 4],      // I - VI - IV - V
-        LiveGenre::Classical => [0, 3, 4, 0], // i - iv - V - i
-        LiveGenre::Ambient => [0, 2, 5, 4],
-    };
+    // Markov-chain functional progression so harmony breathes and evolves continuously
+    let prog = markov_progression(genre, bars, &mut rng, seed);
+    let mut prev_chord_pitches: Vec<u8> = Vec::new();
 
     for bar in 0..u16::from(bars) {
         let b = bar * 16;
@@ -545,50 +722,76 @@ pub fn generate_role_clip(
                     }
                 }
                 LiveGenre::LofiHiphop => {
-                    let kicks: &[u16] = if rng.chance(50) {
-                        &[0, 7, 10]
-                    } else {
-                        &[0, 6, 10]
+                    let groove = (seed as usize + bar as usize) % 4;
+                    let kicks: &[u16] = match groove {
+                        0 => &[0, 7, 10],
+                        1 => &[0, 6, 10],
+                        2 => &[0, 9, 10],
+                        _ => &[0, 3, 10],
                     };
                     for &k in kicks {
                         notes.push(NoteEvent {
                             step: b + k,
                             pitch: 36,
-                            velocity: 102,
+                            velocity: if k == 0 { 98 } else { 82 },
                             duration_steps: 1,
                         });
                     }
+                    // Dusty snare / snap backbeat on 4 & 12
                     for &s in &[4u16, 12] {
                         notes.push(NoteEvent {
                             step: b + s,
-                            pitch: 38,
-                            velocity: 92,
+                            pitch: if groove == 2 && s == 4 { 39 } else { 38 },
+                            velocity: 88,
                             duration_steps: 1,
                         });
                     }
+                    // Organic dusty shaker + ghost hats + occasional soft conga/rim
                     for h in (0..16u16).step_by(2) {
+                        if rng.chance(85) {
+                            notes.push(NoteEvent {
+                                step: b + h,
+                                pitch: if h % 4 == 2 { 44 } else { 42 },
+                                velocity: if h % 4 == 0 { 66 } else { 44 },
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                    if rng.chance(55) {
                         notes.push(NoteEvent {
-                            step: b + h,
-                            pitch: 42,
-                            velocity: if h % 4 == 0 { 72 } else { 48 },
+                            step: b + if bar % 2 == 0 { 14 } else { 6 },
+                            pitch: if rng.chance(50) { 37 } else { 43 },
+                            velocity: 54,
                             duration_steps: 1,
                         });
                     }
                 }
                 LiveGenre::Ambient | LiveGenre::Classical => {
-                    // Subtle minimal pulse / rim texture only if user explicitly adds drums
-                    notes.push(NoteEvent {
-                        step: b,
-                        pitch: 36,
-                        velocity: 58,
-                        duration_steps: 1,
-                    });
-                    notes.push(NoteEvent {
-                        step: b + 10,
-                        pitch: 37,
-                        velocity: 46,
-                        duration_steps: 1,
-                    });
+                    // Subtle organic minimal pulse (soft rim + dusty shaker + distant conga)
+                    if bar % 2 == 0 {
+                        notes.push(NoteEvent {
+                            step: b,
+                            pitch: 36,
+                            velocity: 48,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(65) {
+                        notes.push(NoteEvent {
+                            step: b + 10,
+                            pitch: 37,
+                            velocity: 40,
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(55) {
+                        notes.push(NoteEvent {
+                            step: b + 6,
+                            pitch: 44,
+                            velocity: 36,
+                            duration_steps: 1,
+                        });
+                    }
                 }
                 _ => {
                     // Four-on-the-floor club foundation (Techno / Acid / Melodic / Dub / House / Synthwave)
@@ -779,9 +982,21 @@ pub fn generate_role_clip(
             },
             TrackRole::Chords | TrackRole::Pad => {
                 let chord_degs: &[usize] = match genre {
-                    LiveGenre::LofiHiphop | LiveGenre::Jazz | LiveGenre::House => {
-                        &[deg, deg + 2, deg + 4, deg + 6]
+                    LiveGenre::LofiHiphop | LiveGenre::Jazz => {
+                        if bar % 2 == 1 {
+                            &[deg, deg + 2, deg + 4, deg + 6, deg + 8] // Lush 9th voicing
+                        } else {
+                            &[deg, deg + 2, deg + 4, deg + 6] // Warm 7th voicing
+                        }
                     }
+                    LiveGenre::Ambient | LiveGenre::DubTechno | LiveGenre::MelodicTechno => {
+                        if bar % 2 == 0 {
+                            &[deg, deg + 4, deg + 6, deg + 8] // Open dreamy add9 / 7th
+                        } else {
+                            &[deg, deg + 2, deg + 4, deg + 6]
+                        }
+                    }
+                    LiveGenre::House => &[deg, deg + 2, deg + 4, deg + 6],
                     LiveGenre::Rock => &[deg, deg + 4, deg + 7], // Power chord (root, 5th, octave)
                     _ => &[deg, deg + 2, deg + 4],
                 };
@@ -821,14 +1036,17 @@ pub fn generate_role_clip(
                         }
                     }
                 } else {
-                    for &d in chord_degs {
+                    // Smooth voice-led chord voicings (preserves common tones & avoids robotic block jumps)
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    for &p in &voiced {
                         notes.push(NoteEvent {
                             step: b,
-                            pitch: scale_note(1, d),
+                            pitch: p,
                             velocity: if role == TrackRole::Pad { 62 } else { 76 },
                             duration_steps: if role == TrackRole::Pad { 16 } else { 14 },
                         });
                     }
+                    prev_chord_pitches = voiced;
                 }
             }
             TrackRole::Arp => {
@@ -881,23 +1099,57 @@ pub fn generate_role_clip(
                         });
                     }
                 } else if genre == LiveGenre::Ambient {
-                    // Sparse echoing bell notes
+                    // Sparse echoing glass/kalimba phrases with breathing space
+                    let motifs: [[usize; 4]; 4] =
+                        [[0, 2, 4, 7], [4, 2, 0, 5], [0, 4, 6, 4], [2, 5, 4, 0]];
+                    let motif = motifs[(seed as usize + bar as usize / 2) % motifs.len()];
+                    let step_a = if bar % 2 == 0 { 0 } else { 4 };
                     notes.push(NoteEvent {
-                        step: b + (bar % 2) * 4,
-                        pitch: scale_note(2, deg + [0, 2, 4, 7][bar as usize % 4]),
-                        velocity: 74,
-                        duration_steps: 6,
+                        step: b + step_a,
+                        pitch: scale_note(2, deg + motif[(bar as usize) % 4]),
+                        velocity: 68,
+                        duration_steps: 8,
                     });
+                    if rng.chance(60) {
+                        notes.push(NoteEvent {
+                            step: b + 10,
+                            pitch: scale_note(2, deg + motif[(bar as usize + 2) % 4]),
+                            velocity: 56,
+                            duration_steps: 6,
+                        });
+                    }
                 } else {
-                    let motif = [0usize, 2, 4, 2, 5, 4, 2, 0];
+                    // Expressive multi-contour call-and-response melody with intentional rests
+                    let motifs: [[usize; 8]; 5] = [
+                        [0, 2, 4, 2, 5, 4, 2, 0],
+                        [4, 2, 0, 2, 4, 6, 4, 2],
+                        [0, 4, 2, 5, 4, 2, 1, 0],
+                        [2, 4, 6, 4, 2, 0, 2, 4],
+                        [0, 2, 5, 4, 2, 4, 6, 4],
+                    ];
+                    let motif = motifs[(seed as usize) % motifs.len()];
+                    let density = match genre {
+                        LiveGenre::LofiHiphop | LiveGenre::DubTechno => 58,
+                        LiveGenre::Jazz => 68,
+                        _ => 72,
+                    };
                     for slot in 0..4u16 {
-                        if rng.chance(75) {
+                        if rng.chance(density) {
                             let d = deg + motif[(bar as usize * 2 + slot as usize) % motif.len()];
+                            let sync = if slot % 2 == 1 && rng.chance(65) {
+                                2
+                            } else {
+                                0
+                            };
                             notes.push(NoteEvent {
-                                step: b + slot * 4 + if slot % 2 == 1 { 2 } else { 0 },
+                                step: b + slot * 4 + sync,
                                 pitch: scale_note(2, d),
-                                velocity: 92,
-                                duration_steps: 3,
+                                velocity: if slot == 0 { 88 } else { 76 },
+                                duration_steps: if matches!(genre, LiveGenre::LofiHiphop) {
+                                    4
+                                } else {
+                                    3
+                                },
                             });
                         }
                     }
@@ -941,8 +1193,8 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
         ],
         LiveGenre::Ambient => &[
             ("deep-drone", TrackRole::Bass, 0),
-            ("shimmer-pad", TrackRole::Pad, 1),
-            ("glass-bells", TrackRole::Lead, 2),
+            ("tape-pad", TrackRole::Pad, 1),
+            ("glass-pluck", TrackRole::Lead, 2),
             ("dub-echo", TrackRole::DubStab, 3),
         ],
         LiveGenre::Rock => &[
@@ -985,7 +1237,7 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
             ("drums", TrackRole::Drums, 9),
             ("sub-bass", TrackRole::Bass, 0),
             ("rhodes-chords", TrackRole::Chords, 1),
-            ("bell-lead", TrackRole::Lead, 2),
+            ("kalimba-lead", TrackRole::Lead, 2),
         ],
         LiveGenre::Synthwave => &[
             ("drums", TrackRole::Drums, 9),
@@ -1243,20 +1495,38 @@ pub fn mutate_clip_for_bar(
         (i16::from(bass_root) + oct * 12 + i16::from(scale[deg])).clamp(24, 96) as u8
     };
 
-    // 1. Energy-scaled density thinning (low energy strips busy offbeat notes)
-    if energy < 0.45 {
-        let drop_pct = ((0.45 - energy) * 95.0) as u32;
+    // 1. Section-aware arrangement arc & energy-scaled density thinning
+    let section = section_for_bar(bar_index, seed);
+    let effective_energy = match section {
+        SectionPhase::Drift => (energy * 0.65).clamp(0.15, 0.70),
+        SectionPhase::Breakdown => (energy * 0.40).clamp(0.10, 0.45),
+        SectionPhase::Groove => energy,
+        SectionPhase::Bloom => (energy + 0.08).clamp(0.0, 1.0),
+        SectionPhase::Peak => (energy + 0.18).clamp(0.0, 1.0),
+    };
+
+    if effective_energy < 0.48 || matches!(section, SectionPhase::Breakdown) {
+        let drop_pct = if matches!(section, SectionPhase::Breakdown) && role == TrackRole::Drums {
+            72
+        } else {
+            ((0.50 - effective_energy).max(0.0) * 95.0) as u32
+        };
         clip.notes.retain(|n| {
             let step_in_bar = n.step % 16;
-            let anchor = step_in_bar == 0
-                || (role == TrackRole::Drums && (n.pitch == 36 || n.pitch == 38 || n.pitch == 39))
-                || (role == TrackRole::Pad);
+            let anchor = (role == TrackRole::Pad)
+                || (role == TrackRole::Chords && step_in_bar == 0)
+                || (role == TrackRole::Bass
+                    && step_in_bar == 0
+                    && section != SectionPhase::Breakdown)
+                || (role == TrackRole::Drums
+                    && section != SectionPhase::Breakdown
+                    && (n.pitch == 36 || n.pitch == 38 || n.pitch == 39));
             anchor || !rng.chance(drop_pct)
         });
     }
 
     // 2. Velocity humanization & energy scaling across all notes
-    let vel_scale = 0.72 + energy * 0.36;
+    let vel_scale = 0.70 + effective_energy * 0.36;
     let humanize_span = (4.0 + mutation_rate * 14.0) as i32;
     for note in &mut clip.notes {
         let jitter = (rng.next_u32() as i32).rem_euclid(humanize_span * 2 + 1) - humanize_span;

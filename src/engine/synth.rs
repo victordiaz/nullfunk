@@ -81,19 +81,41 @@ fn synth_drum(pitch: u8, t: f32, vel: f32) -> f32 {
     }
 }
 
+/// PolyBLEP anti-aliasing correction for band-limited sawtooth waves.
+#[inline]
+fn polyblep(t: f32, dt: f32) -> f32 {
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn blep_saw(phase: f32, dt: f32) -> f32 {
+    (2.0 * phase - 1.0) - polyblep(phase, dt)
+}
+
 fn synth_bass(freq: f32, t: f32, dur: f32, vel: f32) -> f32 {
     let env = adsr(t, dur, 0.004, 0.08, 0.65, 0.05);
+    let dt = freq / SAMPLE_RATE as f32;
     let phase = (freq * t).fract();
-    let saw = 2.0 * phase - 1.0;
+    let saw = blep_saw(phase, dt);
     let sub = (TAU * freq * t).sin();
-    (0.55 * saw + 0.45 * sub) * env * vel * 0.45
+    (0.50 * saw + 0.50 * sub) * env * vel * 0.45
 }
 
 fn synth_lead(freq: f32, t: f32, dur: f32, vel: f32) -> f32 {
     let env = adsr(t, dur, 0.008, 0.06, 0.70, 0.06);
+    let dt1 = freq / SAMPLE_RATE as f32;
+    let dt2 = (freq * 1.004) / SAMPLE_RATE as f32;
     let p1 = (freq * t).fract();
     let p2 = (freq * 1.004 * t).fract();
-    let saw = (2.0 * p1 - 1.0) * 0.5 + (2.0 * p2 - 1.0) * 0.5;
+    let saw = blep_saw(p1, dt1) * 0.5 + blep_saw(p2, dt2) * 0.5;
     saw * env * vel * 0.24
 }
 
@@ -123,10 +145,12 @@ fn adsr(t: f32, dur: f32, attack: f32, decay: f32, sustain: f32, release: f32) -
 }
 
 fn pseudo_noise(t: f32) -> f32 {
-    let x = (t * 44_100.0)
-        .to_bits()
-        .wrapping_mul(1_664_525)
-        .wrapping_add(1_013_904_223);
+    let sample_idx = (t * SAMPLE_RATE as f32).round() as u32;
+    let mut x = sample_idx
+        .wrapping_mul(747_796_405)
+        .wrapping_add(2_891_336_453);
+    x = ((x >> ((x >> 28).wrapping_add(4))) ^ x).wrapping_mul(277_803_737);
+    x ^= x >> 22;
     ((x >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0
 }
 

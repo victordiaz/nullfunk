@@ -87,6 +87,11 @@ impl SampleBank {
         bank.insert(build_rimshot());
         bank.insert(build_acid_stab());
         bank.insert(build_dub_chord_stab());
+        bank.insert(build_bunker_chord_wash());
+        bank.insert(build_kalimba_pluck());
+        bank.insert(build_tape_choir());
+        bank.insert(build_sonar_ping());
+        bank.insert(build_shaker_dust());
 
         // Auto-load real studio CC0 WAV samples from ./samples if present
         bank.load_directory(Path::new("samples"));
@@ -540,6 +545,179 @@ fn build_dub_chord_stab() -> SampleData {
         name: "dub-chord-stab".to_string(),
         sample_rate: sr,
         root_pitch: 60,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+/// Lush wide minor-9th tape chord wash for ambient, dub, and lo-fi broadcasts.
+fn build_bunker_chord_wash() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 2.2) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    // C minor 9 open voicing: C3, G3, Bb3, D4, Eb4, G4
+    let freqs = [130.81f32, 196.00, 233.08, 293.66, 311.13, 392.00];
+    let mut lp_l = 0.0f32;
+    let mut lp_r = 0.0f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        let wow = 1.0 + 0.0022 * (TAU * 0.48 * t).sin();
+        let mut sl = 0.0f32;
+        let mut sr_v = 0.0f32;
+        for (idx, &f) in freqs.iter().enumerate() {
+            let det = 1.0 + (idx as f32 - 2.5) * 0.0018;
+            let ph_l = TAU * f * det * wow * t;
+            let ph_r = TAU * f / det * wow * t + 0.7;
+            sl += ph_l.sin() * 0.7 + (ph_l * 2.0).sin() * 0.2;
+            sr_v += ph_r.sin() * 0.7 + (ph_r * 2.0).sin() * 0.2;
+        }
+        sl /= freqs.len() as f32;
+        sr_v /= freqs.len() as f32;
+        let alpha = (0.04 + 0.14 * (-t * 1.4).exp()).clamp(0.02, 0.25);
+        lp_l += alpha * (sl - lp_l);
+        lp_r += alpha * (sr_v - lp_r);
+        let attack = (t / 0.18).min(1.0);
+        let tail = (-t * 1.15).exp();
+        let fade_end = ((len - i) as f32 / (sr as f32 * 0.06)).min(1.0);
+        let env = attack * tail * fade_end;
+        left.push(lp_l * env * 0.85);
+        right.push(lp_r * env * 0.85);
+    }
+    SampleData {
+        name: "bunker-chord-wash".to_string(),
+        sample_rate: sr,
+        root_pitch: 60,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+/// Woody kalimba / thumb-piano resonant pluck (pitched C4 = MIDI 60).
+fn build_kalimba_pluck() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 0.95) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    let f = 261.6256f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        let fundamental = (TAU * f * t).sin() * (-t * 4.2).exp();
+        let tine2 = (TAU * f * 2.98 * t).sin() * (-t * 16.0).exp() * 0.32;
+        let click = (TAU * f * 6.2 * t).sin() * (-t * 68.0).exp() * 0.18;
+        let atk = (t / 0.002).min(1.0);
+        let s = (fundamental + tine2 + click) * atk * 0.72;
+        let pan_l = 0.85 + 0.15 * (TAU * 2.1 * t).sin();
+        left.push(s * pan_l);
+        right.push(s * (1.7 - pan_l));
+    }
+    SampleData {
+        name: "kalimba-pluck".to_string(),
+        sample_rate: sr,
+        root_pitch: 60,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+/// Ethereal Mellotron-style vocal tape choir swell (pitched C4 = MIDI 60).
+fn build_tape_choir() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 1.9) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    let f = 261.6256f32;
+    let mut seed = 0x5441_5045u32;
+    let mut breath_lp = 0.0f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        let vib = 1.0 + 0.0035 * (TAU * 4.6 * t).sin();
+        let h1 = (TAU * f * vib * t).sin() * 0.55;
+        let h2 = (TAU * f * 2.0 * vib * t).sin() * 0.30;
+        let h3 = (TAU * f * 3.0 * vib * t).sin() * 0.18;
+        let h4 = (TAU * f * 4.0 * vib * t).sin() * 0.08;
+        let breath = lcg_noise(&mut seed);
+        breath_lp += 0.12 * (breath - breath_lp);
+        let atk = (t / 0.28).min(1.0);
+        let rel = ((len - i) as f32 / (sr as f32 * 0.35)).min(1.0);
+        let env = atk * rel;
+        let l = (h1 + h2 + h3 + breath_lp * 0.06) * env * 0.62;
+        let r = (h1 + h2 * 0.92 + h4 + breath_lp * 0.06) * env * 0.62;
+        left.push(l);
+        right.push(r);
+    }
+    SampleData {
+        name: "tape-choir".to_string(),
+        sample_rate: sr,
+        root_pitch: 60,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+/// Distant bunker sonar / submarine radio beacon ping (pitched C5 = MIDI 72).
+fn build_sonar_ping() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 1.6) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    let f = 523.2511f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        let atk = (t / 0.005).min(1.0);
+        let ping = (TAU * f * t).sin() * (-t * 2.8).exp()
+            + (TAU * f * 2.005 * t).sin() * (-t * 7.5).exp() * 0.22;
+        // Subtle stereo delay reflection inside the sample
+        let echo = if t > 0.28 {
+            (TAU * f * (t - 0.28)).sin() * (-(t - 0.28) * 3.0).exp() * 0.32
+        } else {
+            0.0
+        };
+        left.push((ping * atk + echo * 0.5) * 0.52);
+        right.push((ping * atk * 0.75 + echo) * 0.52);
+    }
+    SampleData {
+        name: "sonar-ping".to_string(),
+        sample_rate: sr,
+        root_pitch: 72,
+        source: "builtin".to_string(),
+        left,
+        right,
+    }
+}
+
+/// Soft dusty vinyl / sand shaker for organic lo-fi & ambient micro-grooves.
+fn build_shaker_dust() -> SampleData {
+    let sr = SAMPLE_RATE;
+    let len = (sr as f32 * 0.14) as usize;
+    let mut left = Vec::with_capacity(len);
+    let mut right = Vec::with_capacity(len);
+    let mut seed_l = 0x7171_8282u32;
+    let mut seed_r = 0x9393_A4A4u32;
+    let mut lp_l = 0.0f32;
+    let mut lp_r = 0.0f32;
+    let mut hp_l = 0.0f32;
+    let mut hp_r = 0.0f32;
+    for i in 0..len {
+        let t = i as f32 / sr as f32;
+        let nl = lcg_noise(&mut seed_l);
+        let nr = lcg_noise(&mut seed_r);
+        lp_l += 0.45 * (nl - lp_l);
+        hp_l += 0.15 * (lp_l - hp_l);
+        lp_r += 0.45 * (nr - lp_r);
+        hp_r += 0.15 * (lp_r - hp_r);
+        let env = (t / 0.018).min(1.0) * (-t * 28.0).exp();
+        left.push((lp_l - hp_l) * env * 0.36);
+        right.push((lp_r - hp_r) * env * 0.36);
+    }
+    SampleData {
+        name: "shaker-dust".to_string(),
+        sample_rate: sr,
+        root_pitch: 44,
         source: "builtin".to_string(),
         left,
         right,

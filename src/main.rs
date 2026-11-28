@@ -130,8 +130,8 @@ enum Commands {
     },
     /// Launch NULLFUNK NF-01 in endless autonomous radio mode (alias for `gui` with optional --freq)
     Radio {
-        /// Starting FM frequency (87.5..=108.0 MHz; default 95.1 MHz BUNKER 04 TECHNO)
-        #[arg(long, default_value_t = 95.1)]
+        /// Starting FM frequency (87.5..=108.0 MHz; default 90.9 MHz SPREE RAIN LO-FI)
+        #[arg(long, default_value_t = 90.9)]
         freq: f32,
         /// Create a virtual MIDI input port so external controllers/DAWs can jam live
         #[arg(long, default_value_t = false)]
