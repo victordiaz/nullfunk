@@ -203,14 +203,27 @@ To enable 100% offline AI DJ steering, place the model file manually at:
 distil/nullfunk-dj.gguf
 ```
 
-Then start `llama-server` on loopback (`127.0.0.1:8080`):
+Then launch **everything in one command** (starts `llama-server` on `127.0.0.1:8080`, opens the native Hardware GUI, and cleanly stops `llama-server` on exit):
+
+```bash
+./start-nullfunk.sh          # defaults to 91.3 MHz (Lo-Fi Shelter)
+./start-nullfunk.sh 92.8     # or start directly on Jazz (92.8 MHz) / Berlin Techno (94.2 MHz)
+```
+
+Or start `llama-server` manually:
 
 ```bash
 llama-server -m distil/nullfunk-dj.gguf --jinja --host 127.0.0.1 --port 8080 \
-  --reasoning off -c 2048
+  --reasoning off -t 4 -c 2048
 ```
 
 *(Note: on older `llama.cpp` builds without `--reasoning off`, use `--chat-template-kwargs '{"enable_thinking": false}'`.)*
+
+**Example prompts to type in the GUI DJ box:**
+- **Synesthetic vibes:** `salty green`, `spicy berlin`, `fresh and nice`, `velvet rust`, `burnt honey`
+- **Emotional scenes:** `It's 3 AM, ash rain on the roof, I can't sleep`, `Solar flare just lit up the sky, sprinting back to the hatch!`, `Remind me of a warm afternoon before the airwaves died`
+- **Tactical live edits:** `Stay on this station, drop the drums and leave just the haze`, `Keep this frequency, darken the tone and add heavy cassette wear`
+- **Modal color:** `Give me dark E phrygian 303 acid from the reactor basement`, `Smoky late-night D dorian jazz`
 
 ### 3. Run NULLFUNK NF-01 End-to-End (Director → MCP → Audio Engine)
 

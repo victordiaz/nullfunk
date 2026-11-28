@@ -89,5 +89,6 @@ fi
 
 # 3. Launch the native NULLFUNK NF-01 Radio Hardware GUI (cleanup trap stops llama-server on exit)
 echo "[nullfunk] Launching NULLFUNK NF-01 GUI at ${START_FREQ} MHz..."
+echo "[nullfunk] Try typing in the DJ box: 'salty green' | 'spicy berlin' | 'It'\''s 3 AM, ash rain on the roof, I can'\''t sleep' | 'Stay on this station, drop the drums'"
 cd "$ENGINE_DIR"
 "$ENGINE_BIN" radio --freq "$START_FREQ"
