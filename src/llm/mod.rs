@@ -156,6 +156,14 @@ struct GeminiGenerationConfig<'a> {
     temperature: f32,
     #[serde(rename = "responseMimeType")]
     response_mime_type: &'a str,
+    #[serde(rename = "thinkingConfig")]
+    thinking_config: GeminiThinkingConfig,
+}
+
+#[derive(Serialize)]
+struct GeminiThinkingConfig {
+    #[serde(rename = "thinkingBudget")]
+    thinking_budget: u32,
 }
 
 #[derive(Deserialize)]
@@ -185,12 +193,12 @@ pub async fn generate_gemini(prompt: &str) -> Result<MusicPattern> {
     if api_key.trim().is_empty() {
         bail!("GEMINI_API_KEY is empty");
     }
-    let model = std::env::var("GEMINI_MODEL").unwrap_or_else(|_| "gemini-2.5-flash".to_string());
+    let model = std::env::var("GEMINI_MODEL").unwrap_or_else(|_| "gemini-3.8-flash".to_string());
     let url =
         format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
 
     let client = Client::builder()
-        .timeout(Duration::from_secs(45))
+        .timeout(Duration::from_secs(120))
         .build()
         .context("failed to build HTTP client")?;
 
@@ -206,6 +214,7 @@ pub async fn generate_gemini(prompt: &str) -> Result<MusicPattern> {
         generation_config: GeminiGenerationConfig {
             temperature: 0.7,
             response_mime_type: "application/json",
+            thinking_config: GeminiThinkingConfig { thinking_budget: 0 },
         },
     };
 

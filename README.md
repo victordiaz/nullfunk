@@ -1,12 +1,16 @@
-# Techno-Oligarchs — Offline Real-Time AI Music & MIDI Engine
+<p align="center">
+  <img src="assets/logo.svg" alt="TAKTWERK Logo" width="520" />
+</p>
+
+# TAKTWERK — Offline Real-Time AI DAW, Synth, Sampler & MCP Engine
 
 > **BIG BERLIN HACK** (Nov 28–29, 2026 · Berlin, Germany)  
-> **Team:** `techno-oligarchs`  
+> **Project:** **Taktwerk** · **Team:** `techno-oligarchs`  
 > **Main Track:** Distil Labs — *Going Offline*  
 > **Side Challenges:** Best use of Gemini (Google DeepMind) · Best use of Tavily · Most Secure Build (Aikido) · Visuals with F13
 
-An **offline-first, real-time AI MIDI composition and synthesis engine** written in **Rust**.  
-A compact Small Language Model (SLM) fine-tuned on **Distil Labs** runs 100% locally on a laptop via `llama.cpp`, generating structured, multi-track MIDI patterns across musical styles (Berlin Techno, Lo-Fi Hip-Hop, Synthwave, Jazz, Ambient, Acid House, Drum & Bass, and more) with sub-second latency and zero cloud dependency.
+**Taktwerk** is an **offline-first, Ableton Live-inspired real-time AI audio engine, synthesizer, sampler, and MCP server** written in pure safe **Rust** (`#![forbid(unsafe_code)]`).  
+Control live multi-track sessions, launch bar-quantized clips, automate resonant filters & dub delay, trigger polyphonic synths or WAV samples, connect hardware/virtual MIDI controllers, and compose new tracks with a local **Distil Labs** fine-tuned SLM (`llama-server`) or **Gemini + Tavily + F13** — all from **MCP** or the CLI.
 
 ---
 
@@ -127,7 +131,20 @@ cargo build --release
 cargo test
 ```
 
-### 4. Generate a Demo MIDI + WAV Immediately (Built-In Preset)
+### 4. Run the Live Ableton-Style MCP Server (Audio + Virtual MIDI)
+
+```bash
+# Start live stereo audio engine + virtual MIDI port controlled via stdio MCP (JSON-RPC 2.0)
+cargo run -- mcp --virtual-midi
+
+# Or jam directly in the terminal with built-in presets:
+cargo run -- live --style berlin-techno --virtual-midi
+```
+
+Connect `taktwerk` to any MCP client (Antigravity, Claude Desktop, OpenCode, MCP Inspector) with command `cargo` and args `["run", "--quiet", "--", "mcp", "--virtual-midi"]`.  
+**17 MCP tools** are exposed: `get_session_state`, `transport`, `load_preset`, `load_pattern`, `generate_live`, `create_track`, `update_track`, `delete_track`, `create_clip`, `launch_clip`, `trigger_note`, `load_sample`, `list_samples`, `midi_control`, `export_session`, `research_style` (Tavily), and `generate_cover_art` (F13).
+
+### 5. Generate a Demo MIDI + WAV Immediately (Built-In Preset)
 
 ```bash
 cargo run -- demo --style "berlin-techno" --out output/berlin_techno

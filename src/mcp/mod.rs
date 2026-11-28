@@ -1,0 +1,959 @@
+//! Model Context Protocol (MCP) stdio server (JSON-RPC 2.0) for controlling the
+//! Ableton Live-inspired real-time audio engine from any AI model or MCP client.
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+use crate::engine::live::{Clip, LaunchQuantize, LiveEngine, SynthPatch};
+use crate::engine::midi;
+use crate::engine::midi_in::MidiController;
+use crate::engine::synth;
+use crate::integrations::{f13, tavily};
+use crate::llm::{self, Backend};
+use crate::schema::{MusicPattern, NoteEvent};
+
+pub struct McpServer {
+    engine: LiveEngine,
+    midi: MidiController,
+}
+
+impl McpServer {
+    pub fn new(
+        enable_audio: bool,
+        virtual_midi: bool,
+        midi_port: Option<&str>,
+        initial_preset: Option<&str>,
+    ) -> Self {
+        let engine = LiveEngine::start(enable_audio);
+        let mut midi = MidiController::new();
+
+        if let Some(style) = initial_preset {
+            let pattern = MusicPattern::demo_preset(style);
+            if let Err(err) = engine.load_pattern(&pattern, false) {
+                eprintln!("[mcp] Failed to load initial preset '{style}': {err}");
+            }
+        }
+
+        if let Some(port) = midi_port {
+            match midi.connect_port(port, Arc::clone(&engine.state)) {
+                Ok(name) => eprintln!("[mcp] Connected MIDI input port: {name}"),
+                Err(err) => eprintln!("[mcp] Failed to connect MIDI port '{port}': {err}"),
+            }
+        } else if virtual_midi {
+            match midi.create_virtual_port("Techno-Oligarchs Live", Arc::clone(&engine.state)) {
+                Ok(name) => eprintln!("[mcp] Created virtual MIDI input: {name}"),
+                Err(err) => eprintln!("[mcp] Failed to create virtual MIDI port: {err}"),
+            }
+        }
+
+        Self { engine, midi }
+    }
+
+    /// Run the newline-delimited JSON-RPC 2.0 MCP loop on stdin/stdout.
+    pub async fn run_stdio(&mut self) -> Result<()> {
+        eprintln!(
+            "[mcp] techno-oligarchs-live MCP server ready (audio_active={}). Waiting for JSON-RPC on stdin...",
+            self.engine.audio_active()
+        );
+
+        let stdin = tokio::io::stdin();
+        let mut stdout = tokio::io::stdout();
+        let mut lines = BufReader::new(stdin).lines();
+
+        while let Some(line) = lines.next_line().await? {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let req: Value = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(err) => {
+                    let resp = json!({
+                        "jsonrpc": "2.0",
+                        "id": Value::Null,
+                        "error": {
+                            "code": -32700,
+                            "message": format!("Parse error: {err}")
+                        }
+                    });
+                    write_json_line(&mut stdout, &resp).await?;
+                    continue;
+                }
+            };
+
+            if let Some(resp) = self.handle_request(req).await {
+                write_json_line(&mut stdout, &resp).await?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Handle a single JSON-RPC 2.0 request. Returns `None` for notifications (no `id`).
+    pub async fn handle_request(&mut self, req: Value) -> Option<Value> {
+        let id = req.get("id").cloned();
+        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+        // JSON-RPC notifications have no "id" and must not receive a response.
+        if id.is_none() || method.starts_with("notifications/") {
+            return None;
+        }
+        let id = id.unwrap_or(Value::Null);
+
+        match method {
+            "initialize" => {
+                let requested_version = params
+                    .get("protocolVersion")
+                    .and_then(Value::as_str)
+                    .unwrap_or("2024-11-05");
+                Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "protocolVersion": requested_version,
+                        "capabilities": {
+                            "tools": {
+                                "listChanged": false
+                            }
+                        },
+                        "serverInfo": {
+                            "name": "taktwerk",
+                            "version": env!("CARGO_PKG_VERSION")
+                        }
+                    }
+                }))
+            }
+            "ping" => Some(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {}
+            })),
+            "tools/list" => Some(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "tools": tool_definitions()
+                }
+            })),
+            "tools/call" => {
+                let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+
+                match self.dispatch_tool(tool_name, args).await {
+                    Ok(payload) => Some(json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": serde_json::to_string_pretty(&payload).unwrap_or_else(|_| payload.to_string())
+                                }
+                            ],
+                            "isError": false
+                        }
+                    })),
+                    Err(err) => Some(json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": format!("Error: {err}")
+                                }
+                            ],
+                            "isError": true
+                        }
+                    })),
+                }
+            }
+            _ => Some(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32601,
+                    "message": format!("Method not found: {method}")
+                }
+            })),
+        }
+    }
+
+    async fn dispatch_tool(&mut self, name: &str, args: Value) -> Result<Value> {
+        match name {
+            "get_session_state" => {
+                let snap = self.engine.snapshot()?;
+                let midi = self.midi.status();
+                Ok(json!({
+                    "session": snap,
+                    "midi": midi
+                }))
+            }
+            "transport" => {
+                let action = req_str(&args, "action")?;
+                match action {
+                    "play" => {
+                        self.engine.set_playing(true)?;
+                        Ok(json!({ "status": "playing" }))
+                    }
+                    "stop" => {
+                        self.engine.set_playing(false)?;
+                        Ok(json!({ "status": "stopped" }))
+                    }
+                    "set_bpm" => {
+                        let bpm = req_f32(&args, "bpm")?;
+                        let applied = self.engine.set_bpm(bpm)?;
+                        Ok(json!({ "bpm": applied }))
+                    }
+                    "set_swing" => {
+                        let swing = req_f32(&args, "swing")?;
+                        let applied = self.engine.set_swing(swing)?;
+                        Ok(json!({ "swing": applied }))
+                    }
+                    other => bail!(
+                        "unknown transport action '{other}' (expected play, stop, set_bpm, set_swing)"
+                    ),
+                }
+            }
+            "load_preset" => {
+                let style = args
+                    .get("style")
+                    .and_then(Value::as_str)
+                    .unwrap_or("berlin-techno");
+                let play = args.get("play").and_then(Value::as_bool).unwrap_or(true);
+                let pattern = MusicPattern::demo_preset(style);
+                self.engine.load_pattern(&pattern, play)?;
+                Ok(json!({
+                    "loaded": pattern.title,
+                    "style": pattern.style,
+                    "bpm": pattern.bpm,
+                    "key": pattern.key,
+                    "tracks": pattern.tracks.len(),
+                    "playing": play
+                }))
+            }
+            "load_pattern" => {
+                let pattern_val = args
+                    .get("pattern")
+                    .cloned()
+                    .ok_or_else(|| anyhow!("missing 'pattern' object"))?;
+                let play = args.get("play").and_then(Value::as_bool).unwrap_or(true);
+                let pattern: MusicPattern =
+                    serde_json::from_value(pattern_val).context("invalid MusicPattern object")?;
+                self.engine.load_pattern(&pattern, play)?;
+                Ok(json!({
+                    "loaded": pattern.title,
+                    "bpm": pattern.bpm,
+                    "tracks": pattern.tracks.len(),
+                    "playing": play
+                }))
+            }
+            "generate_live" => {
+                let prompt = req_str(&args, "prompt")?;
+                let backend = match args
+                    .get("backend")
+                    .and_then(Value::as_str)
+                    .unwrap_or("offline")
+                {
+                    "gemini" => Backend::Gemini,
+                    _ => Backend::Offline,
+                };
+                let research = args
+                    .get("research")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let play = args.get("play").and_then(Value::as_bool).unwrap_or(true);
+
+                let full_prompt = if research {
+                    let brief = tavily::research_style(prompt).await?;
+                    let context = tavily::format_context(&brief);
+                    format!("{prompt}\n\nStyle theory context:\n{context}")
+                } else {
+                    prompt.to_string()
+                };
+
+                let pattern = match backend {
+                    Backend::Offline => llm::generate_offline(&full_prompt).await?,
+                    Backend::Gemini => llm::generate_gemini(&full_prompt).await?,
+                };
+                self.engine.load_pattern(&pattern, play)?;
+                Ok(json!({
+                    "generated": pattern.title,
+                    "style": pattern.style,
+                    "bpm": pattern.bpm,
+                    "key": pattern.key,
+                    "tracks": pattern.tracks.len(),
+                    "researched_with_tavily": research,
+                    "playing": play
+                }))
+            }
+            "research_style" => {
+                let style = req_str(&args, "style")?;
+                let brief = tavily::research_style(style).await?;
+                let formatted = tavily::format_context(&brief);
+                Ok(json!({
+                    "style": style,
+                    "summary": brief.answer,
+                    "brief": formatted
+                }))
+            }
+            "generate_cover_art" => {
+                let prompt = req_str(&args, "prompt")?;
+                let out_str = args
+                    .get("out")
+                    .and_then(Value::as_str)
+                    .unwrap_or("output/cover");
+                let out_path = sanitize_out_path(Path::new(out_str))?;
+                let (bytes, ext) = f13::generate_cover_art(prompt).await?;
+                let final_path = out_path.with_extension(ext);
+                if let Some(parent) = final_path.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&final_path, &bytes)?;
+                Ok(json!({
+                    "saved": final_path.display().to_string(),
+                    "format": ext,
+                    "bytes": bytes.len()
+                }))
+            }
+            "create_track" => {
+                let id = req_str(&args, "id")?.to_string();
+                let name = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&id)
+                    .to_string();
+                let channel = args
+                    .get("channel")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    .min(15) as u8;
+                let patch = parse_patch_from_args(&args)?;
+                self.engine
+                    .create_track(id.clone(), name.clone(), channel, patch.clone())?;
+                Ok(json!({
+                    "created_track": id,
+                    "name": name,
+                    "channel": channel,
+                    "patch": patch
+                }))
+            }
+            "update_track" => {
+                let id = req_str(&args, "id")?;
+                let volume = args.get("volume").and_then(Value::as_f64).map(|v| v as f32);
+                let pan = args.get("pan").and_then(Value::as_f64).map(|v| v as f32);
+                let mute = args.get("mute").and_then(Value::as_bool);
+                let solo = args.get("solo").and_then(Value::as_bool);
+                let filter_cutoff = args
+                    .get("filter_cutoff")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let filter_resonance = args
+                    .get("filter_resonance")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let delay_send = args
+                    .get("delay_send")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let patch = if args.get("patch").is_some() {
+                    Some(parse_patch_from_args(&args)?)
+                } else {
+                    None
+                };
+                let drum_kit_entry = if let Some(map_obj) = args.get("drum_sample_map") {
+                    let pitch = map_obj
+                        .get("pitch")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| anyhow!("drum_sample_map requires 'pitch'"))?
+                        .min(127) as u8;
+                    let sample = map_obj
+                        .get("sample_name")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| anyhow!("drum_sample_map requires 'sample_name'"))?
+                        .to_string();
+                    Some((pitch, sample))
+                } else {
+                    None
+                };
+
+                self.engine.update_track(
+                    id,
+                    volume,
+                    pan,
+                    mute,
+                    solo,
+                    filter_cutoff,
+                    filter_resonance,
+                    delay_send,
+                    patch,
+                    drum_kit_entry,
+                )?;
+                Ok(json!({ "updated_track": id }))
+            }
+            "delete_track" => {
+                let id = req_str(&args, "id")?;
+                self.engine.delete_track(id)?;
+                Ok(json!({ "deleted_track": id }))
+            }
+            "create_clip" => {
+                let track_id = req_str(&args, "track_id")?;
+                let clip_id = req_str(&args, "clip_id")?.to_string();
+                let clip_name = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&clip_id)
+                    .to_string();
+                let bars = args
+                    .get("bars")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(1)
+                    .clamp(1, 16) as u8;
+                let steps_per_bar = args
+                    .get("steps_per_bar")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(16)
+                    .clamp(4, 32) as u8;
+                let notes_val = args
+                    .get("notes")
+                    .cloned()
+                    .ok_or_else(|| anyhow!("missing 'notes' array"))?;
+                let notes: Vec<NoteEvent> =
+                    serde_json::from_value(notes_val).context("invalid 'notes' array")?;
+
+                let launch = match args.get("launch").and_then(Value::as_str) {
+                    Some("immediate") => Some(LaunchQuantize::Immediate),
+                    Some("bar") => Some(LaunchQuantize::Bar),
+                    _ => None,
+                };
+                let note_count = notes.len();
+                self.engine.upsert_clip(
+                    track_id,
+                    Clip {
+                        id: clip_id.clone(),
+                        name: clip_name,
+                        bars,
+                        steps_per_bar,
+                        notes,
+                    },
+                    launch,
+                )?;
+                Ok(json!({
+                    "track_id": track_id,
+                    "clip_id": clip_id,
+                    "note_count": note_count,
+                    "launch": launch
+                }))
+            }
+            "launch_clip" => {
+                let track_id = req_str(&args, "track_id")?;
+                let clip_id = args
+                    .get("clip_id")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string);
+                let quantize = match args
+                    .get("quantize")
+                    .and_then(Value::as_str)
+                    .unwrap_or("bar")
+                {
+                    "immediate" => LaunchQuantize::Immediate,
+                    _ => LaunchQuantize::Bar,
+                };
+                self.engine
+                    .launch_clip(track_id, clip_id.clone(), quantize)?;
+                Ok(json!({
+                    "track_id": track_id,
+                    "clip_id": clip_id,
+                    "quantize": quantize
+                }))
+            }
+            "trigger_note" => {
+                let track_id = req_str(&args, "track_id")?;
+                let pitch = args
+                    .get("pitch")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| anyhow!("missing 'pitch' (0..=127)"))?
+                    .min(127) as u8;
+                let velocity = args
+                    .get("velocity")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(108)
+                    .clamp(1, 127) as u8;
+                let duration_ms = args
+                    .get("duration_ms")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(250)
+                    .clamp(20, 10_000) as u32;
+                self.engine
+                    .trigger_note(track_id, pitch, velocity, duration_ms)?;
+                Ok(json!({
+                    "triggered": true,
+                    "track_id": track_id,
+                    "pitch": pitch,
+                    "velocity": velocity,
+                    "duration_ms": duration_ms
+                }))
+            }
+            "load_sample" => {
+                let name = req_str(&args, "name")?;
+                let path = PathBuf::from(req_str(&args, "path")?);
+                let root_pitch = args
+                    .get("root_pitch")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(60)
+                    .min(127) as u8;
+                let info = self.engine.load_sample(name, &path, root_pitch)?;
+                Ok(serde_json::to_value(info)?)
+            }
+            "list_samples" => {
+                let snap = self.engine.snapshot()?;
+                Ok(json!({ "samples": snap.samples }))
+            }
+            "midi_control" => {
+                let action = req_str(&args, "action")?;
+                match action {
+                    "list_ports" => Ok(serde_json::to_value(self.midi.status())?),
+                    "connect_port" => {
+                        let port = req_str(&args, "port")?;
+                        let connected = self
+                            .midi
+                            .connect_port(port, Arc::clone(&self.engine.state))?;
+                        Ok(json!({ "connected_port": connected }))
+                    }
+                    "create_virtual_port" => {
+                        let port_name = args
+                            .get("port")
+                            .and_then(Value::as_str)
+                            .unwrap_or("Techno-Oligarchs Live");
+                        let created = self
+                            .midi
+                            .create_virtual_port(port_name, Arc::clone(&self.engine.state))?;
+                        Ok(json!({ "connected_port": created }))
+                    }
+                    "disconnect" => {
+                        self.midi.disconnect();
+                        Ok(json!({ "connected_port": Value::Null }))
+                    }
+                    other => bail!(
+                        "unknown midi_control action '{other}' (expected list_ports, connect_port, create_virtual_port, disconnect)"
+                    ),
+                }
+            }
+            "export_session" => {
+                let out_str = args
+                    .get("out")
+                    .and_then(Value::as_str)
+                    .unwrap_or("output/live_session");
+                let out_path = sanitize_out_path(Path::new(out_str))?;
+                let pattern = self.engine.export_pattern()?;
+
+                let json_path = out_path.with_extension("json");
+                let mid_path = out_path.with_extension("mid");
+                let wav_path = out_path.with_extension("wav");
+
+                if let Some(parent) = json_path.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&json_path, serde_json::to_string_pretty(&pattern)?)?;
+                fs::write(&mid_path, midi::encode_smf(&pattern))?;
+                let pcm = synth::render_pcm(&pattern);
+                fs::write(&wav_path, synth::encode_wav(&pcm, synth::SAMPLE_RATE))?;
+
+                Ok(json!({
+                    "json": json_path.display().to_string(),
+                    "midi": mid_path.display().to_string(),
+                    "wav": wav_path.display().to_string()
+                }))
+            }
+            _ => bail!("unknown tool '{name}'"),
+        }
+    }
+}
+
+fn parse_patch_from_args(args: &Value) -> Result<SynthPatch> {
+    let patch_name = args
+        .get("patch")
+        .and_then(Value::as_str)
+        .unwrap_or("supersaw");
+    match patch_name {
+        "drums" => Ok(SynthPatch::Drums),
+        "acid_bass" | "bass" => Ok(SynthPatch::AcidBass),
+        "supersaw" | "lead" | "arp" => Ok(SynthPatch::SuperSaw),
+        "warm_pad" | "pad" => Ok(SynthPatch::WarmPad),
+        "electric_piano" | "chords" => Ok(SynthPatch::ElectricPiano),
+        "fm_bell" | "bell" => Ok(SynthPatch::FmBell),
+        "sampler" => {
+            let sample_name = args
+                .get("sample_name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("patch 'sampler' requires 'sample_name'"))?
+                .to_string();
+            let pitched = args.get("pitched").and_then(Value::as_bool).unwrap_or(true);
+            let root_pitch = args
+                .get("root_pitch")
+                .and_then(Value::as_u64)
+                .unwrap_or(60)
+                .min(127) as u8;
+            Ok(SynthPatch::Sampler {
+                sample_name,
+                pitched,
+                root_pitch,
+            })
+        }
+        other => bail!(
+            "unknown patch '{other}' (expected drums, acid_bass, supersaw, warm_pad, electric_piano, fm_bell, sampler)"
+        ),
+    }
+}
+
+fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("missing required string argument '{key}'"))
+}
+
+fn req_f32(args: &Value, key: &str) -> Result<f32> {
+    args.get(key)
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .ok_or_else(|| anyhow!("missing required numeric argument '{key}'"))
+}
+
+fn sanitize_out_path(path: &Path) -> Result<PathBuf> {
+    for comp in path.components() {
+        if matches!(comp, Component::ParentDir) {
+            bail!(
+                "refusing output path '{}' containing parent directory traversal ('..')",
+                path.display()
+            );
+        }
+    }
+    Ok(path.to_path_buf())
+}
+
+async fn write_json_line(stdout: &mut tokio::io::Stdout, value: &Value) -> Result<()> {
+    let mut line = serde_json::to_string(value)?;
+    line.push('\n');
+    stdout.write_all(line.as_bytes()).await?;
+    stdout.flush().await?;
+    Ok(())
+}
+
+fn tool_definitions() -> Value {
+    json!([
+        {
+            "name": "get_session_state",
+            "description": "Inspect the live Ableton-style audio session: transport (playing, BPM, current bar/step), tracks, clips, mixer/filter params, loaded samples, and MIDI input status.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "transport",
+            "description": "Control live playback transport: play, stop, set_bpm (40..240), or set_swing (0.0..0.45).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["play", "stop", "set_bpm", "set_swing"] },
+                    "bpm": { "type": "number", "minimum": 40, "maximum": 240 },
+                    "swing": { "type": "number", "minimum": 0.0, "maximum": 0.45 }
+                },
+                "required": ["action"]
+            }
+        },
+        {
+            "name": "load_preset",
+            "description": "Load a built-in multi-track preset (berlin-techno, lofi-hiphop, synthwave) into the live session and optionally start playing immediately.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "style": { "type": "string", "enum": ["berlin-techno", "lofi-hiphop", "synthwave"] },
+                    "play": { "type": "boolean", "default": true }
+                }
+            }
+        },
+        {
+            "name": "load_pattern",
+            "description": "Load a full validated MusicPattern JSON object into the live session.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pattern": { "type": "object" },
+                    "play": { "type": "boolean", "default": true }
+                },
+                "required": ["pattern"]
+            }
+        },
+        {
+            "name": "generate_live",
+            "description": "Generate a new multi-track MusicPattern using the offline Distil Labs SLM (llama-server) or Gemini backend (optionally enriched with Tavily music theory research) and hot-swap it into the live audio session.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "backend": { "type": "string", "enum": ["offline", "gemini"], "default": "offline" },
+                    "research": { "type": "boolean", "default": false, "description": "Enrich prompt with live Tavily music theory research" },
+                    "play": { "type": "boolean", "default": true }
+                },
+                "required": ["prompt"]
+            }
+        },
+        {
+            "name": "research_style",
+            "description": "Research authentic genre music theory (BPM, scales, chord progressions, drum grooves) via Tavily.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "style": { "type": "string" }
+                },
+                "required": ["style"]
+            }
+        },
+        {
+            "name": "generate_cover_art",
+            "description": "Generate precision SVG cover art or visual branding via F13 and save it to disk.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "out": { "type": "string", "default": "output/cover" }
+                },
+                "required": ["prompt"]
+            }
+        },
+        {
+            "name": "create_track",
+            "description": "Create a new synth or sampler track in the live session.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "channel": { "type": "integer", "minimum": 0, "maximum": 15, "default": 0 },
+                    "patch": {
+                        "type": "string",
+                        "enum": ["drums", "acid_bass", "supersaw", "warm_pad", "electric_piano", "fm_bell", "sampler"]
+                    },
+                    "sample_name": { "type": "string", "description": "Required when patch='sampler'" },
+                    "pitched": { "type": "boolean", "default": true },
+                    "root_pitch": { "type": "integer", "minimum": 0, "maximum": 127, "default": 60 }
+                },
+                "required": ["id", "patch"]
+            }
+        },
+        {
+            "name": "update_track",
+            "description": "Automate a track's mixer, filter, delay send, synth patch, or drum kit sample mapping in real time.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string" },
+                    "volume": { "type": "number", "minimum": 0.0, "maximum": 1.5 },
+                    "pan": { "type": "number", "minimum": -1.0, "maximum": 1.0 },
+                    "mute": { "type": "boolean" },
+                    "solo": { "type": "boolean" },
+                    "filter_cutoff": { "type": "number", "minimum": 60.0, "maximum": 18000.0 },
+                    "filter_resonance": { "type": "number", "minimum": 0.0, "maximum": 0.92 },
+                    "delay_send": { "type": "number", "minimum": 0.0, "maximum": 0.85 },
+                    "patch": { "type": "string" },
+                    "sample_name": { "type": "string" },
+                    "drum_sample_map": {
+                        "type": "object",
+                        "properties": {
+                            "pitch": { "type": "integer", "minimum": 0, "maximum": 127 },
+                            "sample_name": { "type": "string" }
+                        }
+                    }
+                },
+                "required": ["id"]
+            }
+        },
+        {
+            "name": "delete_track",
+            "description": "Remove a track from the live session.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string" }
+                },
+                "required": ["id"]
+            }
+        },
+        {
+            "name": "create_clip",
+            "description": "Create or replace an Ableton-style MIDI clip on a track and optionally launch it immediately or at the next bar boundary.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "track_id": { "type": "string" },
+                    "clip_id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "bars": { "type": "integer", "minimum": 1, "maximum": 16, "default": 1 },
+                    "steps_per_bar": { "type": "integer", "minimum": 4, "maximum": 32, "default": 16 },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "step": { "type": "integer", "minimum": 0 },
+                                "pitch": { "type": "integer", "minimum": 0, "maximum": 127 },
+                                "velocity": { "type": "integer", "minimum": 1, "maximum": 127 },
+                                "duration_steps": { "type": "integer", "minimum": 1, "maximum": 32 }
+                            },
+                            "required": ["step", "pitch", "velocity", "duration_steps"]
+                        }
+                    },
+                    "launch": { "type": "string", "enum": ["bar", "immediate"] }
+                },
+                "required": ["track_id", "clip_id", "notes"]
+            }
+        },
+        {
+            "name": "launch_clip",
+            "description": "Launch a clip on a track (or omit clip_id to stop the track's clip), quantized to the next bar or immediately.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "track_id": { "type": "string" },
+                    "clip_id": { "type": "string" },
+                    "quantize": { "type": "string", "enum": ["bar", "immediate"], "default": "bar" }
+                },
+                "required": ["track_id"]
+            }
+        },
+        {
+            "name": "trigger_note",
+            "description": "Trigger a live one-shot synth or sampler note immediately on a track.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "track_id": { "type": "string" },
+                    "pitch": { "type": "integer", "minimum": 0, "maximum": 127 },
+                    "velocity": { "type": "integer", "minimum": 1, "maximum": 127, "default": 108 },
+                    "duration_ms": { "type": "integer", "minimum": 20, "maximum": 10000, "default": 250 }
+                },
+                "required": ["track_id", "pitch"]
+            }
+        },
+        {
+            "name": "load_sample",
+            "description": "Load a WAV audio sample from disk into the live sampler bank.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "path": { "type": "string" },
+                    "root_pitch": { "type": "integer", "minimum": 0, "maximum": 127, "default": 60 }
+                },
+                "required": ["name", "path"]
+            }
+        },
+        {
+            "name": "list_samples",
+            "description": "List all built-in and user-loaded samples currently in the sample bank.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "midi_control",
+            "description": "Manage real-time MIDI input: list_ports, connect_port, create_virtual_port, or disconnect.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list_ports", "connect_port", "create_virtual_port", "disconnect"] },
+                    "port": { "type": "string" }
+                },
+                "required": ["action"]
+            }
+        },
+        {
+            "name": "export_session",
+            "description": "Export the current live session's active clips to <out>.json, <out>.mid, and <out>.wav.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "out": { "type": "string", "default": "output/live_session" }
+                }
+            }
+        }
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mcp_initialize_list_and_live_session_flow() {
+        let mut server = McpServer::new(false, false, None, None);
+
+        let init = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": "2024-11-05" }
+            }))
+            .await
+            .expect("init response");
+        assert_eq!(init["result"]["serverInfo"]["name"], "taktwerk");
+
+        let list = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/list"
+            }))
+            .await
+            .expect("tools/list response");
+        let tools = list["result"]["tools"].as_array().expect("tools array");
+        assert!(tools.len() >= 14);
+
+        let preset_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "load_preset",
+                    "arguments": { "style": "berlin-techno", "play": true }
+                }
+            }))
+            .await
+            .expect("load_preset response");
+        assert_eq!(preset_resp["result"]["isError"], false);
+
+        let state_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_session_state",
+                    "arguments": {}
+                }
+            }))
+            .await
+            .expect("state response");
+        assert_eq!(state_resp["result"]["isError"], false);
+        let text = state_resp["result"]["content"][0]["text"]
+            .as_str()
+            .expect("text");
+        assert!(text.contains("Tresor Basement 3AM"));
+    }
+}

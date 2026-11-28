@@ -3,24 +3,29 @@
 mod engine;
 mod integrations;
 mod llm;
+mod mcp;
 mod schema;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
+use engine::live::LiveEngine;
+use engine::midi_in::MidiController;
 use engine::{midi, synth};
 use integrations::{f13, tavily};
 use llm::Backend;
+use mcp::McpServer;
 use schema::MusicPattern;
 
 #[derive(Parser)]
 #[command(
-    name = "techno-oligarchs",
+    name = "taktwerk",
     version,
-    about = "Offline real-time AI MIDI composition & synthesis engine (BIG BERLIN HACK)"
+    about = "Taktwerk — Offline real-time AI DAW, live synth/sampler & MIDI MCP engine (Team techno-oligarchs · BIG BERLIN HACK)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -72,6 +77,33 @@ enum Commands {
         /// Path to JSONL file (question/answer rows)
         #[arg(default_value = "distil/train.jsonl")]
         path: PathBuf,
+    },
+    /// Start the Ableton-style live audio engine controlled via MCP (stdio JSON-RPC 2.0) and MIDI
+    Mcp {
+        /// Run headless without opening a live audio output stream
+        #[arg(long, default_value_t = false)]
+        no_audio: bool,
+        /// Create a virtual MIDI input port ("Techno-Oligarchs Live") on Linux/macOS
+        #[arg(long, default_value_t = false)]
+        virtual_midi: bool,
+        /// Connect to an existing hardware/software MIDI input port (substring match)
+        #[arg(long)]
+        midi_port: Option<String>,
+        /// Optionally pre-load a preset (berlin-techno, lofi-hiphop, synthwave)
+        #[arg(long)]
+        preset: Option<String>,
+    },
+    /// Play a live Ableton-style session directly in the terminal (Ctrl+C to stop)
+    Live {
+        /// Preset style: berlin-techno, lofi-hiphop, or synthwave
+        #[arg(long, default_value = "berlin-techno")]
+        style: String,
+        /// Create a virtual MIDI input port so external controllers/DAWs can jam live
+        #[arg(long, default_value_t = false)]
+        virtual_midi: bool,
+        /// Connect to an existing MIDI input port (substring match)
+        #[arg(long)]
+        midi_port: Option<String>,
     },
 }
 
@@ -154,6 +186,51 @@ async fn main() -> Result<()> {
                 "Validated {valid} dataset rows in {} — 100% OK.",
                 path.display()
             );
+        }
+        Commands::Mcp {
+            no_audio,
+            virtual_midi,
+            midi_port,
+            preset,
+        } => {
+            let mut server = McpServer::new(
+                !no_audio,
+                virtual_midi,
+                midi_port.as_deref(),
+                preset.as_deref(),
+            );
+            server.run_stdio().await?;
+        }
+        Commands::Live {
+            style,
+            virtual_midi,
+            midi_port,
+        } => {
+            let engine = LiveEngine::start(true);
+            let mut midi = MidiController::new();
+            let pattern = MusicPattern::demo_preset(&style);
+            engine.load_pattern(&pattern, true)?;
+
+            if let Some(ref port) = midi_port {
+                let connected = midi.connect_port(port, Arc::clone(&engine.state))?;
+                println!("MIDI input connected: {connected}");
+            } else if virtual_midi {
+                let created =
+                    midi.create_virtual_port("Techno-Oligarchs Live", Arc::clone(&engine.state))?;
+                println!("Virtual MIDI input ready: {created}");
+            }
+
+            println!(
+                "Playing live: '{}' ({}, {} BPM, {}) — audio_active={}. Press Ctrl+C to stop.",
+                pattern.title,
+                pattern.style,
+                pattern.bpm,
+                pattern.key,
+                engine.audio_active()
+            );
+            tokio::signal::ctrl_c().await?;
+            engine.set_playing(false)?;
+            println!("\nStopped.");
         }
     }
 
