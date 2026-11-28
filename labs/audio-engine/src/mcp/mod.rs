@@ -989,8 +989,7 @@ impl McpServer {
                 let snap = self.engine.snapshot()?;
                 let current_mhz = snap.radio.frequency_mhz;
                 let state_summary = format!(
-                    "{:.1} MHz | {} | {:.0} BPM | {} | energy={:.2} | weather=clear",
-                    snap.radio.frequency_mhz,
+                    "{} | {:.0} BPM | {} | energy={:.2} | weather=clear",
                     snap.radio.current_genre.as_str(),
                     snap.transport.bpm,
                     snap.radio.current_key,
@@ -1188,11 +1187,21 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "generate_genre_jam",
-            "description": "Instantly generate and launch a fresh 4-track offline jam in a chosen genre and musical key (14 genres including techno, lofi, dubstep, trap, house, dnb, synthwave, rock, jazz, classical, ambient).",
+            "description": "Instantly generate and launch a fresh 4-track offline jam in a chosen genre and musical key (28 canonical genres across ambient, chamber, organic grooves, dub, club electronics, retro, guitars, and bass/breaks).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "house", "lofi-hiphop", "dubstep", "trap", "drum-and-bass", "synthwave", "rock", "jazz", "classical", "ambient"] },
+                    "genre": {
+                        "type": "string",
+                        "enum": [
+                            "ambient", "dark-ambient", "drone", "classical", "neo-classical",
+                            "lofi-hiphop", "jazz", "bossa-nova", "soul-funk", "reggae-dub",
+                            "downtempo", "afrobeat", "berlin-techno", "minimal-techno", "dub-techno",
+                            "acid-house", "house", "deep-house", "melodic-techno", "synthwave",
+                            "vaporwave", "shoegaze", "post-rock", "rock", "trap",
+                            "dubstep", "drum-and-bass", "liquid-dnb"
+                        ]
+                    },
                     "key": { "type": "string", "default": "F minor" },
                     "seed": { "type": "integer", "default": 1 },
                     "play": { "type": "boolean", "default": true }
@@ -1201,11 +1210,21 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "add_genre_track",
-            "description": "Generate a brand-new single track (drums, bass, chords, pad, arp, lead, dub-stab) on the fly matching a genre and key, queued cleanly to launch on the next bar.",
+            "description": "Generate a brand-new single track (drums, bass, chords, pad, arp, lead, dub-stab) on the fly matching one of the 28 canonical genres and key, queued cleanly to launch on the next bar.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "house", "lofi-hiphop", "dubstep", "trap", "drum-and-bass", "synthwave", "rock", "jazz", "classical", "ambient"] },
+                    "genre": {
+                        "type": "string",
+                        "enum": [
+                            "ambient", "dark-ambient", "drone", "classical", "neo-classical",
+                            "lofi-hiphop", "jazz", "bossa-nova", "soul-funk", "reggae-dub",
+                            "downtempo", "afrobeat", "berlin-techno", "minimal-techno", "dub-techno",
+                            "acid-house", "house", "deep-house", "melodic-techno", "synthwave",
+                            "vaporwave", "shoegaze", "post-rock", "rock", "trap",
+                            "dubstep", "drum-and-bass", "liquid-dnb"
+                        ]
+                    },
                     "role": { "type": "string", "enum": ["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"] },
                     "key": { "type": "string" },
                     "seed": { "type": "integer", "default": 7 },
@@ -1489,13 +1508,50 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "apply_dj_directive",
-            "description": "Pure deterministic radio control: validate and clamp a canonical DjDirective JSON object and apply it directly to the live audio engine.",
+            "description": "Pure deterministic radio control: validate and clamp a canonical v2 16-field DjDirective JSON object (28 genres, no frequency_mhz required) and apply it directly to the live audio engine.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "directive": {
                         "type": "object",
-                        "description": "Canonical 17-field DjDirective JSON object"
+                        "description": "Canonical v2 16-field DjDirective JSON object (frequency_mhz is optional/deprecated)",
+                        "properties": {
+                            "station_name": { "type": "string", "maxLength": 64 },
+                            "dj_log": { "type": "string", "maxLength": 200 },
+                            "genre": {
+                                "type": "string",
+                                "enum": [
+                                    "ambient", "dark-ambient", "drone", "classical", "neo-classical",
+                                    "lofi-hiphop", "jazz", "bossa-nova", "soul-funk", "reggae-dub",
+                                    "downtempo", "afrobeat", "berlin-techno", "minimal-techno", "dub-techno",
+                                    "acid-house", "house", "deep-house", "melodic-techno", "synthwave",
+                                    "vaporwave", "shoegaze", "post-rock", "rock", "trap",
+                                    "dubstep", "drum-and-bass", "liquid-dnb"
+                                ]
+                            },
+                            "bpm": { "type": "integer", "minimum": 55, "maximum": 180 },
+                            "key": { "type": "string" },
+                            "energy": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "mutation_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "filter_mode": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass", "notch"] },
+                            "filter_cutoff": { "type": "number", "minimum": 80.0, "maximum": 18000.0 },
+                            "filter_resonance": { "type": "number", "minimum": 0.0, "maximum": 0.85 },
+                            "radio_static": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "tape_wear": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "delay_mix": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "reverb_mix": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                            "transition_bars": { "type": "integer", "minimum": 1, "maximum": 8 },
+                            "muted_roles": {
+                                "type": "array",
+                                "items": { "type": "string", "enum": ["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"] }
+                            }
+                        },
+                        "required": [
+                            "station_name", "dj_log", "genre", "bpm", "key",
+                            "energy", "mutation_rate", "filter_mode", "filter_cutoff", "filter_resonance",
+                            "radio_static", "tape_wear", "delay_mix", "reverb_mix", "transition_bars",
+                            "muted_roles"
+                        ]
                     }
                 },
                 "required": ["directive"]
@@ -1554,13 +1610,29 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "direct_radio_dj",
-            "description": "Steer the autonomous radio DJ with a natural-language prompt (supports modal scales like 'D dorian', 'F lydian', mood/space words, 'no drums', and instrument swaps like 'baroque flute' or 'marimba') OR a raw DjDirective JSON object. Note: apply_dj_directive is preferred for pure deterministic control from labs/radio-director.",
+            "description": "Steer the autonomous radio DJ with a natural-language prompt (28 canonical genres, synesthetic vibes, modal scales like 'D dorian', 'F lydian', mood/space words, 'no drums', and instrument swaps like 'baroque flute' or 'marimba') OR a raw v2 16-field DjDirective JSON object (no frequency_mhz required). Note: apply_dj_directive is preferred for pure deterministic control from labs/radio-director.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "prompt": { "type": "string" },
                     "backend": { "type": "string", "enum": ["heuristic", "offline", "gemini"], "default": "heuristic" },
-                    "directive": { "type": "object", "description": "Optional canonical DjDirective JSON object" }
+                    "directive": {
+                        "type": "object",
+                        "description": "Optional canonical v2 16-field DjDirective JSON object (28 genres, no frequency_mhz required)",
+                        "properties": {
+                            "genre": {
+                                "type": "string",
+                                "enum": [
+                                    "ambient", "dark-ambient", "drone", "classical", "neo-classical",
+                                    "lofi-hiphop", "jazz", "bossa-nova", "soul-funk", "reggae-dub",
+                                    "downtempo", "afrobeat", "berlin-techno", "minimal-techno", "dub-techno",
+                                    "acid-house", "house", "deep-house", "melodic-techno", "synthwave",
+                                    "vaporwave", "shoegaze", "post-rock", "rock", "trap",
+                                    "dubstep", "drum-and-bass", "liquid-dnb"
+                                ]
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -1809,7 +1881,6 @@ mod tests {
                             "station_name": "BUNKER 04 // BERLIN DUST",
                             "dj_log": "Rain tapping the solar array. Keeping the drums off until the fog clears.",
                             "genre": "berlin-techno",
-                            "frequency_mhz": 94.2,
                             "bpm": 132,
                             "key": "F minor",
                             "energy": 0.72,

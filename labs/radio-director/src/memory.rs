@@ -1,10 +1,10 @@
-//! Station Dial Memory (`DialMemory`) for NULLFUNK NF-01.
+//! Broadcast Channel Memory (`DialMemory`) for NULLFUNK NF-01 v2.
 //!
-//! Tracks visited frequencies, recent genres/keys/BPMs, and a rolling archive of
-//! `DjLogEntry` transmissions so the director avoids repeating stations back-to-back
-//! and favors smooth harmonic and tempo continuity.
+//! Tracks visited genres (deduplicated by `genre`), recent keys/BPMs, and a rolling archive of
+//! `DjLogEntry` transmissions so the director avoids repeating channels back-to-back
+//! and favors smooth mood-neighborhood, harmonic, and tempo continuity.
 
-use crate::schedule::{RELIC_STATIONS, RelicStation};
+use crate::schedule::{BROADCAST_CHANNELS, BroadcastChannel, neighborhood_distance};
 use crate::schema::DjDirective;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -13,7 +13,6 @@ use std::collections::VecDeque;
 pub struct DjLogEntry {
     pub timestamp_tag: String,
     pub station_name: String,
-    pub frequency_mhz: f32,
     pub genre: String,
     pub bpm: u16,
     pub key: String,
@@ -24,7 +23,7 @@ pub struct DjLogEntry {
 pub struct DialMemory {
     max_history: usize,
     entries: VecDeque<DjLogEntry>,
-    visited_frequencies: Vec<f32>,
+    visited_genres: Vec<String>,
 }
 
 impl Default for DialMemory {
@@ -38,16 +37,15 @@ impl DialMemory {
         Self {
             max_history: max_history.max(1),
             entries: VecDeque::new(),
-            visited_frequencies: Vec::new(),
+            visited_genres: Vec::new(),
         }
     }
 
-    /// Record a broadcast directive into the rolling archive and deduplicated frequency list.
+    /// Record a broadcast directive into the rolling archive and deduplicated genre list.
     pub fn record(&mut self, directive: &DjDirective, timestamp_tag: &str) {
         let entry = DjLogEntry {
             timestamp_tag: timestamp_tag.to_string(),
             station_name: directive.station_name.clone(),
-            frequency_mhz: directive.frequency_mhz,
             genre: directive.genre.clone(),
             bpm: directive.bpm,
             key: directive.key.clone(),
@@ -58,12 +56,8 @@ impl DialMemory {
             self.entries.pop_front();
         }
 
-        if !self
-            .visited_frequencies
-            .iter()
-            .any(|f| (f - directive.frequency_mhz).abs() < 0.05)
-        {
-            self.visited_frequencies.push(directive.frequency_mhz);
+        if !self.visited_genres.iter().any(|g| g == &directive.genre) {
+            self.visited_genres.push(directive.genre.clone());
         }
     }
 
@@ -77,8 +71,8 @@ impl DialMemory {
     }
 
     #[allow(dead_code)]
-    pub fn visited_frequencies(&self) -> &[f32] {
-        &self.visited_frequencies
+    pub fn visited_genres(&self) -> &[String] {
+        &self.visited_genres
     }
 
     /// Returns true if `genre` appeared within the last `window` transmissions.
@@ -90,52 +84,45 @@ impl DialMemory {
             .any(|e| e.genre == genre)
     }
 
-    /// Returns true if `freq_mhz` was the immediately preceding station.
-    pub fn is_same_as_last_freq(&self, freq_mhz: f32) -> bool {
-        self.last_entry()
-            .is_some_and(|e| (e.frequency_mhz - freq_mhz).abs() < 0.05)
+    /// Returns true if `genre` was the immediately preceding broadcast channel.
+    pub fn is_same_as_last_genre(&self, genre: &str) -> bool {
+        self.last_entry().is_some_and(|e| e.genre == genre)
     }
 
-    /// Choose a next relic station that avoids back-to-back repeats and favors smooth
-    /// BPM, dial-proximity, and energy continuity.
-    pub fn suggest_next_station(
+    /// Choose a next broadcast channel that avoids back-to-back repeats and glides smoothly
+    /// across mood neighborhoods, tempo, and target energy.
+    pub fn suggest_next_channel(
         &self,
-        current_freq: f32,
+        current_genre: &str,
         current_bpm: u16,
         target_energy: f32,
-    ) -> &'static RelicStation {
-        let mut best: Option<(&'static RelicStation, f32)> = None;
-        let last_genre = self.last_entry().map(|e| e.genre.as_str());
+    ) -> &'static BroadcastChannel {
+        let mut best: Option<(&'static BroadcastChannel, f32)> = None;
 
-        for station in RELIC_STATIONS {
-            // Avoid repeating the exact same frequency or genre back-to-back.
-            if (station.frequency_mhz - current_freq).abs() < 0.05
-                || self.is_same_as_last_freq(station.frequency_mhz)
-            {
-                continue;
-            }
-            if last_genre == Some(station.genre) {
+        for channel in BROADCAST_CHANNELS {
+            // Avoid repeating the exact same genre back-to-back.
+            if channel.genre == current_genre || self.is_same_as_last_genre(channel.genre) {
                 continue;
             }
 
-            let bpm_diff = (f32::from(station.default_bpm) - f32::from(current_bpm)).abs();
-            let energy_diff = (station.base_energy - target_energy).abs();
-            let dial_diff = (station.frequency_mhz - current_freq).abs();
-            let recent_penalty = if self.was_recently_played(station.genre, 3) {
-                25.0
+            let neighbor_dist = neighborhood_distance(current_genre, channel.genre) as f32;
+            let bpm_diff = (f32::from(channel.default_bpm) - f32::from(current_bpm)).abs();
+            let energy_diff = (channel.base_energy - target_energy).abs();
+            let recent_penalty = if self.was_recently_played(channel.genre, 4) {
+                30.0
             } else {
                 0.0
             };
 
-            // Lower score is smoother & fresher.
-            let score = bpm_diff * 0.45 + energy_diff * 45.0 + dial_diff * 1.2 + recent_penalty;
+            // Lower score is smoother, closer in mood neighborhood, and fresher.
+            let score = neighbor_dist * 4.5 + bpm_diff * 0.45 + energy_diff * 40.0 + recent_penalty;
             match best {
                 Some((_, best_score)) if score >= best_score => {}
-                _ => best = Some((station, score)),
+                _ => best = Some((channel, score)),
             }
         }
 
-        best.map(|(s, _)| s).unwrap_or(&RELIC_STATIONS[0])
+        best.map(|(c, _)| c).unwrap_or(&BROADCAST_CHANNELS[0])
     }
 }
 
@@ -143,12 +130,12 @@ impl DialMemory {
 mod tests {
     use super::*;
 
-    fn sample_directive(freq: f32, genre: &str, bpm: u16) -> DjDirective {
+    fn sample_directive(genre: &str, bpm: u16) -> DjDirective {
         DjDirective {
-            station_name: format!("RELAY {freq:.1}"),
+            station_name: format!("RELAY // {}", genre.to_uppercase()),
             dj_log: "Signal holding steady across the northern sector.".to_string(),
             genre: genre.to_string(),
-            frequency_mhz: freq,
+            frequency_mhz: None,
             bpm,
             key: "F minor".to_string(),
             energy: 0.72,
@@ -166,33 +153,48 @@ mod tests {
     }
 
     #[test]
-    fn deduplicates_visited_frequencies_and_caps_history() {
+    fn deduplicates_visited_genres_and_caps_history() {
         let mut mem = DialMemory::new(3);
-        mem.record(&sample_directive(94.2, "berlin-techno", 132), "01:00");
-        mem.record(&sample_directive(94.21, "berlin-techno", 134), "01:40");
-        mem.record(&sample_directive(95.6, "dub-techno", 122), "02:20");
-        mem.record(&sample_directive(97.1, "acid-house", 128), "03:00");
+        mem.record(&sample_directive("berlin-techno", 132), "01:00");
+        mem.record(&sample_directive("berlin-techno", 134), "01:40");
+        mem.record(&sample_directive("dub-techno", 122), "02:20");
+        mem.record(&sample_directive("minimal-techno", 126), "03:00");
 
         assert_eq!(mem.entries().len(), 3);
-        assert_eq!(mem.visited_frequencies().len(), 3);
-        assert!(mem.was_recently_played("acid-house", 1));
+        assert_eq!(mem.visited_genres().len(), 3);
+        assert!(mem.was_recently_played("minimal-techno", 1));
         assert!(!mem.was_recently_played("ambient", 3));
     }
 
     #[test]
-    fn suggest_next_station_avoids_repeat_and_prefers_smooth_tempo() {
+    fn suggest_next_channel_glides_to_smooth_neighbor() {
         let mut mem = DialMemory::default();
-        mem.record(&sample_directive(94.2, "berlin-techno", 132), "02:00");
+        mem.record(&sample_directive("berlin-techno", 132), "02:00");
 
-        let next = mem.suggest_next_station(94.2, 132, 0.72);
+        let next = mem.suggest_next_channel("berlin-techno", 132, 0.72);
         assert_ne!(next.genre, "berlin-techno");
-        assert!((next.frequency_mhz - 94.2).abs() > 0.05);
-        // Should pick a nearby tempo/energy electronic station, not 66 BPM ambient.
         assert!(
-            (i32::from(next.default_bpm) - 132).abs() <= 20,
+            neighborhood_distance("berlin-techno", next.genre) <= 3,
+            "expected close neighbor of berlin-techno, got {}",
+            next.genre
+        );
+        assert!(
+            (i32::from(next.default_bpm) - 132).abs() <= 15,
             "unexpected jump to {} BPM ({})",
             next.default_bpm,
             next.genre
+        );
+
+        let mut jazz_mem = DialMemory::default();
+        jazz_mem.record(&sample_directive("jazz", 104), "03:00");
+        let next_chill = jazz_mem.suggest_next_channel("jazz", 104, 0.46);
+        assert!(
+            matches!(
+                next_chill.genre,
+                "bossa-nova" | "lofi-hiphop" | "downtempo" | "reggae-dub"
+            ),
+            "expected smooth lounge neighbor from jazz, got {}",
+            next_chill.genre
         );
     }
 }

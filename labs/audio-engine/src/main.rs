@@ -354,8 +354,8 @@ async fn main() -> Result<()> {
                     .context("failed to serialize DjDirective")?
             );
             eprintln!(
-                "DJ directive generated via {:?} in {} ms ({:.1} MHz · {})",
-                backend, elapsed_ms, directive.frequency_mhz, directive.station_name
+                "DJ directive generated via {:?} in {} ms ({} · {})",
+                backend, elapsed_ms, directive.genre, directive.station_name
             );
         }
     }

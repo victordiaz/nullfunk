@@ -1,7 +1,8 @@
 //! Distil Labs Autonomous DJ SLM client (`127.0.0.1:8080/v1/chat/completions`, loopback-only).
 //!
-//! Uses the exact train-aligned `DJ_SYSTEM_PROMPT` and structured `State: ...\nRequest: ...`
-//! format with low temperature (`0.35`) and strict `5s` timeout.
+//! Uses the exact v2 frequency-free 28-genre `DJ_SYSTEM_PROMPT` and structured
+//! `State: <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <prompt>`
+//! format with low temperature (`0.35`) and strict timeout.
 
 use crate::schema::DjDirective;
 use anyhow::{Context, Result, bail};
@@ -9,15 +10,14 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// Exact train-aligned system prompt matching `distil/job_description.json` and `labs/audio-engine`.
-pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic underground FM radio DJ and live synthesizer director. Given a listener request (or autonomous shift trigger) and the current radio station state, output a single raw JSON DjDirective object that steers the endless generative audio engine.
+/// Exact v2 train-aligned system prompt matching the 28-genre frequency-free 16-field contract.
+pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic mood and atmosphere radio DJ and live synthesizer director. Given a listener request (emotional, synesthetic, tactical, or autonomous shift trigger) and the current broadcast state, output a single raw JSON DjDirective object that steers the endless generative audio engine.
 
-Strict schema:
+Strict schema (16 fields):
 {
-  "station_name": string (non-empty, <= 64 chars, evocative salvage/post-apocalyptic station name),
-  "dj_log": string (non-empty, <= 200 chars, short atmospheric post-apocalyptic DJ broadcast transmission),
-  "genre": "berlin-techno" | "acid-house" | "melodic-techno" | "dub-techno" | "house" | "lofi-hiphop" | "dubstep" | "trap" | "drum-and-bass" | "synthwave" | "rock" | "jazz" | "classical" | "ambient",
-  "frequency_mhz": number (87.5..=108.0),
+  "station_name": string (non-empty, <= 64 chars, evocative salvage/post-apocalyptic channel callsign),
+  "dj_log": string (non-empty, <= 200 chars, short atmospheric in-world DJ broadcast transmission, no DSP jargon),
+  "genre": "ambient" | "dark-ambient" | "drone" | "classical" | "neo-classical" | "lofi-hiphop" | "jazz" | "bossa-nova" | "soul-funk" | "reggae-dub" | "downtempo" | "afrobeat" | "berlin-techno" | "minimal-techno" | "dub-techno" | "acid-house" | "house" | "deep-house" | "melodic-techno" | "synthwave" | "vaporwave" | "shoegaze" | "post-rock" | "rock" | "trap" | "dubstep" | "drum-and-bass" | "liquid-dnb",
   "bpm": integer (55..=180 matching the chosen genre),
   "key": string (non-empty musical key e.g. "F minor", "C major"),
   "energy": number (0.0..=1.0),
@@ -34,8 +34,9 @@ Strict schema:
 }
 
 Rules:
-- Match frequency_mhz, bpm, key, filter, and texture to the requested mood and genre.
-- Keep dj_log evocative, concise, and in-character as a solar-powered bunker pirate radio AI.
+- Map mood, emotion, synesthetic imagery, weather, and tactical requests cleanly across the 28 genres.
+- Match bpm, key, filter, and texture to the requested atmosphere and genre.
+- Keep dj_log evocative, concise, and in-character as a solar-powered bunker pirate radio AI with zero technical DSP jargon.
 - Output ONLY the raw JSON object. No markdown fences, no commentary."#;
 
 pub const DEFAULT_SLM_ENDPOINT: &str = "http://127.0.0.1:8080/v1/chat/completions";
@@ -43,10 +44,9 @@ pub const DEFAULT_SLM_MODEL: &str = "nullfunk-dj-0.8b";
 pub const SLM_TEMPERATURE: f32 = 0.35;
 pub const SLM_TIMEOUT_SECS: u64 = 20;
 
-/// Format the exact train-aligned user message for the 0.8B SLM:
-/// `State: <freq> MHz | <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <prompt>`
+/// Format the exact v2 frequency-free user message for the SLM:
+/// `State: <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <prompt>`
 pub fn format_slm_user_prompt(
-    freq_mhz: f32,
     genre: &str,
     bpm: u16,
     key: &str,
@@ -55,7 +55,7 @@ pub fn format_slm_user_prompt(
     request: &str,
 ) -> String {
     format!(
-        "State: {freq_mhz:.1} MHz | {genre} | {bpm} BPM | {key} | energy={energy:.2} | weather={weather}\nRequest: {}",
+        "State: {genre} | {bpm} BPM | {key} | energy={energy:.2} | weather={weather}\nRequest: {}",
         request.trim()
     )
 }
@@ -210,19 +210,18 @@ mod tests {
     }
 
     #[test]
-    fn formats_exact_train_aligned_user_prompt() {
+    fn formats_exact_v2_frequency_free_user_prompt() {
         let prompt = format_slm_user_prompt(
-            94.2,
-            "berlin-techno",
-            132,
-            "F minor",
-            0.78,
+            "lofi-hiphop",
+            82,
+            "C major",
+            0.40,
             "AshRain",
             "can't sleep, keep it warm",
         );
         assert_eq!(
             prompt,
-            "State: 94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.78 | weather=AshRain\nRequest: can't sleep, keep it warm"
+            "State: lofi-hiphop | 82 BPM | C major | energy=0.40 | weather=AshRain\nRequest: can't sleep, keep it warm"
         );
     }
 }

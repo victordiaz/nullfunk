@@ -506,10 +506,8 @@ impl eframe::App for NullfunkApp {
                             }
                             if let Some(prev) = prev_info {
                                 self.last_transition_label = format!(
-                                    "{:.1} {} ──▶ {:.1} {}",
-                                    prev.frequency_mhz,
+                                    "{} ──▶ {}",
                                     prev.current_genre.display_name().to_uppercase(),
-                                    directive.frequency_mhz,
                                     radio.current_genre.display_name().to_uppercase()
                                 );
                             }
@@ -524,8 +522,8 @@ impl eframe::App for NullfunkApp {
                             );
                             self.dj_history.truncate(8);
                             self.status_msg = format!(
-                                "{source} ({latency_ms}ms) → {:.1} MHz {} ({} BPM)",
-                                directive.frequency_mhz, directive.station_name, directive.bpm
+                                "{source} ({latency_ms}ms) → {} · {} ({} BPM)",
+                                directive.genre, directive.station_name, directive.bpm
                             );
                         }
                         Err(err) => self.status_msg = format!("DJ apply error: {err}"),
