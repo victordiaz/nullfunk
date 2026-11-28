@@ -41,7 +41,7 @@ Rules:
 pub const DEFAULT_SLM_ENDPOINT: &str = "http://127.0.0.1:8080/v1/chat/completions";
 pub const DEFAULT_SLM_MODEL: &str = "nullfunk-dj-0.8b";
 pub const SLM_TEMPERATURE: f32 = 0.35;
-pub const SLM_TIMEOUT_SECS: u64 = 5;
+pub const SLM_TIMEOUT_SECS: u64 = 20;
 
 /// Format the exact train-aligned user message for the 0.8B SLM:
 /// `State: <freq> MHz | <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <prompt>`
