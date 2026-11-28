@@ -1,0 +1,29 @@
+# Rust
+/target
+Cargo.lock
+
+# Generated audio / MIDI / cover art outputs
+/output
+
+# Python / Distil Labs local artifacts
+.venv/
+__pycache__/
+*.pyc
+distil/models/
+*.tar
+*.gguf
+*.safetensors
+
+# Environment & Secrets (NEVER commit secrets — Aikido checks this!)
+.env
+.env.local
+.env.*.local
+
+# Security / Temp
+.aikidotmp/
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp

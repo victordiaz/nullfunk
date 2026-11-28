@@ -1,0 +1,28 @@
+name: Aikido Security Scan
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  aikido-release-gate:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.AIKIDO_CLIENT_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Aikido CI API Client
+        run: npm install --global @aikidosec/ci-api-client
+      - name: Run Aikido Release Scan
+        run: >
+          aikido-api-client scan-release
+          ${{ github.event.repository.name }}
+          ${{ github.sha }}
+          --apikey ${{ secrets.AIKIDO_CLIENT_API_KEY }}
+          --fail-on-sast-scan
+          --fail-on-iac-scan
+          --fail-on-secrets-scan

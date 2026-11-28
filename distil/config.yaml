@@ -1,0 +1,50 @@
+base:
+  task: question-answering
+  student_model_name: Qwen3.5-2B
+  teacher_model_name: zai.glm-5.3-low-thinking
+  llm_num_parallel_requests: 32
+
+tuning:
+  num_train_epochs: 2
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 2e-4
+
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+
+synthgen:
+  output_is_json: true
+  train_generation_target: 1500
+  validation_instructions: >-
+    Check the generated MusicPattern JSON against the user prompt and task rules.
+    Reject the example if:
+    (1) the output is not valid raw JSON or contains markdown code fences or prose;
+    (2) any required top-level field (title, style, bpm, key, bars, steps_per_bar, tracks) is missing;
+    (3) bpm does not fit the requested genre, or bars is not 2 or 4, or steps_per_bar is not 16;
+    (4) any note has step < 0, step >= bars * steps_per_bar, pitch outside 0..127, velocity outside 1..127, or duration_steps < 1;
+    (5) the drums track does not use channel 9 or uses non-GM drum pitches;
+    (6) the pattern has fewer than 3 tracks or sounds degenerate (fewer than 16 total notes across tracks).
+  mutators:
+    - name: style
+      values:
+        - "a dark Berlin warehouse techno loop (128-140 BPM, minor key, four-on-the-floor kick, offbeat hats, driving 16th bass)"
+        - "a warm lo-fi hip-hop beat (75-90 BPM, jazzy 7th chords, syncopated boom-bap drums, mellow sub bass)"
+        - "an 80s synthwave track (100-118 BPM, gated snare on 2 and 4, pulsing 8th-note octave bass, bright arpeggio)"
+        - "an acid house groove (122-130 BPM, 303-style syncopated squelchy bassline, 909 hats and claps)"
+        - "a liquid drum and bass pattern (170-176 BPM, fast two-step breakbeat snare, rolling sub bass, atmospheric pad)"
+        - "a deep ambient electronic texture (70-95 BPM, sparse percussive accents, lush sustained pad chords, delicate lead)"
+        - "a funky French house groove (118-126 BPM, bouncy disco bassline, funky staccato chords, crisp four-on-the-floor drums)"
+        - "a minimal jazz-fusion vamp (95-115 BPM, swung ride/hi-hat rhythm, walking bassline, extended chord voicings)"
+      target_distribution: [3, 3, 2, 2, 2, 1, 2, 1]
+    - name: length
+      values:
+        - "a tight 2-bar loop (32 steps total) with high rhythmic density"
+        - "a full 4-bar progression (64 steps total) with subtle variation in bar 4"
+      target_distribution: [2, 3]
+    - name: prompt_style
+      values:
+        - "a short casual prompt naming only mood and genre without specifying BPM or key"
+        - "a producer-style prompt specifying exact BPM, musical key, and instrumentation"
+        - "a vibe or scene description (e.g. late-night coding, neon rain, underground club)"
+      target_distribution: [2, 2, 2]

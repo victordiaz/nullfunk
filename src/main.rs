@@ -1,0 +1,196 @@
+#![forbid(unsafe_code)]
+
+mod engine;
+mod integrations;
+mod llm;
+mod schema;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::time::Instant;
+
+use engine::{midi, synth};
+use integrations::{f13, tavily};
+use llm::Backend;
+use schema::MusicPattern;
+
+#[derive(Parser)]
+#[command(
+    name = "techno-oligarchs",
+    version,
+    about = "Offline real-time AI MIDI composition & synthesis engine (BIG BERLIN HACK)"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Generate a MIDI + WAV demo immediately from built-in presets (zero network)
+    Demo {
+        /// Preset style: berlin-techno, lofi-hiphop, or synthwave
+        #[arg(long, default_value = "berlin-techno")]
+        style: String,
+        /// Output path prefix (writes <out>.json, <out>.mid, <out>.wav)
+        #[arg(long, default_value = "output/demo")]
+        out: PathBuf,
+    },
+    /// Generate a new multi-track MIDI pattern via Offline Distil SLM or Gemini
+    Generate {
+        /// Musical prompt (style, mood, BPM, key)
+        #[arg(long)]
+        prompt: String,
+        /// Inference backend: offline (Distil Labs SLM via llama-server) or gemini
+        #[arg(long, value_enum, default_value_t = Backend::Offline)]
+        backend: Backend,
+        /// Enrich prompt with real-time Tavily music theory research (requires internet)
+        #[arg(long, default_value_t = false)]
+        research: bool,
+        /// Output path prefix (writes <out>.json, <out>.mid, <out>.wav)
+        #[arg(long, default_value = "output/generated")]
+        out: PathBuf,
+    },
+    /// Research authentic genre theory (BPM, scale, chords, groove) via Tavily
+    ResearchStyle {
+        /// Musical style or genre to research
+        style: String,
+    },
+    /// Generate precision cover artwork via F13
+    CoverArt {
+        /// Visual prompt for the album/track cover
+        #[arg(long)]
+        prompt: String,
+        /// Output file path prefix (extension auto-matched to svg/png)
+        #[arg(long, default_value = "output/cover")]
+        out: PathBuf,
+    },
+    /// Validate a Distil Labs JSONL dataset against the Rust MusicPattern schema
+    ValidateDataset {
+        /// Path to JSONL file (question/answer rows)
+        #[arg(default_value = "distil/train.jsonl")]
+        path: PathBuf,
+    },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let _ = dotenvy::dotenv();
+    let cli = Cli::parse();
+
+    match cli.command {
+        Commands::Demo { style, out } => {
+            let safe_out = sanitize_output_path(&out)?;
+            let pattern = MusicPattern::demo_preset(&style);
+            render_outputs(&pattern, &safe_out)?;
+        }
+        Commands::Generate {
+            prompt,
+            backend,
+            research,
+            out,
+        } => {
+            let safe_out = sanitize_output_path(&out)?;
+            let full_prompt = if research {
+                println!("Researching style theory via Tavily...");
+                let brief = tavily::research_style(&prompt).await?;
+                let context = tavily::format_context(&brief);
+                println!("Tavily brief:\n{context}\n");
+                format!("{prompt}\n\nStyle theory context:\n{context}")
+            } else {
+                prompt
+            };
+
+            let t0 = Instant::now();
+            let pattern = match backend {
+                Backend::Offline => llm::generate_offline(&full_prompt).await?,
+                Backend::Gemini => llm::generate_gemini(&full_prompt).await?,
+            };
+            let elapsed_ms = t0.elapsed().as_millis();
+            println!(
+                "Generated '{}' ({}, {} BPM, {}) in {} ms",
+                pattern.title, pattern.style, pattern.bpm, pattern.key, elapsed_ms
+            );
+
+            render_outputs(&pattern, &safe_out)?;
+        }
+        Commands::ResearchStyle { style } => {
+            let result = tavily::research_style(&style).await?;
+            println!("=== Tavily Music Style Brief: {style} ===\n");
+            println!("{}", tavily::format_context(&result));
+        }
+        Commands::CoverArt { prompt, out } => {
+            let safe_out = sanitize_output_path(&out)?;
+            let (bytes, ext) = f13::generate_cover_art(&prompt).await?;
+            let path = safe_out.with_extension(ext);
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&path, bytes)?;
+            println!("Saved F13 cover art to {}", path.display());
+        }
+        Commands::ValidateDataset { path } => {
+            let content = fs::read_to_string(&path)
+                .with_context(|| format!("failed to read {}", path.display()))?;
+            let mut valid = 0usize;
+            for (idx, line) in content.lines().enumerate() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let row: serde_json::Value = serde_json::from_str(line)
+                    .with_context(|| format!("line {} invalid JSON", idx + 1))?;
+                let answer = row["answer"]
+                    .as_str()
+                    .with_context(|| format!("line {} missing 'answer' string", idx + 1))?;
+                MusicPattern::parse_and_validate(answer)
+                    .with_context(|| format!("line {} failed MusicPattern validation", idx + 1))?;
+                valid += 1;
+            }
+            println!(
+                "Validated {valid} dataset rows in {} — 100% OK.",
+                path.display()
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn sanitize_output_path(path: &Path) -> Result<PathBuf> {
+    for comp in path.components() {
+        if matches!(comp, Component::ParentDir) {
+            bail!(
+                "Refusing output path '{}' containing parent directory traversal ('..')",
+                path.display()
+            );
+        }
+    }
+    Ok(path.to_path_buf())
+}
+
+fn render_outputs(pattern: &MusicPattern, prefix: &Path) -> Result<()> {
+    let json_path = prefix.with_extension("json");
+    let mid_path = prefix.with_extension("mid");
+    let wav_path = prefix.with_extension("wav");
+
+    if let Some(parent) = json_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    fs::write(&json_path, serde_json::to_string_pretty(pattern)?)?;
+    fs::write(&mid_path, midi::encode_smf(pattern))?;
+    let pcm = synth::render_pcm(pattern);
+    fs::write(&wav_path, synth::encode_wav(&pcm, synth::SAMPLE_RATE))?;
+
+    println!("Wrote:");
+    println!("  JSON: {}", json_path.display());
+    println!("  MIDI: {}", mid_path.display());
+    println!("  WAV:  {}", wav_path.display());
+    Ok(())
+}
