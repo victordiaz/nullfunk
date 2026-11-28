@@ -759,8 +759,12 @@ mod tests {
 
     #[test]
     fn distil_seed_train_jsonl_matches_rust_schema() {
-        let content =
-            std::fs::read_to_string("distil/train.jsonl").expect("distil/train.jsonl must exist");
+        let train_path = if std::path::Path::new("distil/train.jsonl").exists() {
+            std::path::PathBuf::from("distil/train.jsonl")
+        } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../distil/train.jsonl")
+        };
+        let content = std::fs::read_to_string(&train_path).expect("distil/train.jsonl must exist");
         let mut count = 0usize;
         for (idx, line) in content.lines().enumerate() {
             if line.trim().is_empty() {

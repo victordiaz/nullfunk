@@ -1,9 +1,9 @@
 # Rust
-/target
+target/
 Cargo.lock
 
 # Generated audio / MIDI / cover art outputs
-/output
+output/
 
 # Python / Distil Labs local artifacts
 .venv/

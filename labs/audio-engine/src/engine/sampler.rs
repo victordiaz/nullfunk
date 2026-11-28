@@ -93,8 +93,16 @@ impl SampleBank {
         bank.insert(build_sonar_ping());
         bank.insert(build_shaker_dust());
 
-        // Auto-load real studio CC0 WAV samples from ./samples if present
-        bank.load_directory(Path::new("samples"));
+        // Auto-load real studio CC0 WAV samples from ./samples (or crate manifest dir) if present
+        let cwd_samples = Path::new("samples");
+        if cwd_samples.is_dir() {
+            bank.load_directory(cwd_samples);
+        } else {
+            let manifest_samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+            if manifest_samples.is_dir() {
+                bank.load_directory(&manifest_samples);
+            }
+        }
         bank
     }
 
