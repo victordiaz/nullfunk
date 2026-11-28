@@ -17,7 +17,70 @@ There are no radio towers left—yet when you turn the FM dial across **87.5 –
 
 ---
 
-## 2. System Architecture
+## 2. Unified Multi-Target Architecture (WASM + Web 3D + Android + Desktop)
+
+NULLFUNK NF-01 compiles a **single Rust core workspace** (`crates/`) and a **single shared OLED screen & inference layer** (`packages/`) into both the **3D Web hardware simulation** (`apps/web`) and the **native Android pocket device** (`apps/android`):
+
+```mermaid
+flowchart TB
+    subgraph RUST["Unified Rust Workspace (crates/ · #![forbid(unsafe_code)])"]
+        AE["crates/audio-engine<br/>28 Genres · SoundFont2 (from_bytes) · ZDF Ladder<br/>Dattorro Plate · RE-201 Tape · SSL Comp · Limiter"]
+        RD["crates/radio-director<br/>WorldState · ShowScheduler · GenreMemory<br/>PromptBuilder · Deterministic Offline Fallback"]
+        WASM["crates/nullfunk-wasm<br/>708 KB release .wasm (wasm-bindgen)"]
+        ANDR["crates/nullfunk-android<br/>1.5 MB arm64-v8a JNI .so (16 KB aligned)"]
+        AE --> WASM
+        RD --> WASM
+        AE --> ANDR
+        RD --> ANDR
+    end
+
+    subgraph SHARED["Shared TypeScript Packages (packages/)"]
+        SCR["@nullfunk/screen<br/>2048×448 OLED Renderer · 5 Real Modes<br/>Wireframe · OP-1 Rig · Spectrum · Topo Scan · Phosphor<br/>Live ModelActivity Beacon · 6 NF-01 Palettes"]
+        INF["@nullfunk/inference<br/>4-Tier Pluggable Orchestrator<br/>android-native → local-llama → browser → wasm-fallback"]
+    end
+
+    subgraph WEB["apps/web — 3D Hardware Simulation"]
+        AW["Web Audio AudioWorklet<br/>(Stereo Ring Buffer + Async TimGM6mb.sf2)"]
+        R3F["Three.js / R3F Baked Cycles Scene<br/>Live CanvasTexture on Radio_LiveScreen<br/>2-Way 3D Knobs/Keys + NF-01 Control Console"]
+        WASM --> AW --> R3F
+        SCR --> R3F
+        INF --> AW
+    end
+
+    subgraph ANDROID["apps/android — Pocket Hardware ('The Real Thing')"]
+        AT["Android AudioTrack (44.1 kHz Stereo Float)"]
+        LLAMA["libllama_android.so (On-Device llama.cpp GGUF)"]
+        WV["Offline WebViewAssetLoader<br/>Shared @nullfunk/screen Faceplate + getModelState()"]
+        ANDR --> AT
+        ANDR --> WV
+        LLAMA --> WV
+        SCR --> WV
+    end
+```
+
+### Shared OLED Visual Language (`@nullfunk/screen`)
+Both the 3D radio's virtual screen (`apps/web`) and the Android faceplate (`apps/android`) render the exact same `2048×448` Canvas pipeline with 5 real, audio-reactive modes:
+1. **`Wireframe`** *(default)* — Embedded 3D perspective-projected wireframe terrain/waveform mesh displaced by live audio + L/R VU bars + Genre/BPM/Key oscilloscope + live AI Director & thinking console.
+2. **`OP-1 Rig`** — Audio-reactive dual magnetic tape reels (`tape_wear`, BPM), ballistic analog VU meter, pulsing speaker cone, and mini-wireframe inset.
+3. **`Spectrum`** — Real 48-band DFT frequency analyzer with peak hold + mini-wireframe inset.
+4. **`Topo Scan`** — Real Marching-Squares iso-contour topographic radar + 8×8 audio-reactive scan grid.
+5. **`Phosphor`** — Real XY Lissajous oscilloscope with phosphor persistence trails.
+
+### Live AI Model Activity Telemetry (`ModelActivity`)
+Every inference phase (`idle`, `loading`, `ready`, `thinking`, `generating`, `applying`, `fallback`, `error`) propagates with `backend`, `modelName`, `detail`, `startedAtMs`, and `lastLatencyMs` to:
+- The **virtual 2048×448 OLED screen** (top beacon + animated thinking console),
+- The **Web 3D GUI** header & Survivor Field Log bar, and
+- The **Android faceplate** status strip via `NullfunkAndroid.getModelState()`.
+
+### 4-Tier Inference Strategy (`@nullfunk/inference`)
+- **Tier 1 (`android-native`):** On-device `llama.cpp` (`libllama_android.so`) running `Qwen3.5-0.8B` GGUF natively on ARM64.
+- **Tier 2 (`local-llama`):** Local `llama-server` (`127.0.0.1:8080`, proxied via `/api/llm` in Vite) running `Qwen3.5-0.8B` at ~1.9s on Vulkan GPU.
+- **Tier 3 (`browser-gguf` / `browser-onnx`):** Optional in-browser local inference (`@wllama/wllama` for GGUF, or `@huggingface/transformers` WebGPU ONNX for standard-attention `Qwen3-0.6B`; note that `Qwen3.5`'s hybrid Gated DeltaNet SSM architecture targets `llama.cpp` / `wllama` rather than ONNX).
+- **Tier 4 (`wasm-fallback`):** Instant 0ms `crates/radio-director` offline heuristic engine compiled directly into `nullfunk-wasm` and `nullfunk-android`.
+
+---
+
+## 2b. Core Offline Signal Pipeline
 
 ```text
                 ┌──────────────────────────────────────────────────────────┐

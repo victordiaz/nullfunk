@@ -38,6 +38,24 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private data class ModelActivityState(
+        val phase: String,
+        val backend: String,
+        val modelName: String,
+        val detail: String,
+        val startedAtMs: Long? = null,
+        val lastLatencyMs: Long? = null
+    ) {
+        fun toJson(): String = JSONObject().apply {
+            put("phase", phase)
+            put("backend", backend)
+            put("modelName", modelName)
+            put("detail", detail)
+            put("startedAtMs", startedAtMs ?: JSONObject.NULL)
+            put("lastLatencyMs", lastLatencyMs ?: JSONObject.NULL)
+        }.toString()
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val playing = AtomicBoolean(false)
     private val recording = AtomicBoolean(false)
@@ -48,10 +66,37 @@ class MainActivity : AppCompatActivity() {
     private var modelStatusLabel: String = "OFFLINE FALLBACK"
 
     @Volatile
-    private var loadedModelName: String = "offline-director"
+    private var loadedModelName: String = "radio-director"
+
+    @Volatile
+    private var modelActivity: ModelActivityState = ModelActivityState(
+        phase = "fallback",
+        backend = "OFFLINE BRAIN",
+        modelName = "radio-director",
+        detail = "Offline radio-director active"
+    )
 
     @Volatile
     private var latestWorldJson: String = ""
+
+    @Synchronized
+    private fun updateModelActivity(
+        phase: String,
+        backend: String = if (modelLoaded.get()) "ON-DEVICE 0.8B" else "OFFLINE BRAIN",
+        modelName: String = if (modelLoaded.get()) loadedModelName else "radio-director",
+        detail: String,
+        startedAtMs: Long? = null,
+        lastLatencyMs: Long? = modelActivity.lastLatencyMs
+    ) {
+        modelActivity = ModelActivityState(
+            phase = phase,
+            backend = backend,
+            modelName = modelName,
+            detail = detail,
+            startedAtMs = startedAtMs,
+            lastLatencyMs = lastLatencyMs
+        )
+    }
 
     private lateinit var webView: WebView
 
@@ -166,6 +211,13 @@ class MainActivity : AppCompatActivity() {
     private fun importAndLoadModel(uri: Uri) {
         modelBusy.set(true)
         modelStatusLabel = "COPYING..."
+        updateModelActivity(
+            phase = "loading",
+            backend = "ON-DEVICE 0.8B",
+            modelName = PRIMARY_MODEL_FILENAME,
+            detail = "Copying model weights...",
+            startedAtMs = System.currentTimeMillis()
+        )
         worker.execute {
             try {
                 val dest = File(getExternalFilesDir(null) ?: filesDir, PRIMARY_MODEL_FILENAME)
@@ -177,19 +229,44 @@ class MainActivity : AppCompatActivity() {
                 Log.e(TAG, "Model import failed", e)
                 modelBusy.set(false)
                 modelLoaded.set(false)
+                loadedModelName = "radio-director"
                 modelStatusLabel = "OFFLINE FALLBACK"
+                updateModelActivity(
+                    phase = "error",
+                    backend = "OFFLINE BRAIN",
+                    modelName = "radio-director",
+                    detail = "Model copy failed — using offline brain",
+                    startedAtMs = null
+                )
             }
         }
     }
 
     private fun loadModelFromPath(path: String, displayName: String) {
         if (!LlamaBridge.isNativeAvailable) {
+            modelBusy.set(false)
             modelLoaded.set(false)
+            loadedModelName = "radio-director"
             modelStatusLabel = "OFFLINE FALLBACK"
+            updateModelActivity(
+                phase = "fallback",
+                backend = "OFFLINE BRAIN",
+                modelName = "radio-director",
+                detail = "Offline radio-director active",
+                startedAtMs = null
+            )
             return
         }
         modelBusy.set(true)
         modelStatusLabel = "LOADING 0.8B..."
+        val loadStartedAt = System.currentTimeMillis()
+        updateModelActivity(
+            phase = "loading",
+            backend = "ON-DEVICE 0.8B",
+            modelName = displayName,
+            detail = "Loading $displayName...",
+            startedAtMs = loadStartedAt
+        )
         worker.execute {
             val t0 = System.currentTimeMillis()
             val ok = LlamaBridge.nativeLoadModel(path)
@@ -199,10 +276,25 @@ class MainActivity : AppCompatActivity() {
             if (ok) {
                 loadedModelName = displayName
                 modelStatusLabel = "0.8B READY"
+                updateModelActivity(
+                    phase = "ready",
+                    backend = "ON-DEVICE 0.8B",
+                    modelName = displayName,
+                    detail = "0.8B ready · ${dt}ms load",
+                    startedAtMs = null,
+                    lastLatencyMs = dt
+                )
                 Log.i(TAG, "Loaded $displayName in ${dt}ms")
             } else {
-                loadedModelName = "offline-director"
+                loadedModelName = "radio-director"
                 modelStatusLabel = "OFFLINE FALLBACK"
+                updateModelActivity(
+                    phase = "fallback",
+                    backend = "OFFLINE BRAIN",
+                    modelName = "radio-director",
+                    detail = "Load failed — using offline brain",
+                    startedAtMs = null
+                )
                 Log.w(TAG, "Failed to load GGUF at $path")
             }
         }
@@ -261,6 +353,7 @@ class MainActivity : AppCompatActivity() {
     private fun runDirectorPrompt(prompt: String) {
         val cleaned = prompt.trim()
         if (cleaned.isEmpty()) return
+        val preview = cleaned.take(48)
 
         worker.execute {
             if (!playing.get()) {
@@ -268,20 +361,53 @@ class MainActivity : AppCompatActivity() {
                 AudioBridge.nativeSetPlaying(true)
             }
 
+            val startedAt = System.currentTimeMillis()
+
             if (modelLoaded.get() && !modelBusy.get()) {
+                modelBusy.set(true)
+                modelStatusLabel = "THINKING..."
+                updateModelActivity(
+                    phase = "thinking",
+                    backend = "ON-DEVICE 0.8B",
+                    modelName = loadedModelName,
+                    detail = "Thinking: \"$preview\"...",
+                    startedAtMs = startedAt
+                )
                 try {
                     val promptEnvelope = JSONObject(AudioBridge.nativeBuildPrompt(cleaned))
                     val systemPrompt = promptEnvelope.optString("system", "")
                     val userPrompt = promptEnvelope.optString("user", cleaned)
                     if (systemPrompt.isNotEmpty()) {
-                        val t0 = System.currentTimeMillis()
+                        updateModelActivity(
+                            phase = "generating",
+                            backend = "ON-DEVICE 0.8B",
+                            modelName = loadedModelName,
+                            detail = "Generating: \"$preview\"...",
+                            startedAtMs = startedAt
+                        )
                         val raw = LlamaBridge.nativeGenerate(systemPrompt, userPrompt, 320)
-                        val genMs = System.currentTimeMillis() - t0
                         val extracted = extractFirstJsonObject(raw)
                         if (extracted != null) {
+                            updateModelActivity(
+                                phase = "applying",
+                                backend = "ON-DEVICE 0.8B",
+                                modelName = loadedModelName,
+                                detail = "Applying directive...",
+                                startedAtMs = startedAt
+                            )
                             val applied = AudioBridge.nativeApplyDirective(extracted)
+                            val totalMs = System.currentTimeMillis() - startedAt
                             if (!applied.contains("\"error\"")) {
-                                Log.i(TAG, "Applied on-device SLM directive in ${genMs}ms")
+                                modelStatusLabel = "0.8B READY"
+                                updateModelActivity(
+                                    phase = "ready",
+                                    backend = "ON-DEVICE 0.8B",
+                                    modelName = loadedModelName,
+                                    detail = "On-device 0.8B ready",
+                                    startedAtMs = null,
+                                    lastLatencyMs = totalMs
+                                )
+                                Log.i(TAG, "Applied on-device SLM directive in ${totalMs}ms")
                                 return@execute
                             }
                             Log.w(TAG, "SLM directive rejected ($applied); falling back offline")
@@ -291,10 +417,49 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "On-device SLM error; falling back offline", e)
+                } finally {
+                    modelBusy.set(false)
                 }
+
+                updateModelActivity(
+                    phase = "applying",
+                    backend = "OFFLINE BRAIN",
+                    modelName = "radio-director",
+                    detail = "Applying offline fallback...",
+                    startedAtMs = startedAt
+                )
+                runOfflineFallback(cleaned)
+                val totalMs = System.currentTimeMillis() - startedAt
+                modelStatusLabel = if (modelLoaded.get()) "0.8B READY" else "OFFLINE FALLBACK"
+                updateModelActivity(
+                    phase = "fallback",
+                    backend = "OFFLINE BRAIN",
+                    modelName = "radio-director",
+                    detail = "Validation failed — offline brain applied",
+                    startedAtMs = null,
+                    lastLatencyMs = totalMs
+                )
+                return@execute
             }
 
+            updateModelActivity(
+                phase = "thinking",
+                backend = "OFFLINE BRAIN",
+                modelName = "radio-director",
+                detail = "Routing offline: \"$preview\"...",
+                startedAtMs = startedAt
+            )
             runOfflineFallback(cleaned)
+            val totalMs = System.currentTimeMillis() - startedAt
+            modelStatusLabel = "OFFLINE FALLBACK"
+            updateModelActivity(
+                phase = "fallback",
+                backend = "OFFLINE BRAIN",
+                modelName = "radio-director",
+                detail = "Offline radio-director active",
+                startedAtMs = null,
+                lastLatencyMs = totalMs
+            )
         }
     }
 
@@ -310,6 +475,9 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun nativeGetWorldState(): String = latestWorldJson
+
+        @JavascriptInterface
+        fun getModelState(): String = modelActivity.toJson()
 
         @JavascriptInterface
         fun getModelStatus(): String = modelStatusLabel
@@ -373,23 +541,77 @@ class MainActivity : AppCompatActivity() {
                 // Treat raw string as listener prompt
             }
 
+            val preview = prompt.trim().take(48)
+            val startedAt = System.currentTimeMillis()
+
             if (modelLoaded.get() && !modelBusy.get()) {
-                val sys: String
-                val usr: String
-                if (systemPrompt.isNotEmpty() && userPrompt.isNotEmpty()) {
-                    sys = systemPrompt
-                    usr = userPrompt
-                } else {
-                    val env = JSONObject(AudioBridge.nativeBuildPrompt(prompt))
-                    sys = env.optString("system", "")
-                    usr = env.optString("user", prompt)
+                modelBusy.set(true)
+                modelStatusLabel = "THINKING..."
+                updateModelActivity(
+                    phase = "thinking",
+                    backend = "ON-DEVICE 0.8B",
+                    modelName = loadedModelName,
+                    detail = "Thinking: \"$preview\"...",
+                    startedAtMs = startedAt
+                )
+                try {
+                    val sys: String
+                    val usr: String
+                    if (systemPrompt.isNotEmpty() && userPrompt.isNotEmpty()) {
+                        sys = systemPrompt
+                        usr = userPrompt
+                    } else {
+                        val env = JSONObject(AudioBridge.nativeBuildPrompt(prompt))
+                        sys = env.optString("system", "")
+                        usr = env.optString("user", prompt)
+                    }
+                    updateModelActivity(
+                        phase = "generating",
+                        backend = "ON-DEVICE 0.8B",
+                        modelName = loadedModelName,
+                        detail = "Generating: \"$preview\"...",
+                        startedAtMs = startedAt
+                    )
+                    val raw = LlamaBridge.nativeGenerate(sys, usr, 320)
+                    val extracted = extractFirstJsonObject(raw)
+                    if (extracted != null) {
+                        val totalMs = System.currentTimeMillis() - startedAt
+                        modelStatusLabel = "0.8B READY"
+                        updateModelActivity(
+                            phase = "ready",
+                            backend = "ON-DEVICE 0.8B",
+                            modelName = loadedModelName,
+                            detail = "On-device 0.8B ready",
+                            startedAtMs = null,
+                            lastLatencyMs = totalMs
+                        )
+                        return extracted
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "generateDirective SLM error; falling back offline", e)
+                } finally {
+                    modelBusy.set(false)
                 }
-                val raw = LlamaBridge.nativeGenerate(sys, usr, 320)
-                val extracted = extractFirstJsonObject(raw)
-                if (extracted != null) return extracted
             }
 
+            updateModelActivity(
+                phase = "thinking",
+                backend = "OFFLINE BRAIN",
+                modelName = "radio-director",
+                detail = "Routing offline: \"$preview\"...",
+                startedAtMs = startedAt
+            )
             val offline = runOfflineFallback(prompt)
+            val totalMs = System.currentTimeMillis() - startedAt
+            modelStatusLabel = if (modelLoaded.get()) "0.8B READY" else "OFFLINE FALLBACK"
+            updateModelActivity(
+                phase = "fallback",
+                backend = "OFFLINE BRAIN",
+                modelName = "radio-director",
+                detail = "Offline radio-director active",
+                startedAtMs = null,
+                lastLatencyMs = totalMs
+            )
             return try {
                 JSONObject(offline).optJSONObject("directive")?.toString() ?: offline
             } catch (_: Exception) {

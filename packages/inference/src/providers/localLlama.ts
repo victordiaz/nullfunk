@@ -95,21 +95,27 @@ export class LocalLlamaProvider implements InferenceProvider {
       );
 
       if (res.ok) {
-        let detail = `Connected to llama-server at ${this.baseUrl}.`;
+        let data: HealthResponse | null = null;
         try {
-          const data = (await res.json()) as HealthResponse;
-          if (data && typeof data.status === 'string') {
-            detail = `llama-server ${data.status} (${this.baseUrl}).`;
-          }
+          data = (await res.json()) as HealthResponse;
         } catch {
-          // Non-JSON 200 OK is still healthy
+          data = null;
+        }
+        if (!data || typeof data.status !== 'string') {
+          return {
+            id: this.id,
+            label: this.label,
+            available: false,
+            ready: false,
+            detail: `Endpoint ${healthUrl} did not return llama-server JSON health status.`,
+          };
         }
         return {
           id: this.id,
           label: this.label,
           available: true,
           ready: true,
-          detail,
+          detail: `llama-server ${data.status} (${this.baseUrl}).`,
         };
       }
 

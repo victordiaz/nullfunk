@@ -21,6 +21,8 @@ export {
   type BandPage,
   type LayoutName,
   type MacroName,
+  type ModelActivity,
+  type ModelPhase,
   type Palette,
   type PaletteName,
   type RadioCommand,
@@ -32,9 +34,15 @@ export {
   type WorldState,
 } from './types';
 
-export { createDefaultWorldState, radio, RadioStore } from './store';
+export {
+  createDefaultModelActivity,
+  createDefaultWorldState,
+  radio,
+  RadioStore,
+} from './store';
 
 export {
+  drawMiniWireframe,
   drawScreen,
   LAYOUTS,
   loadScreenFont,

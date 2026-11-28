@@ -3,8 +3,12 @@
 The physical pocket-device build of **NULLFUNK NF-01** for Android 10+ (`arm64-v8a`, tested on Pixel 9 Pro / Tensor G4).
 
 - **Audio + Director Core:** `crates/nullfunk-android` (`libnullfunk_android.so`) — pure-Rust `nullfunk-audio-engine` (28 genres, Radio DSP, optional `TimGM6mb.sf2` SoundFont) + `nullfunk-radio-director` (`WorldState`, `ShowScheduler`, canonical prompt builder, and deterministic offline fallback).
-- **On-Device SLM:** `app/src/main/cpp/` (`libllama_android.so`) — `llama.cpp` (`b12835+`) compiled with `-O3 -march=armv8.2-a+dotprod+fp16` running the Distil Labs fine-tuned `Qwen3.5-0.8B` GGUF locally.
-- **Shared OLED Screen & Faceplate:** `packages/screen/dist-faceplate/` served 100% offline inside a hardware-accelerated `WebView` via `WebViewAssetLoader` (`https://appassets.androidplatform.net/assets/screen/index.html`) — pixel-for-pixel identical to the OLED screen in `apps/web`.
+- **On-Device SLM (Optional):** `app/src/main/cpp/` (`libllama_android.so`) — `llama.cpp` (`b12835+`) compiled with `-O3 -march=armv8.2-a+dotprod+fp16` running the Distil Labs fine-tuned `Qwen3.5-0.8B` GGUF locally.
+- **Shared OLED Screen & Faceplate:** `packages/screen/dist-faceplate/` served 100% offline inside a hardware-accelerated `WebView` via `WebViewAssetLoader` (`https://appassets.androidplatform.net/assets/screen/index.html`) — pixel-for-pixel identical to the OLED screen in `apps/web`, with live `NullfunkAndroid.getModelState()` telemetry (`loading` / `thinking` / `generating` / `applying` / `ready` / `fallback`).
+
+| `Wireframe` OLED & 28-Genre Faceplate | Live `AI THINKING` & `OP-1 Rig` |
+|---|---|
+| <img src="../../assets/screenshots/android-faceplate-wireframe.png" alt="Android Faceplate — Wireframe" width="300" /> | <img src="../../assets/screenshots/android-faceplate-thinking.png" alt="Android Faceplate — AI Thinking" width="300" /> |
 
 ---
 
@@ -43,7 +47,7 @@ cp target/aarch64-linux-android/release/libnullfunk_android.so \
 Whenever `packages/screen` changes, rebuild and copy the faceplate bundle into Android assets:
 
 ```bash
-pnpm --filter @nullfunk/screen build:faceplate
+(cd packages/screen && npm run build:faceplate)
 rm -rf apps/android/app/src/main/assets/screen
 mkdir -p apps/android/app/src/main/assets/screen
 cp -r packages/screen/dist-faceplate/. apps/android/app/src/main/assets/screen/
@@ -55,7 +59,8 @@ cp -r packages/screen/dist-faceplate/. apps/android/app/src/main/assets/screen/
 
 ```bash
 cd apps/android
-LLAMA_CPP_DIR=/path/to/llama.cpp gradle assembleDebug
+# Builds cleanly with or without LLAMA_CPP_DIR (set LLAMA_CPP_DIR=/path/to/llama.cpp to bundle libllama_android.so)
+gradle assembleDebug
 
 # Install on Pixel 9 Pro / Android 10+ device
 adb install -r app/build/outputs/apk/debug/app-debug.apk

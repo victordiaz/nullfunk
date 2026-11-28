@@ -31,13 +31,17 @@ export interface RadioSnapshot {
   scope_wave: number[];
   /** Optional live BPM override if provided by host engine. */
   bpm?: number;
+  /** Optional DSP macro readouts if provided by host engine. */
+  reverb_mix?: number;
+  delay_mix?: number;
+  filter_cutoff?: number;
 }
 
 /** Physical controls on the NF-01 hardware device (all 0..1 unless noted). */
 export interface RadioControls {
   /** Knob 0 "Tuner" — drives `frequency_mhz`. */
   tuner: number;
-  /** Knob 1 "Band" — 3-position selector for the Classic screen page. */
+  /** Knob 1 "Band" — 3-position selector. */
   band: 0 | 1 | 2;
   /** Knob 2 "Sweep" — drives `energy`. */
   sweep: number;
@@ -75,28 +79,38 @@ export interface TransportState {
   recording: boolean;
 }
 
+export type ModelPhase =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'thinking'
+  | 'generating'
+  | 'applying'
+  | 'fallback'
+  | 'error';
+
+export interface ModelActivity {
+  phase: ModelPhase;
+  backend: string; // e.g. 'LOCAL 0.8B', 'ON-DEVICE 0.8B', 'WASM OFFLINE'
+  modelName: string; // e.g. 'Qwen3.5-0.8B Q4_K_M'
+  detail: string; // e.g. 'Thinking: "salty green"...'
+  startedAtMs?: number; // timestamp when current loading/thinking started
+  lastLatencyMs?: number;
+}
+
 export const BAND_PAGES = ['STATION', 'SCOPE', 'MIX'] as const;
 export type BandPage = (typeof BAND_PAGES)[number];
 
-export const LAYOUT_NAMES = [
-  'Classic',
-  'Spectrum',
-  'Tuning dial',
-  'Terminal',
-  'OP-1 Rig',
-  'Topo Radar',
-  'Minimal',
-  'Phosphor',
-] as const;
+export const LAYOUT_NAMES = ['Wireframe', 'OP-1 Rig', 'Spectrum', 'Topo Scan', 'Phosphor'] as const;
 export type LayoutName = (typeof LAYOUT_NAMES)[number];
 
 export const PALETTE_NAMES = [
-  'LCD green',
-  'Amber',
-  'Ice',
-  'VFD cyan',
-  'Red alert',
-  'White',
+  'NF-01 Amber',
+  'Phosphor Green',
+  'Ice Telemetry',
+  'VFD Cyan',
+  'Alert Red',
+  'Paper Mono',
 ] as const;
 export type PaletteName = (typeof PALETTE_NAMES)[number];
 
@@ -116,7 +130,18 @@ export interface Palette {
   accentB: string;
 }
 
-export type MacroName = 'energy' | 'static' | 'tape' | 'rain' | 'mood' | 'space';
+export type MacroName =
+  | 'energy'
+  | 'radio_static'
+  | 'tape_wear'
+  | 'static'
+  | 'tape'
+  | 'rain'
+  | 'reverb'
+  | 'delay'
+  | 'cutoff'
+  | 'mood'
+  | 'space';
 
 /** Two-way commands emitted by `RadioStore` to notify a host engine (WASM AudioWorklet or Android JNI). */
 export type RadioCommand =

@@ -8,7 +8,11 @@ import {
   stationForGenre,
 } from './genres';
 import type {
+  LayoutName,
   MacroName,
+  ModelActivity,
+  ModelPhase,
+  PaletteName,
   RadioCommand,
   RadioControls,
   RadioSnapshot,
@@ -22,6 +26,8 @@ type CommandListener = (cmd: RadioCommand) => void;
 const SECTIONS = ['INTRO', 'GROOVE', 'BUILD', 'DROP', 'BREAKDOWN', 'OUTRO'] as const;
 const SCOPE_LEN = 256;
 
+const ACTIVE_MODEL_PHASES = new Set<ModelPhase>(['loading', 'thinking', 'generating', 'applying']);
+
 export function createDefaultWorldState(): WorldState {
   return {
     time_of_day: 'Midnight',
@@ -31,6 +37,15 @@ export function createDefaultWorldState(): WorldState {
     day: 1482,
     hour: 2,
     minute: 40,
+  };
+}
+
+export function createDefaultModelActivity(): ModelActivity {
+  return {
+    phase: 'ready',
+    backend: 'OFFLINE BRAIN',
+    modelName: 'radio-director',
+    detail: 'Standby — ready for transmission',
   };
 }
 
@@ -62,6 +77,9 @@ function initialSnapshot(mhz: number): RadioSnapshot {
     meter_r: 0,
     scope_wave: new Array<number>(SCOPE_LEN).fill(0),
     bpm: station.default_bpm,
+    reverb_mix: 0.34,
+    delay_mix: 0.32,
+    filter_cutoff: 0.68,
   };
 }
 
@@ -86,6 +104,11 @@ export class RadioStore {
     balance: 0.5,
   };
   world: WorldState = createDefaultWorldState();
+  modelActivity: ModelActivity = createDefaultModelActivity();
+  /** Active OLED visual mode. */
+  layout: LayoutName = 'Wireframe';
+  /** Active OLED instrument palette. */
+  palette: PaletteName = 'NF-01 Amber';
   /** True once a real snapshot has been pushed from a host engine; the mock then yields. */
   live = false;
   /** Mock generator on/off when no live engine is attached. */
@@ -123,10 +146,67 @@ export class RadioStore {
     this.commandListeners.forEach((l) => l(cmd));
   }
 
+  getLayout(): LayoutName {
+    return this.layout;
+  }
+
+  setLayout(name: LayoutName): void {
+    if (this.layout === name) return;
+    this.layout = name;
+    this.emit();
+  }
+
+  getPalette(): PaletteName {
+    return this.palette;
+  }
+
+  setPalette(name: PaletteName): void {
+    if (this.palette === name) return;
+    this.palette = name;
+    this.emit();
+  }
+
+  /** Update live AI model activity state (loading / thinking / generating / ready / fallback / error). */
+  setModelActivity(partial: Partial<ModelActivity>): void {
+    const prev = this.modelActivity;
+    const nextPhase = partial.phase ?? prev.phase;
+    const wasActive = ACTIVE_MODEL_PHASES.has(prev.phase);
+    const isActive = ACTIVE_MODEL_PHASES.has(nextPhase);
+
+    let startedAtMs = partial.startedAtMs !== undefined ? partial.startedAtMs : prev.startedAtMs;
+    let lastLatencyMs =
+      partial.lastLatencyMs !== undefined ? partial.lastLatencyMs : prev.lastLatencyMs;
+
+    if (isActive && !wasActive && partial.startedAtMs === undefined) {
+      startedAtMs = Date.now();
+    } else if (!isActive && wasActive) {
+      if (nextPhase === 'ready' && prev.startedAtMs && partial.lastLatencyMs === undefined) {
+        lastLatencyMs = Math.max(0, Date.now() - prev.startedAtMs);
+      }
+      if (partial.startedAtMs === undefined) {
+        startedAtMs = undefined;
+      }
+    }
+
+    this.modelActivity = {
+      ...prev,
+      ...partial,
+      phase: nextPhase,
+      startedAtMs,
+      lastLatencyMs,
+    };
+    this.emit();
+  }
+
   /** Feed a real-time snapshot from the Rust audio engine (WASM / WebSocket / Android JNI). */
   setSnapshot(s: RadioSnapshot): void {
     this.live = true;
-    this.snapshot = s;
+    this.snapshot = {
+      ...s,
+      reverb_mix: s.reverb_mix ?? this.snapshot.reverb_mix,
+      delay_mix: s.delay_mix ?? this.snapshot.delay_mix,
+      filter_cutoff: s.filter_cutoff ?? this.snapshot.filter_cutoff,
+    };
     const clampedFreq = Math.min(FM_MAX, Math.max(FM_MIN, s.frequency_mhz));
     this.controls.tuner = (clampedFreq - FM_MIN) / (FM_MAX - FM_MIN);
     this.controls.sweep = clamp01(s.energy);
@@ -166,18 +246,25 @@ export class RadioStore {
     this.emit();
   }
 
-  /** Set a DSP macro slider (`energy`, `static`, `tape`, `rain`, `mood`, `space`). */
+  /** Set a DSP macro slider (`energy`, `radio_static`/`static`, `tape_wear`/`tape`, `rain`, `reverb`, `delay`, `cutoff`, `mood`, `space`). */
   setMacro(name: MacroName, value: number): void {
     const v = clamp01(value);
     if (name === 'energy') {
       this.snapshot.energy = v;
       this.controls.sweep = v;
-    } else if (name === 'static') {
+    } else if (name === 'radio_static' || name === 'static') {
       this.snapshot.radio_static = v;
-    } else if (name === 'tape') {
+    } else if (name === 'tape_wear' || name === 'tape') {
       this.snapshot.tape_wear = v;
     } else if (name === 'rain') {
       this.snapshot.ambience = v;
+    } else if (name === 'reverb') {
+      this.snapshot.reverb_mix = v;
+      this.snapshot.space_macro = v;
+    } else if (name === 'delay') {
+      this.snapshot.delay_mix = v;
+    } else if (name === 'cutoff') {
+      this.snapshot.filter_cutoff = v;
     } else if (name === 'mood') {
       this.snapshot.mood_macro = v;
     } else if (name === 'space') {
@@ -284,7 +371,8 @@ export class RadioStore {
 
   /** Mock generator: advances bars/sections and synthesizes scope + meters when offline/standalone. */
   tick(dt: number): void {
-    this.time += dt;
+    if (!Number.isFinite(dt) || dt < 0) return;
+    this.time += Math.min(dt, 0.25);
     if (this.live || !this.mock) return;
     const s = this.snapshot;
     const c = this.controls;

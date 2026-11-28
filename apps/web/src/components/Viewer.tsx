@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Environment, useProgress } from '@react-three/drei';
-import type { LayoutName } from '@nullfunk/screen';
+import type { LayoutName, PaletteName } from '@nullfunk/screen';
 import { Radio } from './Radio';
 import { Hologram } from './Hologram';
 import { CameraRig } from './CameraRig';
@@ -21,11 +21,21 @@ interface ViewerProps {
   shot: Shot;
   depthOfField: boolean;
   glow: boolean;
-  layout: LayoutName;
+  layout?: LayoutName;
+  palette?: PaletteName;
   onLayoutChange?: (layout: LayoutName) => void;
+  onPaletteChange?: (palette: PaletteName) => void;
 }
 
-export function Viewer({ shot, depthOfField, glow, layout, onLayoutChange }: ViewerProps) {
+export function Viewer({
+  shot,
+  depthOfField,
+  glow,
+  layout = 'Wireframe',
+  palette = 'NF-01 Amber',
+  onLayoutChange,
+  onPaletteChange,
+}: ViewerProps) {
   return (
     <>
       <Canvas
@@ -43,7 +53,9 @@ export function Viewer({ shot, depthOfField, glow, layout, onLayoutChange }: Vie
             url={asset(sceneData.model)}
             exposure={exposureScale}
             layout={layout}
+            palette={palette}
             onLayoutChange={onLayoutChange}
+            onPaletteChange={onPaletteChange}
           />
           <Hologram />
           <Effects shot={shot} depthOfField={depthOfField} glow={glow} />

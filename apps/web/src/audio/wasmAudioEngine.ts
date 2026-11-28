@@ -96,6 +96,13 @@ class WasmAudioEngine {
 
   private async doInit(): Promise<void> {
     this.setState({ phase: 'loading', error: null });
+    radio.setModelActivity({
+      phase: 'loading',
+      backend: 'WASM ENGINE',
+      modelName: 'nullfunk-wasm',
+      detail: 'Booting Rust audio engine...',
+      startedAtMs: Date.now(),
+    });
     try {
       const wasmUrl = `${import.meta.env.BASE_URL}wasm/nullfunk_wasm_bg.wasm`;
       await initWasm({ module_or_path: wasmUrl });
@@ -145,12 +152,26 @@ class WasmAudioEngine {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.setState({ phase: 'error', error: msg });
+      radio.setModelActivity({
+        phase: 'error',
+        backend: 'WASM ENGINE',
+        modelName: 'nullfunk-wasm',
+        detail: msg,
+        startedAtMs: undefined,
+      });
       this.initPromise = null;
     }
   }
 
   private async probeInferenceBackends(): Promise<void> {
     if (!this.orchestrator) return;
+    radio.setModelActivity({
+      phase: 'loading',
+      backend: 'PROBE',
+      modelName: 'Qwen3.5-0.8B',
+      detail: 'Checking local llama-server (127.0.0.1:8080)...',
+      startedAtMs: Date.now(),
+    });
     try {
       const statuses = await this.orchestrator.refreshStatuses();
       const llama = statuses.find((s) => s.id === 'local-llama');
@@ -160,18 +181,39 @@ class WasmAudioEngine {
           backendId: 'local-llama',
           backendLabel: 'LOCAL 0.8B',
         });
+        radio.setModelActivity({
+          phase: 'ready',
+          backend: 'LOCAL 0.8B',
+          modelName: 'Qwen3.5-0.8B',
+          detail: 'Local 0.8B ready — type any mood or scene',
+          startedAtMs: undefined,
+        });
       } else {
         this.setState({
           llamaReady: false,
           backendId: 'wasm-fallback',
-          backendLabel: 'WASM OFFLINE DJ',
+          backendLabel: 'WASM OFFLINE',
+        });
+        radio.setModelActivity({
+          phase: 'fallback',
+          backend: 'WASM OFFLINE',
+          modelName: 'radio-director',
+          detail: 'Offline radio-director active (0ms)',
+          startedAtMs: undefined,
         });
       }
     } catch {
       this.setState({
         llamaReady: false,
         backendId: 'wasm-fallback',
-        backendLabel: 'WASM OFFLINE DJ',
+        backendLabel: 'WASM OFFLINE',
+      });
+      radio.setModelActivity({
+        phase: 'fallback',
+        backend: 'WASM OFFLINE',
+        modelName: 'radio-director',
+        detail: 'Offline radio-director active (0ms)',
+        startedAtMs: undefined,
       });
     }
   }
@@ -335,8 +377,19 @@ class WasmAudioEngine {
       void this.unlockAndPlay();
     }
 
+    const activeBackendLabel = this.state.llamaReady ? 'LOCAL 0.8B' : 'WASM OFFLINE';
+    const activeModelName = this.state.llamaReady ? 'Qwen3.5-0.8B' : 'radio-director';
+    const startedAt = Date.now();
+
     this.setState({ directing: true, lastPrompt: clean, error: null });
     radio.snapshot.dj_log = `RX LOG: "${clean}" — steering broadcast…`;
+    radio.setModelActivity({
+      phase: 'thinking',
+      backend: activeBackendLabel,
+      modelName: activeModelName,
+      detail: `Thinking: "${clean.slice(0, 48)}"...`,
+      startedAtMs: startedAt,
+    });
 
     try {
       let systemPrompt = '';
@@ -355,37 +408,67 @@ class WasmAudioEngine {
         userPrompt,
       });
 
-      if (result.backend !== 'wasm-fallback') {
+      radio.setModelActivity({
+        phase: 'applying',
+        detail: 'Applying directive to audio engine...',
+      });
+
+      let usedFallback = result.backend === 'wasm-fallback';
+      if (!usedFallback) {
         try {
           this.wasm.apply_directive(result.rawJson);
         } catch (applyErr) {
           console.warn('[NULLFUNK] LLM directive rejected, falling back to WASM offline director:', applyErr);
           this.wasm.direct_offline(clean);
+          usedFallback = true;
         }
       }
 
+      const elapsed =
+        typeof result.latencyMs === 'number'
+          ? Math.round(result.latencyMs)
+          : Math.max(0, Date.now() - startedAt);
+      const finalBackend = usedFallback ? 'WASM OFFLINE' : 'LOCAL 0.8B';
+      const finalModel = usedFallback ? 'radio-director' : 'Qwen3.5-0.8B';
+
+      this.syncFromWasm();
       this.setState({
         directing: false,
-        backendId: result.backend,
-        backendLabel: result.backend === 'local-llama' ? 'LOCAL 0.8B' : 'WASM OFFLINE DJ',
-        llamaReady: result.backend === 'local-llama' ? true : this.state.llamaReady,
-        lastLatencyMs: result.latencyMs,
+        backendId: usedFallback ? 'wasm-fallback' : result.backend,
+        backendLabel: finalBackend,
+        llamaReady: !usedFallback ? true : this.state.llamaReady,
+        lastLatencyMs: elapsed,
       });
-      this.syncFromWasm();
+      radio.setModelActivity({
+        phase: usedFallback ? 'fallback' : 'ready',
+        backend: finalBackend,
+        modelName: finalModel,
+        detail: `Active: ${radio.snapshot.station_name}`,
+        lastLatencyMs: elapsed,
+        startedAtMs: undefined,
+      });
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
       // Guaranteed deterministic fallback even if orchestrator throws
       try {
         this.wasm.direct_offline(clean);
       } catch {
         // ignore
       }
+      this.syncFromWasm();
       this.setState({
         directing: false,
         backendId: 'wasm-fallback',
-        backendLabel: 'WASM OFFLINE DJ',
-        error: err instanceof Error ? err.message : String(err),
+        backendLabel: 'WASM OFFLINE',
+        error: errorMessage,
       });
-      this.syncFromWasm();
+      radio.setModelActivity({
+        phase: 'error',
+        backend: 'WASM OFFLINE',
+        modelName: 'radio-director',
+        detail: errorMessage,
+        startedAtMs: undefined,
+      });
     }
   }
 
@@ -404,10 +487,17 @@ class WasmAudioEngine {
           console.warn('[NULLFUNK] set_genre failed:', err);
         }
         break;
-      case 'macro':
-        this.wasm.set_macro(cmd.name, cmd.value);
+      case 'macro': {
+        const canonicalName =
+          cmd.name === 'static'
+            ? 'radio_static'
+            : cmd.name === 'tape'
+              ? 'tape_wear'
+              : cmd.name;
+        this.wasm.set_macro(canonicalName, cmd.value);
         this.syncFromWasm();
         break;
+      }
       case 'control':
         if (cmd.key === 'sweep') {
           this.wasm.set_macro('energy', cmd.value);

@@ -5,9 +5,10 @@ import { useControls } from 'leva';
 import * as THREE from 'three';
 import {
   drawScreen,
-  LAYOUTS,
+  LAYOUT_NAMES,
   LIVE_GENRES,
   loadScreenFont,
+  PALETTE_NAMES,
   PALETTES,
   radio,
   SCREEN_H,
@@ -27,8 +28,11 @@ interface RadioProps {
   /** Linear exposure multiplier (Blender's view exposure). */
   exposure: number;
   /** Controlled display layout from the top-level UI switcher. */
-  layout: LayoutName;
+  layout?: LayoutName;
+  /** Controlled instrument palette from the top-level UI switcher. */
+  palette?: PaletteName;
   onLayoutChange?: (layout: LayoutName) => void;
+  onPaletteChange?: (palette: PaletteName) => void;
 }
 
 /** Knob index (Blender object Knob0..5) → control, and its number of detents. */
@@ -82,17 +86,25 @@ function setKnobValue(i: number, v: number) {
  * The exported scene plus everything live on the radio:
  * - surfaces with baked Cycles lighting (black base color + baked light as
  *   emissive; roughness/normal maps keep reflections live),
- * - the 2048×448 OLED screen rendered via `@nullfunk/screen` with all 8 layouts & 28 genres,
+ * - the 2048×448 OLED screen rendered via `@nullfunk/screen` with 5 visual modes,
+ *   6 NF-01 palettes, live model activity, and 28 genres,
  * - a real-time glass cover over the screen,
  * - turnable knobs, pushable +/− seek buttons and Rec/Play/Stop keys wired live to `NullfunkWasm`.
  */
-export function Radio({ url, exposure, layout, onLayoutChange }: RadioProps) {
+export function Radio({
+  url,
+  exposure,
+  layout = 'Wireframe',
+  palette = 'NF-01 Amber',
+  onLayoutChange,
+  onPaletteChange,
+}: RadioProps) {
   const { scene } = useGLTF(url);
 
   const [radioCtrl] = useControls('Radio', () => ({
     genre: {
       value: radio.snapshot.current_genre as string,
-      options: [...LIVE_GENRES],
+      options: LIVE_GENRES.map((g) => g.slug),
       onChange: (g: string) => {
         if (g !== radio.snapshot.current_genre) {
           radio.selectGenre(g as LiveGenre);
@@ -105,18 +117,24 @@ export function Radio({ url, exposure, layout, onLayoutChange }: RadioProps) {
   const [display, setDisplay] = useControls('Display', () => ({
     layout: {
       value: layout as string,
-      options: Object.keys(LAYOUTS),
+      options: [...LAYOUT_NAMES],
       onChange: (next: string) => {
         onLayoutChange?.(next as LayoutName);
       },
     },
-    palette: { value: 'LCD green', options: Object.keys(PALETTES) },
+    palette: {
+      value: palette as string,
+      options: [...PALETTE_NAMES],
+      onChange: (next: string) => {
+        onPaletteChange?.(next as PaletteName);
+      },
+    },
     brightness: { value: 1, min: 0.2, max: 2.5, step: 0.05 },
   }));
 
   useEffect(() => {
-    setDisplay({ layout });
-  }, [layout, setDisplay]);
+    setDisplay({ layout, palette });
+  }, [layout, palette, setDisplay]);
 
   useEffect(() => {
     if (!radio.live) {
@@ -218,14 +236,17 @@ export function Radio({ url, exposure, layout, onLayoutChange }: RadioProps) {
     time.current += dt;
     radio.tick(dt);
     setTransportState(radio.transport);
+    const activeLayout = layout ?? 'Wireframe';
+    const activePalette = PALETTES[palette] ?? PALETTES['NF-01 Amber'];
     drawScreen(
       screen.ctx,
       radio.snapshot,
       radio.controls,
       time.current,
-      layout,
-      PALETTES[display.palette as PaletteName] ?? PALETTES['LCD green'],
+      activeLayout,
+      activePalette,
       radio.world,
+      radio.modelActivity,
     );
     screen.texture.needsUpdate = true;
 

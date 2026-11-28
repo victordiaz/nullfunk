@@ -28,6 +28,30 @@ Instead of a rigid FM frequency lookup table, NULLFUNK NF-01 maps **any mood, sc
 
 ---
 
+## Live Applications: 3D Web Simulation & Android Faceplate
+
+The core Rust audio engine (`crates/audio-engine`) and station brain (`crates/radio-director`) compile to **both** a **708 KB WebAssembly module** (`packages/wasm-pkg`) and a **16 KB-aligned Android arm64 JNI library** (`crates/nullfunk-android`), driving the **exact same `@nullfunk/screen` 2048×448 OLED display** across both targets with 5 real, audio-reactive visual modes (`Wireframe`, `OP-1 Rig`, `Spectrum`, `Topo Scan`, `Phosphor`) and live **AI Model Activity** telemetry (`loading` / `thinking` / `generating` / `ready` / `offline`).
+
+### 3D Web Hardware Simulation (`apps/web`)
+Interactive Three.js / React Three Fiber simulation with baked Cycles lighting, live WASM `AudioWorklet` stereo synthesis, async SoundFont2 streaming, two-way 3D knobs/keys, and the collapsible NF-01 Control Console:
+
+<p align="center">
+  <img src="assets/screenshots/web-3d-wireframe.png" alt="NULLFUNK NF-01 3D Web Simulation — Wireframe Mode & Control Console" width="780" />
+</p>
+
+| Detail View — `OP-1 Rig` + Amber OLED | Detail View — `Spectrum` + VFD Cyan OLED |
+|---|---|
+| <img src="assets/screenshots/web-3d-detail-op1.png" alt="NF-01 3D Detail OP-1 Rig" width="380" /> | <img src="assets/screenshots/web-3d-detail-spectrum.png" alt="NF-01 3D Detail Spectrum VFD Cyan" width="380" /> |
+
+### Android Pocket Hardware ("The Real Thing", `apps/android`)
+Runs the exact same `@nullfunk/screen` OLED display & faceplate inside an offline `WebViewAssetLoader`, backed by native Rust `AudioTrack` synthesis and on-device `llama.cpp` (`Qwen3.5-0.8B` GGUF):
+
+| Default `Wireframe` OLED & 28-Genre Faceplate | Live `AI THINKING` Telemetry & `OP-1 Rig` |
+|---|---|
+| <img src="assets/screenshots/android-faceplate-wireframe.png" alt="NF-01 Android Faceplate — Wireframe Mode" width="320" /> | <img src="assets/screenshots/android-faceplate-thinking.png" alt="NF-01 Android Faceplate — AI Thinking & OP-1 Rig" width="320" /> |
+
+---
+
 ## Hardware Renders & Industrial Design
 
 <p align="center">
@@ -127,45 +151,66 @@ flowchart LR
 
 ```text
 techno-oligarchs/
-├── README.md                        # Concept, renders, diagrams, benchmarks & quick start
-├── start-nullfunk.sh                # One-command launcher (Vulkan/CPU llama-server + 28-Genre GUI)
-├── ARCHITECTURE.md                  # System architecture & security guarantees
+├── Cargo.toml                       # Unified Rust workspace (audio-engine, radio-director, wasm, android)
+├── README.md                        # Concept, live app screenshots, diagrams, benchmarks & quick start
+├── start-nullfunk.sh                # One-command launcher (Vulkan/CPU llama-server + native GUI)
+├── ARCHITECTURE.md                  # Multi-target WASM/Android/MCP system architecture & security
 ├── AGENTS.md                        # Coding-agent rules & canonical JSON contracts
 ├── SECURITY.md                      # Aikido security audit checklist
-├── assets/                          # Logos, hardware renders & F13 UI mockups
+├── crates/
+│   ├── audio-engine/                # Pure safe Rust 28-genre audio engine (WASM + Android + Desktop)
+│   ├── radio-director/              # Pure Rust station brain (WorldState, Scheduler, Fallback, Prompts)
+│   ├── nullfunk-wasm/               # Unified wasm-bindgen core (audio-engine + radio-director)
+│   └── nullfunk-android/            # Unified Android arm64 JNI bridge (16 KB page-size aligned)
+├── packages/
+│   ├── wasm-pkg/                    # Compiled release nullfunk_wasm_bg.wasm (708 KB) + JS/TS bindings
+│   ├── screen/                      # Shared 2048×448 OLED renderer (5 real modes, 6 palettes, 28 genres, faceplate)
+│   └── inference/                   # 4-tier pluggable AI DJ orchestrator (android-native, local-llama, browser, wasm-fallback)
+├── apps/
+│   ├── web/                         # Final 3D Three.js NF-01 simulation wired two-way to live WASM AudioWorklet
+│   └── android/                     # Final Android app hosting the shared @nullfunk/screen faceplate + native Rust/llama.cpp
+├── assets/                          # Logos, hardware renders, F13 UI mockups & verified app screenshots
 ├── distil/                          # Distil Labs "Going Offline" training workspace (v2)
-│   ├── job_description.json         # Canonical 16-field, 28-genre system prompt & judge rubric
-│   ├── dj_train.jsonl               # 30 validated gold seeds covering all 28/28 genres
-│   ├── generate_teacher_samples.py  # Concurrent teacher generator (gemini-4-neon / OpenAI / Offline)
-│   ├── TRAINING_PROMPT.txt          # Ready-to-run 3-model parallel training workflow
-│   ├── hackathon-guide.md           # Adapted Distil Labs CLI & GGUF quantization guide
-│   └── config.yaml                  # LoRA training & evaluation settings
-└── labs/
-    ├── audio-engine/                # Layer 1: Pure safe Rust 28-genre audio engine, GUI & MCP server
-    │   ├── samples/                 # 38 CC0 WAVs + TimGM6mb.sf2 multi-sampled GM SoundFont2
-    │   └── src/                     # engine/{live,generator,va_dsp,sf2,sampler,synth}, mcp/, schema.rs, ui/
-    ├── radio-director/              # Layer 2: Autonomous 28-genre Station Brain & MCP client
-    ├── android-app/                 # Native Android app (Rust audio engine + on-device llama.cpp)
-    ├── visuals/                     # WebGL / Three.js tactical HUD & hardware controller
-    └── 3d-model/                    # Blender hardware scene & studio renders
+└── labs/                            # Preserved R&D prototypes (audio-engine, radio-director, 3d-model, 3d-viewer, android-app, op1-visuals, visuals)
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Build & Test Both Rust Crates
+### 1. Build & Test the Unified Rust Workspace & WASM Core
 
 ```bash
-# Layer 1: Audio Engine + MCP Server (36 tests)
-cd labs/audio-engine
-cargo build --release
-cargo test
+# Run all 105 workspace tests (audio-engine, radio-director, nullfunk-wasm, nullfunk-android)
+cargo test --workspace
 
-# Layer 2: Radio Director + MCP Client (13 tests)
-cd ../radio-director
-cargo build --release
-cargo test
+# Rebuild the release 708 KB WASM bundle
+cargo build --release --target wasm32-unknown-unknown -p nullfunk-wasm
+wasm-bindgen --target web --out-dir packages/wasm-pkg \
+  target/wasm32-unknown-unknown/release/nullfunk_wasm.wasm
+```
+
+### 2. Run the 3D Web Hardware Simulation (`apps/web`)
+
+```bash
+# Optional: start local Vulkan/CPU llama-server for ~1.9s AI DJ steering (otherwise WASM offline DJ works automatically)
+llama-server -m distil/nullfunk-dj-q4km.gguf --jinja --host 127.0.0.1 --port 8080 \
+  --reasoning off -t 4 -c 2048
+
+# Launch the 3D Web simulation (proxies /api/llm -> 127.0.0.1:8080)
+cd apps/web
+npm install
+npm run dev
+```
+
+### 3. Build & Install the Android App (`apps/android`)
+
+See [`apps/android/README.md`](apps/android/README.md) for cross-compiling `libnullfunk_android.so`, syncing `packages/screen`, and building the 16 KB-aligned APK:
+
+```bash
+cd apps/android
+gradle assembleDebug   # optionally prefix with LLAMA_CPP_DIR=/path/to/llama.cpp for on-device GGUF
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### 2. Add the Fine-Tuned Offline Model (`distil/nullfunk-dj.gguf`)

@@ -1,7 +1,9 @@
-import { FM_MAX, FM_MIN, GENRE_BPM, GENRE_BY_SLUG, RADIO_STATIONS } from './genres';
-import { createDefaultWorldState } from './store';
+import { FM_MIN, GENRE_BPM, GENRE_BY_SLUG } from './genres';
+import { createDefaultWorldState, radio } from './store';
 import type {
   LayoutName,
+  ModelActivity,
+  ModelPhase,
   Palette,
   PaletteName,
   RadioControls,
@@ -9,7 +11,6 @@ import type {
   TransportState,
   WorldState,
 } from './types';
-import { BAND_PAGES } from './types';
 
 /**
  * The NF-01 OLED display. The 2048 × 448 canvas maps 1:1 onto the 217 × 47 mm
@@ -19,61 +20,64 @@ import { BAND_PAGES } from './types';
 export const SCREEN_W = 2048;
 export const SCREEN_H = 448;
 
-// ── palettes ────────────────────────────────────────────────────────────────
+const TOP_BAR_H = 46;
+const BG_COLOR = '#050607';
+
+// ── Cohesive NF-01 Instrument Palettes ─────────────────────────────────────
 export const PALETTES: Record<PaletteName, Palette> = {
-  'LCD green': {
-    main: '#45ff80',
-    dim: '#1f7a3e',
-    ghost: '#0b2a16',
-    text: '#dcefe4',
-    label: '#7d8a83',
-    accentA: '#ffb347',
-    accentB: '#5aa9ff',
-  },
-  Amber: {
+  'NF-01 Amber': {
     main: '#ffb02e',
-    dim: '#8a5410',
-    ghost: '#2a1904',
-    text: '#ffe2b0',
-    label: '#9a7a52',
-    accentA: '#ff6a2e',
-    accentB: '#ffd86e',
+    dim: '#8a5812',
+    ghost: '#1f1507',
+    text: '#fff1d6',
+    label: '#8c7a62',
+    accentA: '#ff5c28',
+    accentB: '#45ff80',
   },
-  Ice: {
-    main: '#9fd8ff',
-    dim: '#3a6a8c',
-    ghost: '#0c1c28',
-    text: '#eef7ff',
-    label: '#7d93a6',
-    accentA: '#ffffff',
-    accentB: '#6aa8ff',
+  'Phosphor Green': {
+    main: '#45ff80',
+    dim: '#1b7a3d',
+    ghost: '#091f12',
+    text: '#e2f7e9',
+    label: '#6f8778',
+    accentA: '#ffb02e',
+    accentB: '#4dd4ff',
   },
-  'VFD cyan': {
-    main: '#3ff6e6',
-    dim: '#147a72',
-    ghost: '#062824',
-    text: '#d8fffb',
-    label: '#6f9e99',
-    accentA: '#ff4fd8',
-    accentB: '#5effa4',
+  'Ice Telemetry': {
+    main: '#8cd4ff',
+    dim: '#2f6587',
+    ghost: '#0b1824',
+    text: '#edf7ff',
+    label: '#6c8599',
+    accentA: '#ffb02e',
+    accentB: '#5ef2c8',
   },
-  'Red alert': {
+  'VFD Cyan': {
+    main: '#3ef5e4',
+    dim: '#13736b',
+    ghost: '#071f1e',
+    text: '#dcfffc',
+    label: '#65918d',
+    accentA: '#ff52c8',
+    accentB: '#70ff99',
+  },
+  'Alert Red': {
     main: '#ff3b30',
-    dim: '#7a1712',
-    ghost: '#2a0705',
-    text: '#ffd6d2',
-    label: '#a0625d',
-    accentA: '#ffb347',
+    dim: '#7a1914',
+    ghost: '#210706',
+    text: '#ffe0dd',
+    label: '#99605b',
+    accentA: '#ffb02e',
     accentB: '#ff8a80',
   },
-  White: {
-    main: '#f4f4f0',
-    dim: '#7a7a76',
-    ghost: '#1c1c1b',
+  'Paper Mono': {
+    main: '#f2f2ee',
+    dim: '#787874',
+    ghost: '#1a1a19',
     text: '#ffffff',
-    label: '#8f8f8a',
-    accentA: '#c8c8c4',
-    accentB: '#9a9a96',
+    label: '#8c8c88',
+    accentA: '#ffb02e',
+    accentB: '#a8b0b8',
   },
 };
 
@@ -115,7 +119,7 @@ export async function loadScreenFont(fontUrl?: string): Promise<boolean> {
   return fontPromise;
 }
 
-// ── shared helpers ─────────────────────────────────────────────────────────
+// ── Shared Types & Helpers ─────────────────────────────────────────────────
 type Ctx = CanvasRenderingContext2D;
 
 interface Frame {
@@ -125,42 +129,174 @@ interface Frame {
   t: number;
   p: Palette;
   w: WorldState;
+  m: ModelActivity;
 }
 
 const DEFAULT_WORLD = createDefaultWorldState();
 
-function clear(ctx: Ctx) {
+let transportState: TransportState = { playing: true, recording: false };
+export function setTransportState(t: TransportState) {
+  transportState = t;
+}
+
+function isModelActive(phase: ModelPhase): boolean {
+  return (
+    phase === 'loading' || phase === 'thinking' || phase === 'generating' || phase === 'applying'
+  );
+}
+
+function phaseLabel(m: ModelActivity): string {
+  switch (m.phase) {
+    case 'loading':
+      return 'LOADING 0.8B';
+    case 'thinking':
+      return 'AI THINKING';
+    case 'generating':
+      return 'GENERATING';
+    case 'applying':
+      return 'APPLYING';
+    case 'fallback':
+      return 'OFFLINE BRAIN';
+    case 'error':
+      return 'AI ERROR';
+    case 'idle':
+      return m.backend.toUpperCase() || 'IDLE';
+    default:
+      return m.backend.toUpperCase() || 'READY';
+  }
+}
+
+function formatElapsed(startedAtMs?: number): string {
+  if (!startedAtMs) return '';
+  const sec = Math.max(0, (Date.now() - startedAtMs) / 1000);
+  return `${sec.toFixed(1)}s`;
+}
+
+function clearObsidian(ctx: Ctx, drawGrid = true) {
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = BG_COLOR;
   ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  if (!drawGrid) return;
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 64; x < SCREEN_W; x += 64) {
+    ctx.moveTo(x + 0.5, TOP_BAR_H);
+    ctx.lineTo(x + 0.5, SCREEN_H);
+  }
+  for (let y = TOP_BAR_H + 48; y < SCREEN_H; y += 48) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(SCREEN_W, y + 0.5);
+  }
+  ctx.stroke();
+}
+
+function drawPanelFrame(
+  ctx: Ctx,
+  p: Palette,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  corners = true,
+) {
+  ctx.fillStyle = 'rgba(11, 13, 17, 0.72)';
+  ctx.fillRect(x, y, w, h);
+
+  ctx.strokeStyle = p.dim;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.globalAlpha = 1;
+
+  if (!corners) return;
+  const c = 11;
+  ctx.strokeStyle = p.main;
+  ctx.globalAlpha = 0.8;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(x, y + c);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + c, y);
+  // Top-right
+  ctx.moveTo(x + w - c, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + c);
+  // Bottom-left
+  ctx.moveTo(x, y + h - c);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x + c, y + h);
+  // Bottom-right
+  ctx.moveTo(x + w - c, y + h);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w, y + h - c);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 function fitText(ctx: Ctx, text: string, maxW: number, size: number, font: string, weight = '') {
-  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.font = `${weight} ${size}px ${font}`.trim();
   const w = ctx.measureText(text).width;
   if (w > maxW && w > 0) {
-    ctx.font = `${weight} ${Math.max(12, Math.floor((size * maxW) / w))}px ${font}`;
+    ctx.font = `${weight} ${Math.max(12, Math.floor((size * maxW) / w))}px ${font}`.trim();
   }
 }
 
-function formatWeather(weather: WorldState['weather']): string {
+function truncateText(ctx: Ctx, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let end = text.length;
+  while (end > 1 && ctx.measureText(`${text.slice(0, end)}…`).width > maxW) {
+    end--;
+  }
+  return `${text.slice(0, end)}…`;
+}
+
+function wrapLines(ctx: Ctx, text: string, maxW: number, maxLines: number): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of words) {
+    const test = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(test).width <= maxW) {
+      cur = test;
+    } else {
+      if (cur) lines.push(cur);
+      cur = word;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(truncateText(ctx, cur, maxW));
+  }
+  return lines;
+}
+
+function formatTimeOfDay(tod: WorldState['time_of_day']): string {
+  switch (tod) {
+    case 'Dawn':
+      return 'DAWN';
+    case 'AshDay':
+      return 'ASHDAY';
+    case 'Dusk':
+      return 'DUSK';
+    default:
+      return 'MIDNIGHT';
+  }
+}
+
+function formatWeatherShort(weather: WorldState['weather']): string {
   switch (weather) {
     case 'AshRain':
-      return 'ASH RAIN';
+      return 'ASHRAIN';
     case 'DustWind':
-      return 'DUST WIND';
+      return 'DUSTWIND';
     case 'IonosphereStorm':
-      return 'ION STORM';
+      return 'IONSTORM';
     default:
       return 'CLEAR';
   }
-}
-
-function formatWorldSummary(w: WorldState): string {
-  const hh = typeof w.hour === 'number' ? String(w.hour).padStart(2, '0') : null;
-  const mm = typeof w.minute === 'number' ? String(w.minute).padStart(2, '0') : null;
-  const clock = hh && mm ? `${hh}:${mm} ` : '';
-  return `D${w.day} · ${clock}${formatWeather(w.weather)} · KP ${w.solar_kp} · BAT ${w.battery_pct}%`;
 }
 
 function genreLabel(slug: RadioSnapshot['current_genre']): string {
@@ -171,23 +307,11 @@ function genreBpm(s: RadioSnapshot): number {
   return Math.round(s.bpm ?? GENRE_BPM[s.current_genre] ?? 124);
 }
 
-function bars(
-  ctx: Ctx,
-  p: Palette,
-  x: number,
-  y: number,
-  n: number,
-  lit: number,
-  w: number,
-  gap: number,
-  hMin: number,
-  hMax: number,
-) {
-  for (let i = 0; i < n; i++) {
-    const h = hMin + ((hMax - hMin) * i) / (n - 1);
-    ctx.fillStyle = i < lit ? p.main : p.ghost;
-    ctx.fillRect(x + i * (w + gap), y - h, w, h);
-  }
+function waveRms(wave: number[]): number {
+  if (!wave.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < wave.length; i++) sum += wave[i] * wave[i];
+  return Math.min(1, Math.sqrt(sum / wave.length) * 1.8);
 }
 
 function hbar(
@@ -206,124 +330,631 @@ function hbar(
   ctx.fillRect(x, y, Math.max(0, Math.min(1, v)) * w, h);
 }
 
-function scope(ctx: Ctx, p: Palette, wave: number[], x: number, y: number, w: number, h: number) {
-  if (!wave.length) return;
-  const traces: [string, number, number][] = [
-    [p.accentA, 1, 0],
-    [p.accentB, 0.7, 7],
-    [p.main, 0.45, 15],
+function drawVerticalVu(
+  ctx: Ctx,
+  p: Palette,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  levelL: number,
+  levelR: number,
+) {
+  const segs = 22;
+  const labelH = 22;
+  const meterH = h - labelH;
+  const segH = meterH / segs;
+  const colW = Math.floor((w - 8) / 2);
+
+  const cols: Array<[number, number, string]> = [
+    [x, levelL, 'L'],
+    [x + colW + 8, levelR, 'R'],
   ];
-  ctx.lineWidth = 3;
+
+  for (const [cx, val, tag] of cols) {
+    const lit = Math.round(Math.max(0, Math.min(1, val)) * segs);
+    for (let k = 0; k < segs; k++) {
+      const sy = y + meterH - (k + 1) * segH + 2;
+      if (k < lit) {
+        ctx.fillStyle = k > segs * 0.82 ? p.accentA : k > segs * 0.64 ? p.accentB : p.main;
+      } else {
+        ctx.fillStyle = p.ghost;
+      }
+      ctx.fillRect(cx, sy, colW, Math.max(2, segH - 3));
+    }
+    ctx.fillStyle = p.label;
+    ctx.font = `700 15px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, cx + colW / 2, y + h - 9);
+  }
+  ctx.textAlign = 'left';
+}
+
+function drawScopeTraces(
+  ctx: Ctx,
+  p: Palette,
+  wave: number[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  // Inner scope frame & graticule
+  ctx.fillStyle = '#040506';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = p.ghost;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+  ctx.beginPath();
+  ctx.moveTo(x, y + h / 2);
+  ctx.lineTo(x + w, y + h / 2);
+  for (let i = 1; i < 8; i++) {
+    const gx = x + (w * i) / 8;
+    ctx.moveTo(gx, y);
+    ctx.lineTo(gx, y + h);
+  }
+  ctx.stroke();
+
+  if (!wave.length) return;
+  const traces: [string, number, number, number][] = [
+    [p.dim, 0.55, 14, 1.5],
+    [p.accentB, 0.78, 6, 2],
+    [p.main, 1, 0, 2.5],
+  ];
   ctx.lineJoin = 'round';
-  for (const [color, amp, shift] of traces) {
+  for (const [color, amp, shift, lw] of traces) {
     ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
     ctx.beginPath();
     for (let i = 0; i < wave.length; i++) {
       const v = wave[(i + shift) % wave.length] * amp;
       const px = x + (i / Math.max(1, wave.length - 1)) * w;
-      const py = y + h / 2 - v * (h / 2);
+      const py = y + h / 2 - v * (h * 0.44);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
   }
-  ctx.strokeStyle = p.label;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x, y + h / 2);
-  ctx.lineTo(x + w, y + h / 2);
-  ctx.stroke();
-}
-
-/** Big frequency digits in a box, condensed to fit. */
-function bigFrequency(f: Frame, x: number, y: number, maxW: number, size: number) {
-  const { ctx, s, p } = f;
-  const freq = s.frequency_mhz.toFixed(1);
-  ctx.font = `700 ${size}px ${DIGITS}`;
-  const rawW = ctx.measureText(freq).width || 1;
-  const sx = Math.min(0.78, maxW / rawW);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(sx, 1);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = p.main;
-  ctx.globalAlpha = 0.55 + 0.45 * s.signal_strength;
-  ctx.fillText(freq, 0, 0);
-  ctx.restore();
-  ctx.globalAlpha = 1;
-  return rawW * sx;
-}
-
-function ticker(f: Frame, x: number, y: number, w: number, size = 28, color?: string) {
-  const { ctx, s, c, t, p } = f;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y - size, w, size * 2);
-  ctx.clip();
-  ctx.fillStyle = color ?? p.dim;
-  ctx.font = `${size}px ${UI}`;
-  const msg = `${s.dj_log}   ·   VOL ${Math.round(c.volume * 100)}   ·   BAL ${Math.round((c.balance - 0.5) * 200)}   ·   `;
-  const mw = Math.max(1, ctx.measureText(msg).width);
-  ctx.fillText(msg + msg + msg, x - ((t * 90) % mw), y);
-  ctx.restore();
 }
 
 function staticSnow(f: Frame) {
   const { ctx, s, p } = f;
-  if (s.radio_static <= 0.25) return;
-  const n = Math.floor(s.radio_static * 900);
+  if (s.radio_static <= 0.28) return;
+  const n = Math.floor((s.radio_static - 0.2) * 750);
   ctx.fillStyle = p.dim;
   for (let i = 0; i < n; i++) {
-    ctx.globalAlpha = Math.random() * s.radio_static;
-    ctx.fillRect(Math.random() * SCREEN_W, Math.random() * SCREEN_H, 3, 3);
+    ctx.globalAlpha = Math.random() * s.radio_static * 0.7;
+    ctx.fillRect(Math.random() * SCREEN_W, TOP_BAR_H + Math.random() * (SCREEN_H - TOP_BAR_H), 2, 2);
   }
   ctx.globalAlpha = 1;
 }
 
-function drawWorldBadges(ctx: Ctx, w: WorldState, p: Palette, x: number, y: number) {
+// ── Consistent Top Status Bar (Every Layout, height 46px) ──────────────────
+function drawTopStatusBar(f: Frame) {
+  const { ctx, s, t, p, w, m } = f;
   ctx.save();
+  ctx.globalAlpha = 1;
+
+  // Bar background
+  ctx.fillStyle = '#080a0d';
+  ctx.fillRect(0, 0, SCREEN_W, TOP_BAR_H);
+
+  // Bottom 1px hairline
+  ctx.fillStyle = p.dim;
+  ctx.globalAlpha = 0.45;
+  ctx.fillRect(0, TOP_BAR_H - 1, SCREEN_W, 1);
+  ctx.globalAlpha = 1;
+
+  const cy = TOP_BAR_H / 2;
   ctx.textBaseline = 'middle';
+
+  // ── Left: NF-01 badge + GENRE pill + BPM · KEY · SECTION · BAR ──
+  ctx.fillStyle = p.main;
+  ctx.fillRect(18, 10, 74, 26);
+  ctx.fillStyle = BG_COLOR;
+  ctx.font = `800 17px ${DIGITS}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('NF-01', 55, cy + 1);
+
+  const gText = genreLabel(s.current_genre);
+  ctx.font = `700 16px ${MONO}`;
+  const gW = Math.min(240, ctx.measureText(gText).width + 24);
+  const gX = 104;
+  ctx.fillStyle = p.ghost;
+  ctx.fillRect(gX, 10, gW, 26);
+  ctx.strokeStyle = p.main;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(gX + 0.5, 10.5, gW - 1, 25);
+  ctx.fillStyle = p.main;
   ctx.textAlign = 'left';
-  ctx.font = `22px ${MONO}`;
-  const items: Array<{ label: string; color: string }> = [
-    { label: `DAY ${w.day}`, color: p.label },
-    {
-      label: formatWeather(w.weather),
-      color: w.weather === 'IonosphereStorm' ? p.accentA : p.text,
-    },
-    {
-      label: `KP ${w.solar_kp}`,
-      color: w.solar_kp >= 6 ? p.accentA : p.dim,
-    },
-    {
-      label: `BAT ${w.battery_pct}%`,
-      color: w.battery_pct <= 25 ? p.accentA : p.main,
-    },
-  ];
-  let cx = x;
-  for (const item of items) {
-    const tw = ctx.measureText(item.label).width;
-    ctx.fillStyle = p.ghost;
-    ctx.fillRect(cx, y - 15, tw + 18, 30);
-    ctx.fillStyle = item.color;
-    ctx.fillText(item.label, cx + 9, y + 1);
-    cx += tw + 26;
+  ctx.fillText(truncateText(ctx, gText, gW - 18), gX + 12, cy + 1);
+
+  const metaX = gX + gW + 16;
+  const barNum = Number.isFinite(s.bar_counter) ? Math.max(0, Math.floor(s.bar_counter)) : 0;
+  const barStr = String(barNum).padStart(3, '0');
+  const keyStr = (s.current_key || 'F minor').toUpperCase();
+  const secStr = (s.section_name || 'GROOVE').toUpperCase();
+  const metaStr = `${genreBpm(s)} BPM · ${keyStr} · ${secStr} · BAR ${barStr}`;
+  ctx.fillStyle = p.text;
+  ctx.font = `16px ${MONO}`;
+  ctx.fillText(truncateText(ctx, metaStr, 950 - metaX), metaX, cy + 1);
+
+  // ── Center-Right: Live AI Model Activity Beacon ──
+  const active = isModelActive(m.phase);
+  const beaconX = 968;
+  const beaconW = 472;
+  ctx.fillStyle = '#0c0f14';
+  ctx.fillRect(beaconX, 9, beaconW, 28);
+  ctx.strokeStyle =
+    m.phase === 'error' ? '#ff3b30' : active ? p.accentA : m.phase === 'fallback' ? p.dim : p.main;
+  ctx.globalAlpha = active ? 0.9 : 0.45;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(beaconX + 0.5, 9.5, beaconW - 1, 27);
+  ctx.globalAlpha = 1;
+
+  let cursorX = beaconX + 14;
+  if (active) {
+    // Pulsing dot
+    const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 9));
+    ctx.fillStyle = p.accentA;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(cursorX + 4, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    cursorX += 16;
+
+    // 5-bar activity equalizer
+    for (let i = 0; i < 5; i++) {
+      const h = 4 + Math.round((0.5 + 0.5 * Math.sin(t * 11 + i * 1.15)) * 12);
+      ctx.fillStyle = i % 2 === 0 ? p.main : p.accentA;
+      ctx.fillRect(cursorX + i * 5, cy - h / 2, 3, h);
+    }
+    cursorX += 32;
+
+    const lbl = phaseLabel(m);
+    ctx.fillStyle = p.text;
+    ctx.font = `700 15px ${MONO}`;
+    ctx.fillText(lbl, cursorX, cy + 1);
+    cursorX += ctx.measureText(lbl).width + 12;
+
+    const elapsed = formatElapsed(m.startedAtMs);
+    if (elapsed) {
+      ctx.fillStyle = p.accentA;
+      ctx.font = `700 15px ${MONO}`;
+      ctx.fillText(elapsed, cursorX, cy + 1);
+      cursorX += ctx.measureText(elapsed).width + 10;
+    }
+
+    const avail = beaconX + beaconW - 10 - cursorX;
+    if (avail > 40 && m.detail) {
+      ctx.fillStyle = p.label;
+      ctx.font = `14px ${MONO}`;
+      ctx.fillText(truncateText(ctx, m.detail, avail), cursorX, cy + 1);
+    }
+
+    // Animated scan progress bar along top bar bottom edge
+    const scanW = 340;
+    const scanPos = ((t * 480) % (SCREEN_W + scanW)) - scanW;
+    const grad = ctx.createLinearGradient(scanPos, 0, scanPos + scanW, 0);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.5, p.accentA);
+    grad.addColorStop(0.85, p.main);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, TOP_BAR_H - 2, SCREEN_W, 2);
+  } else if (m.phase === 'ready') {
+    ctx.fillStyle = p.main;
+    ctx.beginPath();
+    ctx.arc(cursorX + 4, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    cursorX += 16;
+
+    const latStr =
+      typeof m.lastLatencyMs === 'number' ? ` · ${(m.lastLatencyMs / 1000).toFixed(1)}s` : '';
+    const txt = `${m.backend.toUpperCase()}${latStr}`;
+    ctx.fillStyle = p.main;
+    ctx.font = `700 15px ${MONO}`;
+    ctx.fillText(txt, cursorX, cy + 1);
+    cursorX += ctx.measureText(txt).width + 12;
+
+    const avail = beaconX + beaconW - 10 - cursorX;
+    if (avail > 50) {
+      ctx.fillStyle = p.label;
+      ctx.font = `14px ${MONO}`;
+      ctx.fillText(truncateText(ctx, m.modelName, avail), cursorX, cy + 1);
+    }
+  } else if (m.phase === 'fallback') {
+    // Hollow diamond
+    ctx.strokeStyle = p.accentA;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cursorX + 5, cy - 5);
+    ctx.lineTo(cursorX + 10, cy);
+    ctx.lineTo(cursorX + 5, cy + 5);
+    ctx.lineTo(cursorX, cy);
+    ctx.closePath();
+    ctx.stroke();
+    cursorX += 18;
+
+    ctx.fillStyle = p.accentA;
+    ctx.font = `700 15px ${MONO}`;
+    ctx.fillText('OFFLINE BRAIN', cursorX, cy + 1);
+    cursorX += 136;
+    const avail = beaconX + beaconW - 10 - cursorX;
+    if (avail > 40) {
+      ctx.fillStyle = p.label;
+      ctx.font = `14px ${MONO}`;
+      ctx.fillText(truncateText(ctx, m.detail || 'Heuristic director', avail), cursorX, cy + 1);
+    }
+  } else if (m.phase === 'error') {
+    ctx.fillStyle = '#ff3b30';
+    ctx.font = `700 16px ${MONO}`;
+    ctx.fillText('▲', cursorX, cy + 1);
+    cursorX += 20;
+    ctx.fillText(
+      truncateText(ctx, `ERR: ${m.detail || 'Inference failed'}`, beaconW - 40),
+      cursorX,
+      cy + 1,
+    );
+  } else {
+    ctx.fillStyle = p.dim;
+    ctx.beginPath();
+    ctx.arc(cursorX + 4, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    cursorX += 16;
+    ctx.fillStyle = p.label;
+    ctx.font = `15px ${MONO}`;
+    ctx.fillText(truncateText(ctx, `${m.backend.toUpperCase()} · ${m.modelName}`, beaconW - 36), cursorX, cy + 1);
   }
+
+  // ── Far Right: WorldState telemetry + REC / STOP / LIVE ──
+  const rightEdge = SCREEN_W - 18;
+  ctx.textAlign = 'right';
+  let transportW = 86;
+  if (transportState.recording) {
+    const blink = Math.sin(t * 7) > -0.25;
+    ctx.fillStyle = '#ff3b30';
+    ctx.font = `700 16px ${MONO}`;
+    ctx.fillText('REC', rightEdge, cy + 1);
+    if (blink) {
+      ctx.beginPath();
+      ctx.arc(rightEdge - 42, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    transportW = 68;
+  } else if (!transportState.playing) {
+    ctx.fillStyle = p.label;
+    ctx.font = `700 16px ${MONO}`;
+    ctx.fillText('■ STOP', rightEdge, cy + 1);
+    transportW = 74;
+  } else {
+    ctx.fillStyle = p.main;
+    ctx.font = `700 15px ${MONO}`;
+    ctx.fillText('● LIVE', rightEdge, cy + 1);
+    transportW = 72;
+  }
+
+  const worldStr = `${formatTimeOfDay(w.time_of_day)} / ${formatWeatherShort(w.weather)} · BAT ${w.battery_pct}% · KP ${w.solar_kp}`;
+  ctx.fillStyle = p.label;
+  ctx.font = `15px ${MONO}`;
+  ctx.fillText(worldStr, rightEdge - transportW - 14, cy + 1);
+
   ctx.restore();
 }
 
-function waveRms(wave: number[]): number {
-  if (!wave.length) return 0;
-  let sum = 0;
-  for (let i = 0; i < wave.length; i++) sum += wave[i] * wave[i];
-  return Math.min(1, Math.sqrt(sum / wave.length) * 1.8);
+// ── Reusable 3D Perspective Wireframe Terrain / Waveform Mesh ──────────────
+const WF_COLS = 16;
+const WF_ROWS = 10;
+const wfProjX = new Float32Array(WF_COLS * WF_ROWS);
+const wfProjY = new Float32Array(WF_COLS * WF_ROWS);
+const wfHeight = new Float32Array(WF_COLS * WF_ROWS);
+
+export function drawMiniWireframe(
+  ctx: Ctx,
+  s: RadioSnapshot,
+  t: number,
+  p: Palette,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  ctx.save();
+  drawPanelFrame(ctx, p, x, y, w, h, true);
+
+  // Clip inner viewport
+  ctx.beginPath();
+  ctx.rect(x + 2, y + 2, w - 4, h - 4);
+  ctx.clip();
+
+  const wave = s.scope_wave;
+  const wLen = wave.length;
+  const energy = Math.max(0.08, Math.min(1, s.energy));
+  const rms = waveRms(wave);
+  const meterAvg = (s.meter_l + s.meter_r) * 0.5;
+
+  // Subtle horizon grid line
+  const horizonY = y + h * 0.3;
+  ctx.strokeStyle = p.ghost;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 10, horizonY);
+  ctx.lineTo(x + w - 10, horizonY);
+  ctx.stroke();
+
+  // Camera angles & projection params
+  const yaw = Math.sin(t * 0.28) * 0.3 + 0.34;
+  const pitch = 0.54;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+
+  const fov = Math.min(w, h) * 1.42;
+  const camDist = 3.15;
+  const cx = x + w * 0.5;
+  const cy = y + h * 0.58;
+
+  let peakIdx = 0;
+  let peakVal = -999;
+
+  for (let r = 0; r < WF_ROWS; r++) {
+    const nz = (r / (WF_ROWS - 1)) * 2 - 1; // -1 (back) .. +1 (front)
+    for (let c = 0; c < WF_COLS; c++) {
+      const nx = (c / (WF_COLS - 1)) * 2 - 1; // -1 (left) .. +1 (right)
+      const idx = r * WF_COLS + c;
+
+      // Sample audio wave with row phase offset for traveling 3D terrain wave
+      let sample = 0;
+      if (wLen > 0) {
+        const wIdx = Math.floor(((c / WF_COLS + r * 0.09 + t * 0.14) % 1) * wLen);
+        sample = wave[Math.abs(wIdx) % wLen];
+      }
+
+      const flankMeter = nx < 0 ? s.meter_l : s.meter_r;
+      const radial = Math.exp(-(nx * nx * 0.7 + nz * nz * 0.7));
+      const harmonic =
+        Math.sin(nx * 3.1 + t * 1.4) * Math.cos(nz * 2.6 - t * 1.1) * (0.14 + energy * 0.24);
+      const disp =
+        (sample * (0.34 + energy * 0.42) + harmonic + flankMeter * 0.22 * radial) *
+        (0.65 + rms * 0.55);
+
+      wfHeight[idx] = disp;
+      if (disp > peakVal) {
+        peakVal = disp;
+        peakIdx = idx;
+      }
+
+      // 3D world coords
+      const wx = nx * 1.45;
+      const wy = -disp * 0.85;
+      const wz = nz * 1.15;
+
+      // Rotate Y (yaw) then X (pitch)
+      const rx = wx * cosY - wz * sinY;
+      const rz1 = wx * sinY + wz * cosY;
+      const ry = wy * cosP - rz1 * sinP;
+      const rz = wy * sinP + rz1 * cosP + camDist;
+
+      const persp = fov / Math.max(0.6, rz);
+      wfProjX[idx] = cx + rx * persp;
+      wfProjY[idx] = cy + ry * persp;
+    }
+  }
+
+  // Draw rows (horizontal ridges) back-to-front
+  for (let r = 0; r < WF_ROWS; r++) {
+    const depthFrac = r / (WF_ROWS - 1);
+    ctx.beginPath();
+    for (let c = 0; c < WF_COLS; c++) {
+      const idx = r * WF_COLS + c;
+      if (c === 0) ctx.moveTo(wfProjX[idx], wfProjY[idx]);
+      else ctx.lineTo(wfProjX[idx], wfProjY[idx]);
+    }
+    ctx.strokeStyle = depthFrac > 0.65 ? p.main : p.dim;
+    ctx.globalAlpha = 0.28 + depthFrac * 0.68;
+    ctx.lineWidth = depthFrac > 0.7 ? 1.8 : 1.15;
+    ctx.stroke();
+  }
+
+  // Draw columns (depth ribs)
+  ctx.lineWidth = 1;
+  for (let c = 0; c < WF_COLS; c++) {
+    ctx.beginPath();
+    for (let r = 0; r < WF_ROWS; r++) {
+      const idx = r * WF_COLS + c;
+      if (r === 0) ctx.moveTo(wfProjX[idx], wfProjY[idx]);
+      else ctx.lineTo(wfProjX[idx], wfProjY[idx]);
+    }
+    ctx.strokeStyle = c % 3 === 0 ? p.main : p.dim;
+    ctx.globalAlpha = c % 3 === 0 ? 0.42 : 0.22;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Glowing peak crosshair on highest vertex
+  const pkX = wfProjX[peakIdx];
+  const pkY = wfProjY[peakIdx];
+  ctx.strokeStyle = p.accentA;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(pkX - 10, pkY);
+  ctx.lineTo(pkX + 10, pkY);
+  ctx.moveTo(pkX, pkY - 10);
+  ctx.lineTo(pkX, pkY + 10);
+  ctx.stroke();
+  ctx.fillStyle = p.text;
+  ctx.beginPath();
+  ctx.arc(pkX, pkY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Corner technical labels
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.label;
+  ctx.font = `13px ${MONO}`;
+  ctx.fillText('3D MESH // AUDIO FIELD', x + 14, y + 10);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = p.accentA;
+  ctx.fillText(`PK +${Math.max(0, peakVal).toFixed(2)}`, x + w - 14, y + 10);
+
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.dim;
+  ctx.fillText(`E:${Math.round(energy * 100)}%  RMS:${Math.round(rms * 100)}%`, x + 14, y + h - 8);
+  ctx.textAlign = 'right';
+  ctx.fillText(`LVL ${Math.round(meterAvg * 100)}%`, x + w - 14, y + h - 8);
+
+  ctx.restore();
 }
 
-// simple DFT of the scope wave → smoothed spectrum with peak hold
+// ── Reusable AI Transmission & Thinking Console Panel ──────────────────────
+function drawAiConsole(
+  f: Frame,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  compact = false,
+) {
+  const { ctx, s, t, p, m, w: world } = f;
+  ctx.save();
+  drawPanelFrame(ctx, p, x, y, w, h, true);
+
+  const pad = 16;
+  const active = isModelActive(m.phase);
+
+  // Header
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.label;
+  ctx.font = `700 14px ${MONO}`;
+  ctx.fillText('AI DIRECTOR // TRANSMISSION LOG', x + pad, y + 20);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = active ? p.accentA : p.main;
+  ctx.font = `700 13px ${MONO}`;
+  ctx.fillText(truncateText(ctx, m.modelName.toUpperCase(), w * 0.42), x + w - pad, y + 20);
+
+  // Divider hairline
+  ctx.fillStyle = p.dim;
+  ctx.globalAlpha = 0.3;
+  ctx.fillRect(x + pad, y + 34, w - pad * 2, 1);
+  ctx.globalAlpha = 1;
+
+  if (active) {
+    // Crisp animated technical thinking box
+    const bx = x + pad;
+    const by = y + 44;
+    const bw = w - pad * 2;
+    const bh = h - 58;
+
+    ctx.fillStyle = 'rgba(20, 14, 8, 0.82)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = p.accentA;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.accentA;
+    ctx.font = `700 ${compact ? 15 : 17}px ${MONO}`;
+    ctx.fillText(`> ${phaseLabel(m)} // ${m.modelName}`, bx + 12, by + 22);
+
+    // Live elapsed seconds
+    const elapsed = formatElapsed(m.startedAtMs) || '0.0s';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.main;
+    ctx.font = `700 ${compact ? 20 : 28}px ${DIGITS}`;
+    ctx.fillText(elapsed, bx + bw - 12, by + (compact ? 24 : 26));
+
+    // Animated progress waveform bars
+    const waveY = by + (compact ? 42 : 52);
+    const waveH = compact ? 22 : 34;
+    const barCount = 28;
+    const barGap = 4;
+    const barW = Math.max(4, (bw - 24 - (barCount - 1) * barGap) / barCount);
+    const scanIdx = Math.floor((t * 14) % barCount);
+    for (let i = 0; i < barCount; i++) {
+      const dist = Math.min(Math.abs(i - scanIdx), barCount - Math.abs(i - scanIdx));
+      const amp =
+        0.2 +
+        0.5 * (0.5 + 0.5 * Math.sin(t * 9 + i * 0.55)) +
+        (dist < 3 ? (3 - dist) * 0.14 : 0);
+      const bh2 = Math.max(4, Math.min(waveH, Math.round(amp * waveH)));
+      ctx.fillStyle = dist === 0 ? p.text : dist < 3 ? p.accentA : p.main;
+      ctx.globalAlpha = dist < 3 ? 0.95 : 0.45;
+      ctx.fillRect(bx + 12 + i * (barW + barGap), waveY + (waveH - bh2) / 2, barW, bh2);
+    }
+    ctx.globalAlpha = 1;
+
+    // Thinking detail text
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.text;
+    ctx.font = `${compact ? 15 : 18}px ${MONO}`;
+    const detailLines = wrapLines(
+      ctx,
+      m.detail || 'Synthesizing autonomous radio directive…',
+      bw - 24,
+      compact ? 2 : 4,
+    );
+    const lineStartY = waveY + waveH + (compact ? 16 : 24);
+    const lineStep = compact ? 20 : 26;
+    detailLines.forEach((ln, i) => {
+      ctx.fillText(ln, bx + 12, lineStartY + i * lineStep);
+    });
+  } else {
+    // Live wrapped DJ log
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.text;
+    ctx.font = `${compact ? 18 : 23}px ${UI}`;
+    const logLines = wrapLines(ctx, s.dj_log || 'Standby — monitoring dead airwaves.', w - pad * 2, compact ? 3 : 5);
+    const lineStep = compact ? 24 : 34;
+    const startY = y + (compact ? 56 : 68);
+    logLines.forEach((ln, i) => {
+      ctx.fillText(ln, x + pad, startY + i * lineStep);
+    });
+
+    if (!compact) {
+      // Bottom telemetry strip inside console
+      const footY = y + h - 54;
+      ctx.fillStyle = p.dim;
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(x + pad, footY - 14, w - pad * 2, 1);
+      ctx.globalAlpha = 1;
+
+      const latStr =
+        typeof m.lastLatencyMs === 'number' ? `${(m.lastLatencyMs / 1000).toFixed(1)}s` : '—';
+      const cells: Array<[string, string]> = [
+        ['BACKEND', m.backend.toUpperCase()],
+        ['LATENCY', latStr],
+        ['SIGNAL', `${Math.round(s.signal_strength * 100)}%`],
+        ['DAY', `D${world.day}`],
+      ];
+      const cellW = (w - pad * 2) / cells.length;
+      cells.forEach(([k, v], i) => {
+        const cx = x + pad + i * cellW;
+        ctx.fillStyle = p.label;
+        ctx.font = `12px ${MONO}`;
+        ctx.fillText(k, cx, footY + 2);
+        ctx.fillStyle = p.main;
+        ctx.font = `700 16px ${MONO}`;
+        ctx.fillText(truncateText(ctx, v, cellW - 8), cx, footY + 24);
+      });
+    }
+  }
+
+  ctx.restore();
+}
+
+// ── DFT Spectrum Helper ────────────────────────────────────────────────────
 const SPEC_BANDS = 48;
 const spec = new Float32Array(SPEC_BANDS);
 const peaks = new Float32Array(SPEC_BANDS);
-function spectrum(wave: number[], gain: number) {
+function computeSpectrum(wave: number[], gain: number) {
   const N = wave.length;
   if (!N) return { spec, peaks };
   for (let b = 0; b < SPEC_BANDS; b++) {
@@ -343,423 +974,85 @@ function spectrum(wave: number[], gain: number) {
   return { spec, peaks };
 }
 
-// ── 1. Classic layout ──────────────────────────────────────────────────────
-function classic(f: Frame) {
-  const { ctx, s, c, p, w } = f;
-  clear(ctx);
+// ── 1. Wireframe Layout (Hero Default) ─────────────────────────────────────
+function wireframeLayout(f: Frame) {
+  const { ctx, s, t, p } = f;
+  clearObsidian(ctx);
+  drawTopStatusBar(f);
+
+  const bodyY = 56;
+  const bodyH = 378;
+
+  // Left Panel (~620px): 3D Wireframe Visualizer + Vertical L/R VU
+  drawMiniWireframe(ctx, s, t, p, 20, bodyY, 544, bodyH);
+  drawVerticalVu(ctx, p, 578, bodyY, 58, bodyH, s.meter_l, s.meter_r);
+
+  // Center Panel (~740px): Genre, Station, Oscilloscope, Compact Macros
+  const cx = 652;
+  const cw = 740;
+  drawPanelFrame(ctx, p, cx, bodyY, cw, bodyH, true);
+
   ctx.textBaseline = 'middle';
-  const freqW = bigFrequency(f, 40, 214, 980, 395);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.main;
+  const gLabel = genreLabel(s.current_genre);
+  fitText(ctx, gLabel, cw - 220, 48, DIGITS, '700');
+  ctx.fillText(gLabel, cx + 18, bodyY + 38);
+
+  // Frequency tag right-aligned
+  ctx.textAlign = 'right';
+  ctx.fillStyle = p.text;
+  ctx.font = `700 30px ${DIGITS}`;
+  ctx.fillText(`${s.frequency_mhz.toFixed(1)}`, cx + cw - 66, bodyY + 38);
   ctx.fillStyle = p.dim;
-  ctx.font = `44px ${UI}`;
-  ctx.textAlign = 'left';
-  ctx.fillText('MHz', Math.min(40 + freqW + 18, 1030), 348);
+  ctx.font = `16px ${MONO}`;
+  ctx.fillText('MHz', cx + cw - 18, bodyY + 42);
 
-  // WorldState telemetry bar under the big frequency
-  drawWorldBadges(ctx, w, p, 44, 412);
-
-  const X = 1110;
-  const W = SCREEN_W - X - 24;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = p.label;
-  ctx.font = `26px ${UI}`;
-  ctx.fillText(`NF-01  ·  ${s.section_name}  ·  BAR ${s.bar_counter}  ·  ${genreBpm(s)} BPM`, X, 52);
-  BAND_PAGES.forEach((pg, i) => {
-    const tx = X + W - 360 + i * 122;
-    ctx.fillStyle = i === c.band ? p.main : p.ghost;
-    ctx.fillRect(tx, 34, 108, 34);
-    ctx.fillStyle = i === c.band ? '#000' : p.dim;
-    ctx.font = `22px ${UI}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(pg, tx + 54, 52);
-    ctx.textAlign = 'left';
-  });
-
-  if (c.band === 0) {
-    ctx.fillStyle = p.text;
-    fitText(ctx, s.station_name, W - 260, 76, UI);
-    ctx.fillText(s.station_name, X, 138);
-    ctx.fillStyle = p.label;
-    ctx.font = `28px ${UI}`;
-    ctx.fillText(`${genreLabel(s.current_genre)}  ·  ${s.current_key.toUpperCase()}`, X, 194);
-    bars(ctx, p, X + W - 230, 180, 9, Math.round(s.signal_strength * 9), 18, 7, 18, 84);
-    ctx.fillStyle = p.label;
-    ctx.font = `22px ${UI}`;
-    ctx.fillText('SIGNAL', X + W - 230, 205);
-    scope(ctx, p, s.scope_wave, X, 232, W - 260, 120);
-    ctx.fillText('L', X + W - 230, 262);
-    ctx.fillText('R', X + W - 230, 306);
-    hbar(ctx, p, X + W - 200, 250, 200, 22, s.meter_l);
-    hbar(ctx, p, X + W - 200, 294, 200, 22, s.meter_r);
-  } else if (c.band === 1) {
-    ctx.fillStyle = p.text;
-    ctx.font = `40px ${UI}`;
-    ctx.fillText(`SCOPE  ×${(0.4 + c.gain * 1.2).toFixed(1)}`, X, 116);
-    scope(ctx, p, s.scope_wave, X, 140, W, 220);
-  } else {
-    const rows: [string, number][] = [
-      ['ENERGY', s.energy],
-      ['MOOD', s.mood_macro],
-      ['SPACE', s.space_macro],
-      ['AMBIENCE', s.ambience],
-      ['TAPE WEAR', s.tape_wear],
-      ['STATIC', s.radio_static],
-    ];
-    rows.forEach(([label, v], i) => {
-      const rx = X + (i % 2) * (W / 2 + 10);
-      const ry = 120 + Math.floor(i / 2) * 82;
-      ctx.fillStyle = p.label;
-      ctx.font = `26px ${UI}`;
-      ctx.fillText(label, rx, ry);
-      hbar(ctx, p, rx, ry + 18, W / 2 - 30, 22, v, label === 'STATIC' ? p.accentA : p.main);
-    });
-  }
-  ticker(f, X, 412, W);
-  staticSnow(f);
-}
-
-// ── 2. Spectrum layout ─────────────────────────────────────────────────────
-function spectrumLayout(f: Frame) {
-  const { ctx, s, c, p, w } = f;
-  clear(ctx);
-  ctx.textBaseline = 'middle';
+  // Station name + key/bpm/section
   ctx.textAlign = 'left';
   ctx.fillStyle = p.text;
-  fitText(ctx, s.station_name, 1100, 64, UI);
-  ctx.fillText(s.station_name, 40, 56);
-  ctx.fillStyle = p.main;
-  ctx.font = `700 64px ${DIGITS}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(`${s.frequency_mhz.toFixed(1)}`, SCREEN_W - 150, 56);
-  ctx.fillStyle = p.dim;
-  ctx.font = `30px ${UI}`;
-  ctx.fillText('MHz', SCREEN_W - 40, 62);
-  ctx.textAlign = 'left';
+  fitText(ctx, s.station_name, cw - 36, 24, UI, '700');
+  ctx.fillText(s.station_name, cx + 18, bodyY + 82);
 
-  const { spec: sp, peaks: pk } = spectrum(s.scope_wave, c.gain);
-  const x0 = 110;
-  const x1 = SCREEN_W - 110;
-  const top = 112;
-  const bottom = 396;
-  const bw = (x1 - x0) / SPEC_BANDS;
-  const segs = 18;
-  const segH = (bottom - top) / segs;
-  for (let b = 0; b < SPEC_BANDS; b++) {
-    const lit = Math.round(sp[b] * segs);
-    for (let k = 0; k < segs; k++) {
-      ctx.fillStyle =
-        k < lit ? (k > segs * 0.8 ? p.accentA : k > segs * 0.6 ? p.accentB : p.main) : p.ghost;
-      ctx.fillRect(x0 + b * bw + 3, bottom - (k + 1) * segH + 3, bw - 6, segH - 5);
-    }
-    const pkY = bottom - Math.round(pk[b] * segs) * segH;
-    ctx.fillStyle = p.text;
-    ctx.fillRect(x0 + b * bw + 3, pkY - 3, bw - 6, 4);
-  }
-  for (const [x, v, l] of [
-    [40, s.meter_l, 'L'],
-    [SCREEN_W - 80, s.meter_r, 'R'],
-  ] as const) {
-    const lit = Math.round(v * segs);
-    for (let k = 0; k < segs; k++) {
-      ctx.fillStyle = k < lit ? p.main : p.ghost;
-      ctx.fillRect(x, bottom - (k + 1) * segH + 3, 40, segH - 5);
-    }
-    ctx.fillStyle = p.label;
-    ctx.font = `24px ${UI}`;
-    ctx.fillText(l, x + 12, 424);
-  }
   ctx.fillStyle = p.label;
-  ctx.font = `24px ${UI}`;
+  ctx.font = `15px ${MONO}`;
   ctx.fillText(
-    `${genreLabel(s.current_genre)}  ·  ${s.current_key.toUpperCase()}  ·  ${genreBpm(s)} BPM  ·  ${s.section_name}`,
-    x0,
-    424,
+    `${(s.current_key || 'F minor').toUpperCase()}  ·  ${genreBpm(s)} BPM  ·  ${(s.section_name || 'GROOVE').toUpperCase()}  ·  LOCK ${Math.round(s.signal_strength * 100)}%`,
+    cx + 18,
+    bodyY + 110,
   );
-  ctx.textAlign = 'right';
-  ctx.fillStyle = p.dim;
-  ctx.font = `22px ${MONO}`;
-  ctx.fillText(formatWorldSummary(w), x1, 424);
-  ctx.textAlign = 'left';
-  staticSnow(f);
-}
 
-// ── 3. Tuning dial layout (28 stations) ────────────────────────────────────
-const SHORT_GENRE_TAGS: Record<string, string> = {
-  ambient: 'AMB',
-  'dark-ambient': 'DARK',
-  drone: 'DRN',
-  classical: 'CLS',
-  'neo-classical': 'NEO',
-  'lofi-hiphop': 'LOFI',
-  jazz: 'JAZZ',
-  'bossa-nova': 'BOS',
-  'soul-funk': 'FUNK',
-  'berlin-techno': 'BLN',
-  'minimal-techno': 'MIN',
-  'dub-techno': 'DUBT',
-  'reggae-dub': 'DUB',
-  'acid-house': 'ACID',
-  house: 'HSE',
-  'deep-house': 'DEEP',
-  downtempo: 'DOWN',
-  'melodic-techno': 'MELO',
-  afrobeat: 'AFRO',
-  synthwave: 'SYNT',
-  vaporwave: 'VAPR',
-  rock: 'ROCK',
-  shoegaze: 'GAZE',
-  'post-rock': 'POST',
-  trap: 'TRAP',
-  dubstep: 'STEP',
-  'drum-and-bass': 'DNB',
-  'liquid-dnb': 'LIQ',
-};
+  // Live multi-trace audio oscilloscope
+  drawScopeTraces(ctx, p, s.scope_wave, cx + 18, bodyY + 128, cw - 36, 146);
 
-function dialLayout(f: Frame) {
-  const { ctx, s, t, p, w } = f;
-  clear(ctx);
-  ctx.textBaseline = 'middle';
-  const x0 = 70;
-  const x1 = SCREEN_W - 70;
-  const scaleY = 232;
-  const fx = (mhz: number) => x0 + ((mhz - FM_MIN) / (FM_MAX - FM_MIN)) * (x1 - x0);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = p.text;
-  const headline = s.signal_strength > 0.5 ? s.station_name : '— SEARCHING —';
-  fitText(ctx, headline, 1260, 68, UI);
-  ctx.fillText(headline, x0, 58);
-
-  ctx.fillStyle = p.label;
-  ctx.font = `26px ${UI}`;
-  ctx.fillText(`${genreLabel(s.current_genre)}  ·  ${s.current_key.toUpperCase()}  ·  ${genreBpm(s)} BPM`, x0, 108);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = p.main;
-  ctx.font = `700 68px ${DIGITS}`;
-  ctx.fillText(s.frequency_mhz.toFixed(1), x1 - 110, 58);
-  ctx.fillStyle = p.dim;
-  ctx.font = `30px ${UI}`;
-  ctx.fillText('MHz', x1, 64);
-  ctx.textAlign = 'left';
-
-  // FM tick scale
-  ctx.strokeStyle = p.dim;
-  ctx.lineWidth = 2;
-  for (let m = 88; m <= 108; m += 0.5) {
-    const x = fx(m);
-    const major = Math.abs(m - Math.round(m)) < 0.01 && Math.round(m) % 2 === 0;
-    ctx.beginPath();
-    ctx.moveTo(x, scaleY - (major ? 30 : 14));
-    ctx.lineTo(x, scaleY);
-    ctx.stroke();
-    if (major) {
-      ctx.fillStyle = p.label;
-      ctx.font = `24px ${UI}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(String(Math.round(m)), x, scaleY + 26);
-      ctx.textAlign = 'left';
-    }
-  }
-  ctx.strokeStyle = p.dim;
-  ctx.beginPath();
-  ctx.moveTo(x0, scaleY);
-  ctx.lineTo(x1, scaleY);
-  ctx.stroke();
-
-  // All 28 station markers with 3-row staggered concise tags
-  RADIO_STATIONS.forEach((st, i) => {
-    const x = fx(st.frequency_mhz);
-    const near = Math.abs(st.frequency_mhz - s.frequency_mhz) < 0.16;
-    ctx.fillStyle = near ? p.main : p.dim;
-    ctx.beginPath();
-    ctx.arc(x, scaleY - 46, near ? 8 : 5, 0, Math.PI * 2);
-    ctx.fill();
-    const rowY = 294 + (i % 3) * 28;
-    ctx.fillStyle = near ? p.text : p.label;
-    ctx.font = `${near ? '700 22' : '18'}px ${MONO}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(SHORT_GENRE_TAGS[st.genre] ?? st.genre.slice(0, 4).toUpperCase(), x, rowY);
-  });
-  ctx.textAlign = 'left';
-
-  // glowing needle
-  const nx = fx(s.frequency_mhz);
-  ctx.save();
-  ctx.shadowColor = p.accentA;
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = p.accentA;
-  ctx.fillRect(nx - 3, 134, 6, 152);
-  ctx.restore();
-
-  // bottom lock + world status bar
-  ctx.fillStyle = p.label;
-  ctx.font = `24px ${UI}`;
-  ctx.fillText('LOCK', x0, 418);
-  hbar(ctx, p, x0 + 78, 406, 260, 22, s.signal_strength);
-  ctx.fillText(`STATIC ${Math.round(s.radio_static * 100)}%`, x0 + 365, 418);
-  ctx.textAlign = 'right';
-  ctx.fillStyle = p.dim;
-  ctx.font = `22px ${MONO}`;
-  ctx.fillText(formatWorldSummary(w), x1 - 54, 418);
-  ctx.textAlign = 'left';
-
-  const blink = Math.sin(t * 6) > 0 ? p.main : p.ghost;
-  ctx.fillStyle = s.signal_strength > 0.9 ? p.main : blink;
-  ctx.beginPath();
-  ctx.arc(x1 - 20, 418, 12, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-// ── 4. Terminal layout ─────────────────────────────────────────────────────
-function terminalLayout(f: Frame) {
-  const { ctx, s, c, t, p, w } = f;
-  clear(ctx);
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  const L = 40;
-  const lh = 48;
-  ctx.font = `32px ${MONO}`;
-  const meter = (v: number, n = 18) =>
-    '[' + '█'.repeat(Math.round(Math.max(0, Math.min(1, v)) * n)) + '·'.repeat(n - Math.round(Math.max(0, Math.min(1, v)) * n)) + ']';
-  const bpm = genreBpm(s);
-  const lines: [string, string][] = [
-    [p.label, `nf-01:~$ tune --live   # ${formatWorldSummary(w)}`],
-    [
-      p.main,
-      `> ${s.frequency_mhz.toFixed(1)} MHz  ${s.signal_strength > 0.6 ? 'LOCKED' : 'SEARCHING'}  sig ${meter(s.signal_strength, 12)}`,
-    ],
-    [p.text, `  station  ${s.station_name}`],
-    [p.text, `  genre    ${s.current_genre}   key ${s.current_key}   ~${bpm} bpm`],
-    [p.text, `  section  ${s.section_name.padEnd(10)} bar ${String(s.bar_counter).padStart(4, '0')}   tape ${Math.round(s.tape_wear * 100)}%   rain ${Math.round(s.ambience * 100)}%`],
-    [p.main, `  L ${meter(s.meter_l)}  R ${meter(s.meter_r)}`],
-    [
-      p.dim,
-      `  energy ${s.energy.toFixed(2)}  static ${s.radio_static.toFixed(2)}  vol ${Math.round(c.volume * 100)}%`,
-    ],
+  // Compact 2×2 macro bars (ENERGY, STATIC, TAPE, SPACE)
+  const macros: Array<[string, number, string]> = [
+    ['ENERGY', s.energy, p.main],
+    ['STATIC', s.radio_static, p.accentA],
+    ['TAPE', s.tape_wear, p.accentB],
+    ['SPACE', s.space_macro, p.main],
   ];
-  lines.forEach(([col, txt], i) => {
-    ctx.fillStyle = col;
-    ctx.fillText(txt, L, 34 + i * lh);
+  const colW = (cw - 54) / 2;
+  macros.forEach(([label, val, col], idx) => {
+    const mx = cx + 18 + (idx % 2) * (colW + 18);
+    const my = bodyY + 298 + Math.floor(idx / 2) * 38;
+    ctx.fillStyle = p.label;
+    ctx.font = `700 14px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, mx, my);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.text;
+    ctx.fillText(`${Math.round(val * 100)}%`, mx + colW, my);
+    ctx.textAlign = 'left';
+    hbar(ctx, p, mx, my + 12, colW, 10, val, col);
   });
-  const log = `> ${s.dj_log}`;
-  const typed = log.slice(0, Math.floor((t * 24) % (log.length + 30)));
-  ctx.fillStyle = p.accentB;
-  ctx.fillText(typed, L, 34 + lines.length * lh);
-  if (Math.sin(t * 8) > 0) {
-    const cw = ctx.measureText(typed).width;
-    ctx.fillStyle = p.main;
-    ctx.fillRect(L + cw + 6, 34 + lines.length * lh - 16, 18, 32);
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let y = 0; y < SCREEN_H; y += 4) ctx.fillRect(0, y, SCREEN_W, 2);
-}
 
-// ── 5. Minimal layout ──────────────────────────────────────────────────────
-function minimalLayout(f: Frame) {
-  const { ctx, s, t, p, w } = f;
-  clear(ctx);
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  const name = s.signal_strength > 0.5 ? s.station_name : '· · ·';
-  ctx.font = `700 220px ${UI}`;
-  const tw = ctx.measureText(name).width;
-  ctx.fillStyle = p.main;
-  ctx.globalAlpha = 0.6 + 0.4 * s.signal_strength;
-  if (tw <= SCREEN_W - 80) {
-    ctx.fillText(name, 40, 186);
-  } else {
-    const gap = 160;
-    const off = (t * 160) % (tw + gap);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, SCREEN_W, SCREEN_H);
-    ctx.clip();
-    ctx.fillText(name, 40 - off, 186);
-    ctx.fillText(name, 40 - off + tw + gap, 186);
-    ctx.restore();
-  }
-  ctx.globalAlpha = 1;
-  const progress = (s.bar_counter % 8) / 8;
-  ctx.fillStyle = p.ghost;
-  ctx.fillRect(40, 328, SCREEN_W - 80, 6);
-  ctx.fillStyle = p.main;
-  ctx.fillRect(40, 328, (SCREEN_W - 80) * progress, 6);
-  ctx.fillStyle = p.label;
-  ctx.font = `36px ${UI}`;
-  ctx.fillText(
-    `${s.frequency_mhz.toFixed(1)} MHz   ·   ${genreLabel(s.current_genre)}   ·   ${s.current_key.toUpperCase()}   ·   ${s.section_name}`,
-    40,
-    395,
-  );
-  ctx.textAlign = 'right';
-  ctx.fillStyle = p.dim;
-  ctx.font = `24px ${MONO}`;
-  ctx.fillText(formatWorldSummary(w), SCREEN_W - 40, 395);
-  ctx.textAlign = 'left';
+  // Right Panel (~620px): AI DJ Transmission & Thinking Console
+  drawAiConsole(f, 1408, bodyY, 620, bodyH, false);
   staticSnow(f);
 }
 
-// ── 6. Phosphor layout ─────────────────────────────────────────────────────
-function phosphorLayout(f: Frame) {
-  const { ctx, s, c, p, w } = f;
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-  const cx = SCREEN_W / 2;
-  const cy = SCREEN_H / 2;
-  const R = SCREEN_H * 0.42;
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  for (let i = -4; i <= 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(cx + i * R * 0.5, cy - R);
-    ctx.lineTo(cx + i * R * 0.5, cy + R);
-    ctx.stroke();
-  }
-  for (let i = -2; i <= 2; i++) {
-    ctx.beginPath();
-    ctx.moveTo(cx - R * 2, cy + i * R * 0.5);
-    ctx.lineTo(cx + R * 2, cy + i * R * 0.5);
-    ctx.stroke();
-  }
-  const wave = s.scope_wave;
-  if (wave.length) {
-    const q = Math.floor(wave.length / 4);
-    ctx.strokeStyle = p.main;
-    ctx.lineWidth = 3;
-    ctx.shadowColor = p.main;
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    for (let i = 0; i < wave.length; i++) {
-      const x = cx + wave[i] * R * 2 * (0.6 + c.balance * 0.8);
-      const y = cy - wave[(i + q) % wave.length] * R;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-  }
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = p.text;
-  ctx.font = `700 44px ${DIGITS}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(`${s.frequency_mhz.toFixed(1)} MHz`, 30, 44);
-  ctx.fillStyle = p.label;
-  ctx.font = `26px ${UI}`;
-  ctx.fillText(s.station_name, 30, 92);
-  ctx.fillStyle = p.dim;
-  ctx.font = `20px ${MONO}`;
-  ctx.fillText(formatWorldSummary(w), 30, SCREEN_H - 34);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = p.label;
-  ctx.font = `26px ${UI}`;
-  ctx.fillText(`X–Y  ·  ${genreLabel(s.current_genre)}  ·  ${s.section_name}`, SCREEN_W - 30, 44);
-  ctx.fillText(`GAIN ×${(0.4 + c.gain * 1.2).toFixed(1)}`, SCREEN_W - 30, 92);
-  ctx.textAlign = 'left';
-}
-
-// ── 7. OP-1 Rig layout (Tape Reels + Ballistic VU + Speaker Cone) ──────────
+// ── 2. OP-1 Rig Layout (Tape Reels + Ballistic VU + Speaker + Wireframe) ───
 interface Op1State {
   reelAngL: number;
   reelAngR: number;
@@ -790,7 +1083,6 @@ function drawTapeReel(
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Magnetic tape pack ring (radius driven by tapeFill)
   const hubR = outerR * 0.34;
   const packR = hubR + (outerR * 0.92 - hubR) * tapeFill;
   ctx.fillStyle = p.ghost;
@@ -799,24 +1091,22 @@ function drawTapeReel(
   ctx.fill();
 
   ctx.strokeStyle = p.dim;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   for (let r = hubR + 8; r < packR; r += 9) {
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Outer reel flange
   ctx.strokeStyle = p.main;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(0, 0, outerR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Rotating 3-spoke OP-1 cassette hub
   ctx.rotate(angle + flutter);
   ctx.strokeStyle = p.text;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.5;
   for (let k = 0; k < 3; k++) {
     const a = (k * Math.PI * 2) / 3;
     ctx.beginPath();
@@ -824,20 +1114,18 @@ function drawTapeReel(
     ctx.lineTo(Math.cos(a) * (outerR * 0.86), Math.sin(a) * (outerR * 0.86));
     ctx.stroke();
 
-    // Cutout mounting hole dot
     const ha = a + Math.PI / 3;
     ctx.fillStyle = p.accentB;
     ctx.beginPath();
-    ctx.arc(Math.cos(ha) * (outerR * 0.62), Math.sin(ha) * (outerR * 0.62), 6, 0, Math.PI * 2);
+    ctx.arc(Math.cos(ha) * (outerR * 0.62), Math.sin(ha) * (outerR * 0.62), 5, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Center spindle hub
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = BG_COLOR;
   ctx.strokeStyle = p.main;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(0, 0, hubR * 0.55, 0, Math.PI * 2);
+  ctx.arc(0, 0, hubR * 0.54, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -845,15 +1133,16 @@ function drawTapeReel(
 }
 
 function op1RigLayout(f: Frame) {
-  const { ctx, s, t, p, w } = f;
-  clear(ctx);
+  const { ctx, s, t, p } = f;
+  clearObsidian(ctx);
+  drawTopStatusBar(f);
+
   const st = getOp1State(ctx, t);
   const dt = Math.max(0, Math.min(0.1, t - st.lastTime));
   st.lastTime = t;
 
   const bpm = genreBpm(s);
   const speed = (bpm / 120) * (0.65 + s.energy * 1.65);
-  // tape_wear shifts reel balance & introduces wow/flutter
   const balance = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(t * 0.08 + s.tape_wear * 2.4));
   const fillL = 0.35 + (1 - balance) * 0.6;
   const fillR = 0.35 + balance * 0.6;
@@ -861,179 +1150,149 @@ function op1RigLayout(f: Frame) {
   st.reelAngL += (dt * speed * 2.1) / fillL;
   st.reelAngR += (dt * speed * 2.1) / fillR;
 
-  // Ballistic VU needle smoothing
   const rawVu = Math.min(1, (s.meter_l + s.meter_r) * 0.58 + waveRms(s.scope_wave) * 0.25);
-  const k = rawVu > st.vuLevel ? 0.34 : 0.12;
-  st.vuLevel += (rawVu - st.vuLevel) * k;
+  st.vuLevel += (rawVu - st.vuLevel) * (rawVu > st.vuLevel ? 0.34 : 0.12);
 
-  // ── Module 1: Dual Tape Deck (x: 28..668) ──
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(28, 26, 640, 396);
+  const bodyY = 56;
+  const bodyH = 378;
+
+  // Module 1: Dual Tape Deck (x: 20..620)
+  drawPanelFrame(ctx, p, 20, bodyY, 600, bodyH, true);
   ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
+  ctx.font = `700 15px ${MONO}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(`TAPE DECK  ·  WEAR ${Math.round(s.tape_wear * 100)}%`, 48, 54);
+  ctx.fillText(`TAPE DECK // WEAR ${Math.round(s.tape_wear * 100)}%`, 36, bodyY + 22);
 
-  const reelY = 205;
-  const reelLX = 186;
-  const reelRX = 510;
-  const reelR = 114;
+  const reelY = bodyY + 174;
+  const reelLX = 172;
+  const reelRX = 468;
+  const reelR = 104;
 
-  // Connecting magnetic tape path over lower capstans + read head
   ctx.strokeStyle = p.accentA;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(reelLX - reelR * 0.55, reelY + reelR * 0.72);
-  ctx.lineTo(148, 362);
-  ctx.lineTo(548, 362);
+  ctx.lineTo(136, bodyY + 324);
+  ctx.lineTo(504, bodyY + 324);
   ctx.lineTo(reelRX + reelR * 0.55, reelY + reelR * 0.72);
   ctx.stroke();
 
-  // Guide rollers & tape head block
-  for (const gx of [148, 548]) {
+  for (const gx of [136, 504]) {
     ctx.fillStyle = p.dim;
     ctx.beginPath();
-    ctx.arc(gx, 362, 10, 0, Math.PI * 2);
+    ctx.arc(gx, bodyY + 324, 9, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = p.ghost;
   ctx.strokeStyle = p.main;
-  ctx.lineWidth = 2;
-  ctx.fillRect(306, 344, 84, 34);
-  ctx.strokeRect(306, 344, 84, 34);
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(280, bodyY + 308, 80, 32);
+  ctx.strokeRect(280, bodyY + 308, 80, 32);
   ctx.fillStyle = p.text;
-  ctx.font = `18px ${MONO}`;
+  ctx.font = `700 15px ${MONO}`;
   ctx.textAlign = 'center';
-  ctx.fillText('HEAD', 348, 362);
+  ctx.fillText('HEAD', 320, bodyY + 325);
 
   drawTapeReel(ctx, p, reelLX, reelY, reelR, fillL, st.reelAngL, flutter);
   drawTapeReel(ctx, p, reelRX, reelY, reelR, fillR, st.reelAngR, -flutter * 0.8);
 
-  // ── Module 2: Ballistic Analog VU Meter (x: 690..1120) ──
-  const vuX = 690;
-  const vuW = 430;
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(vuX, 26, vuW, 396);
+  // Module 2: Ballistic Analog VU Meter (x: 636..1052)
+  const vuX = 636;
+  const vuW = 416;
+  drawPanelFrame(ctx, p, vuX, bodyY, vuW, bodyH, true);
   ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
+  ctx.font = `700 15px ${MONO}`;
   ctx.textAlign = 'left';
-  ctx.fillText('ANALOG VU', vuX + 20, 54);
+  ctx.fillText('ANALOG VU // BALLISTIC', vuX + 16, bodyY + 22);
 
   const pivX = vuX + vuW / 2;
-  const pivY = 338;
-  const arcR = 175;
+  const pivY = bodyY + 286;
+  const arcR = 164;
   const startA = -Math.PI * 0.78;
   const endA = -Math.PI * 0.22;
   const redStartA = startA + (endA - startA) * 0.76;
 
-  // Normal arc & red overload arc
   ctx.strokeStyle = p.dim;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(pivX, pivY, arcR, startA, redStartA);
   ctx.stroke();
 
   ctx.strokeStyle = p.accentA;
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(pivX, pivY, arcR, redStartA, endA);
   ctx.stroke();
 
-  // Ticks & dB marks
   const marks = ['-20', '-10', '-5', '-3', '0', '+3'];
-  marks.forEach((m, i) => {
+  marks.forEach((mk, i) => {
     const frac = i / (marks.length - 1);
     const a = startA + frac * (endA - startA);
-    const r0 = arcR - 14;
-    const r1 = arcR + 10;
     ctx.strokeStyle = frac >= 0.76 ? p.accentA : p.text;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(pivX + Math.cos(a) * r0, pivY + Math.sin(a) * r0);
-    ctx.lineTo(pivX + Math.cos(a) * r1, pivY + Math.sin(a) * r1);
+    ctx.moveTo(pivX + Math.cos(a) * (arcR - 12), pivY + Math.sin(a) * (arcR - 12));
+    ctx.lineTo(pivX + Math.cos(a) * (arcR + 8), pivY + Math.sin(a) * (arcR + 8));
     ctx.stroke();
 
     ctx.fillStyle = frac >= 0.76 ? p.accentA : p.label;
-    ctx.font = `18px ${MONO}`;
+    ctx.font = `15px ${MONO}`;
     ctx.textAlign = 'center';
-    ctx.fillText(m, pivX + Math.cos(a) * (arcR + 28), pivY + Math.sin(a) * (arcR + 28));
+    ctx.fillText(mk, pivX + Math.cos(a) * (arcR + 24), pivY + Math.sin(a) * (arcR + 24));
   });
 
-  // Ballistic needle
   const needleA = startA + st.vuLevel * (endA - startA);
   ctx.save();
   ctx.strokeStyle = st.vuLevel > 0.82 ? p.accentA : p.main;
   ctx.shadowColor = st.vuLevel > 0.82 ? p.accentA : p.main;
-  ctx.shadowBlur = 12;
-  ctx.lineWidth = 4;
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.moveTo(pivX, pivY);
   ctx.lineTo(pivX + Math.cos(needleA) * (arcR - 4), pivY + Math.sin(needleA) * (arcR - 4));
   ctx.stroke();
   ctx.restore();
 
-  // Pivot cap & peak LED
   ctx.fillStyle = p.text;
   ctx.beginPath();
-  ctx.arc(pivX, pivY, 12, 0, Math.PI * 2);
+  ctx.arc(pivX, pivY, 10, 0, Math.PI * 2);
   ctx.fill();
 
-  const peakLit = st.vuLevel > 0.82;
-  ctx.fillStyle = peakLit ? p.accentA : p.ghost;
+  ctx.fillStyle = st.vuLevel > 0.82 ? p.accentA : p.ghost;
   ctx.beginPath();
-  ctx.arc(vuX + vuW - 34, 54, 10, 0, Math.PI * 2);
+  ctx.arc(vuX + vuW - 24, bodyY + 22, 7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Mini stereo L/R bars at bottom of VU card
   ctx.fillStyle = p.label;
-  ctx.font = `18px ${MONO}`;
+  ctx.font = `700 14px ${MONO}`;
   ctx.textAlign = 'left';
-  ctx.fillText('L', vuX + 20, 382);
-  ctx.fillText('R', vuX + 20, 406);
-  hbar(ctx, p, vuX + 44, 374, vuW - 68, 14, s.meter_l, p.main);
-  hbar(ctx, p, vuX + 44, 398, vuW - 68, 14, s.meter_r, p.accentB);
+  ctx.fillText('L', vuX + 16, bodyY + 332);
+  ctx.fillText('R', vuX + 16, bodyY + 356);
+  hbar(ctx, p, vuX + 38, bodyY + 325, vuW - 56, 12, s.meter_l, p.main);
+  hbar(ctx, p, vuX + 38, bodyY + 349, vuW - 56, 12, s.meter_r, p.accentB);
 
-  // ── Module 3: Pulsing Acoustic Speaker (x: 1142..1492) ──
-  const spX = 1142;
-  const spW = 350;
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(spX, 26, spW, 396);
+  // Module 3: Pulsing Acoustic Transducer (x: 1068..1424)
+  const spX = 1068;
+  const spW = 356;
+  drawPanelFrame(ctx, p, spX, bodyY, spW, bodyH, true);
   ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
+  ctx.font = `700 15px ${MONO}`;
   ctx.textAlign = 'left';
-  ctx.fillText('TRANSDUCER', spX + 20, 54);
+  ctx.fillText('TRANSDUCER // CONE', spX + 16, bodyY + 22);
 
   const scx = spX + spW / 2;
-  const scy = 232;
+  const scy = bodyY + 204;
   const rms = waveRms(s.scope_wave);
   const beatPhase = ((t * bpm) / 60) % 1;
   const pump = 1 + (rms * 0.14 + Math.exp(-beatPhase * 7) * 0.08 * s.energy);
 
-  // Corner mounting screws
-  for (const [sx, sy] of [
-    [spX + 34, 96],
-    [spX + spW - 34, 96],
-    [spX + 34, 388],
-    [spX + spW - 34, 388],
-  ]) {
-    ctx.strokeStyle = p.dim;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 8, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Radiating sound wave arcs synced to beat + scope
   for (let i = 0; i < 4; i++) {
     const phase = (beatPhase + i * 0.25) % 1;
-    const rr = 82 + phase * 76;
+    const rr = 76 + phase * 72;
     ctx.strokeStyle = i % 2 === 0 ? p.accentB : p.main;
-    ctx.globalAlpha = (1 - phase) * (0.25 + rms * 0.75);
-    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = (1 - phase) * (0.24 + rms * 0.72);
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(scx, scy, rr, -0.7, 0.7);
     ctx.stroke();
@@ -1043,63 +1302,121 @@ function op1RigLayout(f: Frame) {
   }
   ctx.globalAlpha = 1;
 
-  // Speaker frame + surround + pulsing cone + dust cap
   ctx.strokeStyle = p.dim;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(scx, scy, 108, 0, Math.PI * 2);
+  ctx.arc(scx, scy, 102, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.strokeStyle = p.main;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(scx, scy, 92 * pump, 0, Math.PI * 2);
+  ctx.arc(scx, scy, 86 * pump, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.fillStyle = p.ghost;
   ctx.beginPath();
-  ctx.arc(scx, scy, 82 * pump, 0, Math.PI * 2);
+  ctx.arc(scx, scy, 76 * pump, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = p.text;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(scx, scy, 34 * (1 + (pump - 1) * 1.4), 0, Math.PI * 2);
+  ctx.arc(scx, scy, 30 * (1 + (pump - 1) * 1.4), 0, Math.PI * 2);
   ctx.stroke();
 
-  // ── Module 4: Station & World Telemetry (x: 1516..2020) ──
-  const tx = 1516;
-  const tw = SCREEN_W - tx - 28;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = p.main;
-  ctx.font = `700 84px ${DIGITS}`;
-  ctx.fillText(s.frequency_mhz.toFixed(1), tx, 78);
-  ctx.fillStyle = p.dim;
-  ctx.font = `28px ${UI}`;
-  ctx.fillText('MHz', tx + 320, 92);
-
-  ctx.fillStyle = p.text;
-  fitText(ctx, s.station_name, tw, 46, UI, '700');
-  ctx.fillText(s.station_name, tx, 154);
-
-  ctx.fillStyle = p.label;
-  ctx.font = `24px ${UI}`;
-  ctx.fillText(`${genreLabel(s.current_genre)}  ·  ${s.current_key.toUpperCase()}  ·  ${bpm} BPM`, tx, 200);
-
-  // Energy & Static compact bars
-  ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
-  ctx.fillText('ENERGY', tx, 246);
-  hbar(ctx, p, tx + 96, 236, tw - 96, 18, s.energy, p.main);
-  ctx.fillText('STATIC', tx, 280);
-  hbar(ctx, p, tx + 96, 270, tw - 96, 18, s.radio_static, p.accentA);
-
-  drawWorldBadges(ctx, w, p, tx, 340);
-  ticker(f, tx, 404, tw, 24);
+  // Module 4: Compact Corner Wireframe Inset + DJ Log / AI Console (x: 1440..2028)
+  drawMiniWireframe(ctx, s, t, p, 1440, bodyY, 588, 206);
+  drawAiConsole(f, 1440, bodyY + 218, 588, 160, true);
   staticSnow(f);
 }
 
-// ── 8. Topo Radar layout (Marching Squares + 8×8 Hatched Scan Matrix) ──────
+// ── 3. Spectrum Layout (48-Band DFT + Peak Hold + Wireframe Inset) ─────────
+function spectrumLayout(f: Frame) {
+  const { ctx, s, c, t, p } = f;
+  clearObsidian(ctx);
+  drawTopStatusBar(f);
+
+  const bodyY = 56;
+  const bodyH = 378;
+
+  // Left Stereo L/R Vertical Meters
+  drawPanelFrame(ctx, p, 20, bodyY, 88, bodyH, true);
+  drawVerticalVu(ctx, p, 32, bodyY + 12, 64, bodyH - 24, s.meter_l, s.meter_r);
+
+  // Center 48-Band DFT Spectrum Analyzer
+  const sx = 124;
+  const sw = 1300;
+  const sh = 304;
+  drawPanelFrame(ctx, p, sx, bodyY, sw, sh, true);
+
+  const { spec: sp, peaks: pk } = computeSpectrum(s.scope_wave, c.gain);
+  const padX = 18;
+  const top = bodyY + 28;
+  const bottom = bodyY + sh - 32;
+  const bw = (sw - padX * 2) / SPEC_BANDS;
+  const segs = 18;
+  const segH = (bottom - top) / segs;
+
+  // Subtle horizontal dB lines
+  ctx.strokeStyle = p.ghost;
+  ctx.lineWidth = 1;
+  for (let g = 1; g < 4; g++) {
+    const gy = top + ((bottom - top) * g) / 4;
+    ctx.beginPath();
+    ctx.moveTo(sx + padX, gy);
+    ctx.lineTo(sx + sw - padX, gy);
+    ctx.stroke();
+  }
+
+  for (let b = 0; b < SPEC_BANDS; b++) {
+    const lit = Math.round(sp[b] * segs);
+    for (let k = 0; k < segs; k++) {
+      ctx.fillStyle =
+        k < lit ? (k > segs * 0.8 ? p.accentA : k > segs * 0.6 ? p.accentB : p.main) : p.ghost;
+      ctx.fillRect(sx + padX + b * bw + 2, bottom - (k + 1) * segH + 2, bw - 4, segH - 4);
+    }
+    const pkY = bottom - Math.round(pk[b] * segs) * segH;
+    ctx.fillStyle = p.text;
+    ctx.fillRect(sx + padX + b * bw + 2, pkY - 2, bw - 4, 3);
+  }
+
+  // Frequency axis ticks
+  const freqTicks: Array<[number, string]> = [
+    [0.02, '60Hz'],
+    [0.22, '250Hz'],
+    [0.48, '1kHz'],
+    [0.74, '4kHz'],
+    [0.96, '12kHz'],
+  ];
+  ctx.fillStyle = p.label;
+  ctx.font = `13px ${MONO}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  for (const [frac, label] of freqTicks) {
+    ctx.fillText(label, sx + padX + frac * (sw - padX * 2), bodyY + sh - 14);
+  }
+  ctx.textAlign = 'left';
+  ctx.fillText('48-BAND DFT SPECTRUM // PEAK HOLD', sx + padX, bodyY + 14);
+
+  // Bottom live DJ log footer bar under spectrum
+  const fy = bodyY + sh + 12;
+  const fh = bodyH - sh - 12;
+  drawPanelFrame(ctx, p, sx, fy, sw, fh, false);
+  ctx.fillStyle = p.main;
+  ctx.font = `700 15px ${MONO}`;
+  ctx.fillText(`${s.frequency_mhz.toFixed(1)} MHz · ${s.station_name}`, sx + 16, fy + 20);
+  ctx.fillStyle = p.text;
+  ctx.font = `17px ${UI}`;
+  ctx.fillText(truncateText(ctx, s.dj_log, sw - 32), sx + 16, fy + 44);
+
+  // Right Column: Wireframe Inset + AI Status Console
+  drawMiniWireframe(ctx, s, t, p, 1440, bodyY, 588, 214);
+  drawAiConsole(f, 1440, bodyY + 226, 588, 152, true);
+  staticSnow(f);
+}
+
+// ── 4. Topo Scan Layout (Marching Squares + 8×8 Hatched Matrix) ────────────
 interface TopoPoi {
   label: string;
   nx: number;
@@ -1233,7 +1550,6 @@ function getTopoTerrain(seedBucket: number): TopoCacheEntry {
     }
   }
 
-  // 8x8 cell means for DAT scan grid
   const cellMeans = new Float32Array(64);
   const cellSpan = gridSize / 8;
   for (let cy = 0; cy < 8; cy++) {
@@ -1254,7 +1570,6 @@ function getTopoTerrain(seedBucket: number): TopoCacheEntry {
     }
   }
 
-  // Marching Squares extraction across 7 elevation iso-levels
   const levels = [0.22, 0.34, 0.46, 0.58, 0.7, 0.81, 0.91];
   const contours: TopoSegment[] = [];
   const invN = 1 / (gridSize - 1);
@@ -1316,54 +1631,49 @@ function getTopoTerrain(seedBucket: number): TopoCacheEntry {
   return entry;
 }
 
-function topoRadarLayout(f: Frame) {
-  const { ctx, s, t, p, w } = f;
-  clear(ctx);
+function topoScanLayout(f: Frame) {
+  const { ctx, s, t, p } = f;
+  clearObsidian(ctx);
+  drawTopStatusBar(f);
 
-  // Terrain archetype & seed follow the tuned frequency band
+  const bodyY = 56;
+  const bodyH = 378;
   const seedBucket = Math.max(0, Math.round((s.frequency_mhz - FM_MIN) * 1.4));
   const terrain = getTopoTerrain(seedBucket);
   const rms = waveRms(s.scope_wave);
   const pulse = 1 + (s.energy * 0.08 + rms * 0.12) * Math.sin(t * 3.2);
 
-  // ── Left-Center: Topographic Iso-Contour Radar (x: 28..1148, y: 24..424) ──
-  const mx = 28;
-  const my = 24;
-  const mw = 1120;
-  const mh = 400;
+  // Left: Topographic Iso-Contour Map
+  const mx = 20;
+  const mw = 1024;
+  drawPanelFrame(ctx, p, mx, bodyY, mw, bodyH, true);
 
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(mx, my, mw, mh);
-
-  // Subtle coordinate graticule
   ctx.strokeStyle = p.ghost;
   ctx.lineWidth = 1;
   for (let gx = 1; gx < 8; gx++) {
     const x = mx + (mw * gx) / 8;
     ctx.beginPath();
-    ctx.moveTo(x, my);
-    ctx.lineTo(x, my + mh);
+    ctx.moveTo(x, bodyY);
+    ctx.lineTo(x, bodyY + bodyH);
     ctx.stroke();
   }
   for (let gy = 1; gy < 4; gy++) {
-    const y = my + (mh * gy) / 4;
+    const y = bodyY + (bodyH * gy) / 4;
     ctx.beginPath();
     ctx.moveTo(mx, y);
     ctx.lineTo(mx + mw, y);
     ctx.stroke();
   }
 
-  // Draw Marching Squares iso-contour lines grouped by level
   ctx.save();
   ctx.beginPath();
-  ctx.rect(mx + 2, my + 2, mw - 4, mh - 4);
+  ctx.rect(mx + 2, bodyY + 2, mw - 4, bodyH - 4);
   ctx.clip();
 
   const cx = mx + mw / 2;
-  const cy = my + mh / 2;
+  const cy = bodyY + bodyH / 2;
   const sx = mw * 0.96 * pulse;
-  const sy = mh * 0.94 * pulse;
+  const sy = bodyH * 0.94 * pulse;
 
   for (let li = 0; li < 7; li++) {
     ctx.beginPath();
@@ -1373,30 +1683,29 @@ function topoRadarLayout(f: Frame) {
       ctx.moveTo(cx + seg.x1 * sx, cy + seg.z1 * sy);
       ctx.lineTo(cx + seg.x2 * sx, cy + seg.z2 * sy);
     }
-    ctx.strokeStyle =
-      li >= 5 ? p.accentA : li >= 3 ? p.main : li >= 1 ? p.dim : p.ghost;
-    ctx.lineWidth = li >= 5 ? 2.4 : li >= 3 ? 1.8 : 1.2;
+    ctx.strokeStyle = li >= 5 ? p.accentA : li >= 3 ? p.main : li >= 1 ? p.dim : p.ghost;
+    ctx.lineWidth = li >= 5 ? 2.2 : li >= 3 ? 1.6 : 1.1;
     ctx.stroke();
   }
 
-  // Radar scanline sweep across the topo map
+  // Radar scan sweep
   const scanX = mx + ((t * 140) % mw);
-  const grad = ctx.createLinearGradient(scanX - 90, 0, scanX, 0);
+  const grad = ctx.createLinearGradient(scanX - 84, 0, scanX, 0);
   grad.addColorStop(0, 'rgba(0,0,0,0)');
   grad.addColorStop(1, p.main);
-  ctx.globalAlpha = 0.22 + rms * 0.25;
+  ctx.globalAlpha = 0.2 + rms * 0.24;
   ctx.fillStyle = grad;
-  ctx.fillRect(scanX - 90, my, 90, mh);
+  ctx.fillRect(scanX - 84, bodyY, 84, bodyH);
   ctx.globalAlpha = 0.85;
   ctx.strokeStyle = p.main;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(scanX, my);
-  ctx.lineTo(scanX, my + mh);
+  ctx.moveTo(scanX, bodyY);
+  ctx.lineTo(scanX, bodyY + bodyH);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // POI peak markers & telemetry callouts
+  // Peak & Relay callouts
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   for (const poi of terrain.pois) {
@@ -1404,48 +1713,42 @@ function topoRadarLayout(f: Frame) {
     const py = cy + poi.nz * sy;
     const isPeak = poi.label === 'PEAK';
     ctx.strokeStyle = isPeak ? p.accentA : p.text;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(px, py, isPeak ? 10 : 6, 0, Math.PI * 2);
+    ctx.arc(px, py, isPeak ? 9 : 5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(px - 14, py);
-    ctx.lineTo(px + 14, py);
-    ctx.moveTo(px, py - 14);
-    ctx.lineTo(px, py + 14);
+    ctx.moveTo(px - 13, py);
+    ctx.lineTo(px + 13, py);
+    ctx.moveTo(px, py - 13);
+    ctx.lineTo(px, py + 13);
     ctx.stroke();
 
     ctx.fillStyle = isPeak ? p.accentA : p.text;
-    ctx.font = `${isPeak ? '700 20' : '18'}px ${MONO}`;
+    ctx.font = `${isPeak ? '700 17' : '15'}px ${MONO}`;
     const elev = Math.round(poi.elevation * (0.95 + s.energy * 0.12));
-    ctx.fillText(`${poi.label} +${elev}m`, px + 16, py - 8);
+    ctx.fillText(`${poi.label} +${elev}m`, px + 14, py - 6);
   }
   ctx.restore();
 
-  // Map corner header
-  ctx.fillStyle = '#000';
-  ctx.fillRect(mx + 12, my + 10, 420, 30);
+  ctx.fillStyle = '#07090c';
+  ctx.fillRect(mx + 10, bodyY + 8, 344, 24);
   ctx.fillStyle = p.main;
-  ctx.font = `20px ${MONO}`;
+  ctx.font = `700 14px ${MONO}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(`TOPO RADAR // SECTOR ${s.frequency_mhz.toFixed(1)} MHz`, mx + 18, my + 26);
+  ctx.fillText(`TOPO SCAN // SECTOR ${s.frequency_mhz.toFixed(1)} MHz`, mx + 16, bodyY + 20);
 
-  // ── Center-Right: 8×8 Tactical Hatched Scan Matrix (x: 1172..1544) ──
-  const dx = 1172;
-  const dy = 24;
-  const dw = 372;
-  const dh = 400;
-  ctx.strokeStyle = p.ghost;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(dx, dy, dw, dh);
-
+  // Center: 8×8 Hatched Scan Matrix
+  const dx = 1060;
+  const dw = 364;
+  drawPanelFrame(ctx, p, dx, bodyY, dw, bodyH, true);
   ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
-  ctx.fillText('DAT 8×8 SCAN MATRIX', dx + 16, dy + 24);
+  ctx.font = `700 14px ${MONO}`;
+  ctx.fillText('DAT 8×8 SCAN MATRIX', dx + 16, bodyY + 20);
 
   const gridPad = 18;
-  const gridTop = dy + 48;
+  const gridTop = bodyY + 38;
   const cellSize = (dw - gridPad * 2) / 8;
   const scanThreshold = 0.62 - s.energy * 0.28 - rms * 0.12;
   const wave = s.scope_wave;
@@ -1467,13 +1770,12 @@ function topoRadarLayout(f: Frame) {
         ctx.fillRect(rx, ry, rw, rh);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = p.accentA;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.4;
         ctx.strokeRect(rx, ry, rw, rh);
       } else if (val >= scanThreshold) {
         ctx.strokeStyle = p.main;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.3;
         ctx.strokeRect(rx, ry, rw, rh);
-        // Tactical diagonal hatching
         ctx.beginPath();
         ctx.moveTo(rx, ry + rh);
         ctx.lineTo(rx + rw, ry);
@@ -1489,80 +1791,144 @@ function topoRadarLayout(f: Frame) {
     }
   }
 
-  // ── Right Telemetry Panel (x: 1568..2020) ──
-  const tx = 1568;
-  const tw = SCREEN_W - tx - 28;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = p.main;
-  ctx.font = `700 80px ${DIGITS}`;
-  ctx.fillText(s.frequency_mhz.toFixed(1), tx, 72);
-  ctx.fillStyle = p.dim;
-  ctx.font = `26px ${UI}`;
-  ctx.fillText('MHz', tx + 306, 86);
-
-  ctx.fillStyle = p.text;
-  fitText(ctx, s.station_name, tw, 44, UI, '700');
-  ctx.fillText(s.station_name, tx, 146);
-
-  ctx.fillStyle = p.label;
-  ctx.font = `24px ${UI}`;
-  ctx.fillText(`${genreLabel(s.current_genre)}  ·  ${s.current_key.toUpperCase()}`, tx, 192);
-  ctx.fillText(`${genreBpm(s)} BPM  ·  ${s.section_name}  ·  BAR ${s.bar_counter}`, tx, 228);
-
-  ctx.fillStyle = p.label;
-  ctx.font = `20px ${MONO}`;
-  ctx.fillText('LOCK', tx, 274);
-  hbar(ctx, p, tx + 72, 264, tw - 72, 18, s.signal_strength, p.main);
-
-  drawWorldBadges(ctx, w, p, tx, 332);
-  ticker(f, tx, 398, tw, 24);
+  // Right Panel: AI Console + DJ Log
+  drawAiConsole(f, 1440, bodyY, 588, bodyH, false);
   staticSnow(f);
 }
 
-// ── Layout registry & main draw entry ──────────────────────────────────────
+// ── 5. Phosphor Layout (XY Lissajous with Persistence + Telemetry) ─────────
+function phosphorLayout(f: Frame) {
+  const { ctx, s, c, p } = f;
+  const bodyY = 56;
+  const bodyH = 378;
+  const xyX = 20;
+  const xyW = 1380;
+
+  // Solidly clear borders, top bar, and right panel so text never smears
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, SCREEN_W, bodyY);
+  ctx.fillRect(0, bodyY, xyX, SCREEN_H - bodyY);
+  ctx.fillRect(0, bodyY + bodyH, SCREEN_W, SCREEN_H - (bodyY + bodyH));
+  ctx.fillRect(xyX + xyW, bodyY, SCREEN_W - (xyX + xyW), SCREEN_H - bodyY);
+
+  drawTopStatusBar(f);
+
+  // Phosphor persistence fade inside the XY oscilloscope region only
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(xyX, bodyY, xyW, bodyH);
+  ctx.clip();
+
+  ctx.fillStyle = 'rgba(5, 6, 7, 0.22)';
+  ctx.fillRect(xyX, bodyY, xyW, bodyH);
+
+  const cx = xyX + xyW / 2;
+  const cy = bodyY + bodyH / 2;
+  const R = bodyH * 0.43;
+
+  // Fine graticule
+  ctx.strokeStyle = p.ghost;
+  ctx.lineWidth = 1;
+  for (let i = -5; i <= 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx + i * R * 0.65, bodyY + 12);
+    ctx.lineTo(cx + i * R * 0.65, bodyY + bodyH - 12);
+    ctx.stroke();
+  }
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(xyX + 12, cy + i * R * 0.5);
+    ctx.lineTo(xyX + xyW - 12, cy + i * R * 0.5);
+    ctx.stroke();
+  }
+
+  // Glowing XY Lissajous beam
+  const wave = s.scope_wave;
+  if (wave.length) {
+    const q = Math.floor(wave.length / 4);
+    ctx.strokeStyle = p.main;
+    ctx.lineWidth = 2.8;
+    ctx.shadowColor = p.main;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    for (let i = 0; i < wave.length; i++) {
+      const px = cx + wave[i] * R * 2.6 * (0.6 + c.balance * 0.8);
+      const py = cy - wave[(i + q) % wave.length] * R;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // Scope corner label
+  ctx.fillStyle = '#07090c';
+  ctx.fillRect(xyX + 10, bodyY + 8, 324, 24);
+  ctx.fillStyle = p.label;
+  ctx.font = `700 14px ${MONO}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    `XY PHOSPHOR // GAIN ×${(0.4 + c.gain * 1.2).toFixed(1)}`,
+    xyX + 16,
+    bodyY + 20,
+  );
+  ctx.restore();
+
+  // Crisp outer frame around XY scope
+  ctx.strokeStyle = p.dim;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(xyX + 0.5, bodyY + 0.5, xyW - 1, bodyH - 1);
+  ctx.globalAlpha = 1;
+
+  // Right Panel: Live Waveform + Telemetry + AI Console
+  const rx = 1416;
+  const rw = 612;
+  drawPanelFrame(ctx, p, rx, bodyY, rw, 198, true);
+  ctx.fillStyle = p.label;
+  ctx.font = `700 14px ${MONO}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('TIME-DOMAIN // TELEMETRY', rx + 16, bodyY + 20);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = p.main;
+  ctx.fillText(`${s.frequency_mhz.toFixed(1)} MHz`, rx + rw - 16, bodyY + 20);
+
+  drawScopeTraces(ctx, p, s.scope_wave, rx + 16, bodyY + 36, rw - 32, 98);
+
+  const stats: Array<[string, number, string]> = [
+    ['ENERGY', s.energy, p.main],
+    ['STATIC', s.radio_static, p.accentA],
+    ['TAPE', s.tape_wear, p.accentB],
+  ];
+  const sw2 = (rw - 56) / 3;
+  stats.forEach(([lbl, v, col], i) => {
+    const bx = rx + 16 + i * (sw2 + 12);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.label;
+    ctx.font = `13px ${MONO}`;
+    ctx.fillText(lbl, bx, bodyY + 154);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.text;
+    ctx.fillText(`${Math.round(v * 100)}%`, bx + sw2, bodyY + 154);
+    hbar(ctx, p, bx, bodyY + 166, sw2, 10, v, col);
+  });
+
+  drawAiConsole(f, rx, bodyY + 210, rw, 168, true);
+}
+
+// ── Layout Registry & Main Draw Entry ──────────────────────────────────────
 type LayoutFn = (f: Frame) => void;
 
 export const LAYOUTS: Record<LayoutName, LayoutFn> = {
-  Classic: classic,
-  Spectrum: spectrumLayout,
-  'Tuning dial': dialLayout,
-  Terminal: terminalLayout,
+  Wireframe: wireframeLayout,
   'OP-1 Rig': op1RigLayout,
-  'Topo Radar': topoRadarLayout,
-  Minimal: minimalLayout,
+  Spectrum: spectrumLayout,
+  'Topo Scan': topoScanLayout,
   Phosphor: phosphorLayout,
 };
-
-let transportState: TransportState = { playing: true, recording: false };
-export function setTransportState(t: TransportState) {
-  transportState = t;
-}
-
-function transportBadge(ctx: Ctx, t: number, p: Palette) {
-  const { playing, recording } = transportState;
-  if (!recording && playing) return;
-  const x = SCREEN_W - 210;
-  const y = 30;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(x - 12, y - 24, 190, 48);
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.font = `700 34px ${UI}`;
-  if (recording) {
-    if (Math.sin(t * 6) > -0.3) {
-      ctx.fillStyle = '#ff3b30';
-      ctx.beginPath();
-      ctx.arc(x + 14, y, 12, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#ff6a60';
-    ctx.fillText('REC', x + 38, y + 2);
-  } else {
-    ctx.fillStyle = p.label;
-    ctx.fillRect(x + 4, y - 11, 22, 22);
-    ctx.fillText('STOP', x + 38, y + 2);
-  }
-}
 
 const lastLayout = new WeakMap<Ctx, LayoutName>();
 
@@ -1571,15 +1937,15 @@ export function drawScreen(
   s: RadioSnapshot,
   c: RadioControls,
   time: number,
-  layout: LayoutName = 'Classic',
-  palette: Palette = PALETTES['LCD green'],
+  layout: LayoutName = 'Wireframe',
+  palette: Palette = PALETTES['NF-01 Amber'],
   world: WorldState = DEFAULT_WORLD,
+  modelActivity: ModelActivity = radio.modelActivity,
 ) {
   if (lastLayout.get(ctx) !== layout) {
     lastLayout.set(ctx, layout);
-    clear(ctx);
+    clearObsidian(ctx, false);
   }
-  const fn = LAYOUTS[layout] ?? LAYOUTS.Classic;
-  fn({ ctx, s, c, t: time, p: palette, w: world });
-  transportBadge(ctx, time, palette);
+  const fn = LAYOUTS[layout] ?? LAYOUTS.Wireframe;
+  fn({ ctx, s, c, t: time, p: palette, w: world, m: modelActivity });
 }
