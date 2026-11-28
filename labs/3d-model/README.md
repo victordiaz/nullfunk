@@ -321,6 +321,27 @@ Blender falls back to its built-in font for the small labels.
 
 ---
 
+## Update: changes for the 3D viewer (2026-11-28)
+
+The model was adapted for the interactive web viewer in
+[`../3d-viewer`](../3d-viewer), which draws the screen live and animates the
+controls:
+
+- **Display:** the static LCD geometry ("FM 98.5", "FM TUNING", bars,
+  waveform) was removed. The screen is now blank black, and the viewer
+  draws it live from the radio generator's state.
+- **Glass:** a glass cover (`DisplayGlass`, IOR 1.5, roughness 0.03) now
+  sits over the display.
+- **Transport:** the tiny record/play/stop buttons and the six slider
+  switches were replaced by three larger rubber keys (`Key_Rec`,
+  `Key_Play`, `Key_Stop`, 9 × 20 mm) with a red dot, green triangle and
+  white square.
+
+The renders in `renders/` predate these changes and still show the old
+display and buttons.
+
+---
+
 ## Known differences and ideas
 
 - **Display green** is paler and more mint than in the reference, because AgX
