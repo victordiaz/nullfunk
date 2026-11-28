@@ -474,6 +474,64 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
         "Pull the energy way down on this station for late-night watch",
     ]
 
+    # Synesthetic / sensory 2–4 word quality prompts (colors, flavors, textures, places, vibes)
+    synesthetic_curated = [
+        ("salty green", "dub-techno"),
+        ("spicy berlin", "berlin-techno"),
+        ("fresh and nice", "house"),
+        ("velvet rust", "jazz"),
+        ("burnt honey", "lofi-hiphop"),
+        ("cold copper", "ambient"),
+        ("acid lemon", "acid-house"),
+        ("neon peach", "synthwave"),
+        ("wet asphalt", "berlin-techno"),
+        ("bitter espresso", "jazz"),
+        ("crisp mint", "house"),
+        ("electric indigo", "melodic-techno"),
+        ("warm wool", "lofi-hiphop"),
+        ("frozen glass", "classical"),
+        ("smoky amber", "dub-techno"),
+        ("metallic static", "drum-and-bass"),
+        ("heavy obsidian", "dubstep"),
+        ("gritty iron", "rock"),
+        ("midnight velvet", "trap"),
+        ("sunburnt terracotta", "synthwave"),
+        ("sour chrome", "acid-house"),
+        ("foggy pine", "ambient"),
+        ("dusty rose", "classical"),
+        ("sharp ginger", "drum-and-bass"),
+        ("sweet rainwater", "lofi-hiphop"),
+        ("dark cardamom", "dub-techno"),
+        ("bright citrus", "house"),
+        ("raw concrete", "berlin-techno"),
+    ]
+
+    synesthetic_adjs = [
+        "salty", "spicy", "fresh", "crispy", "velvet", "rusty", "smoky", "icy",
+        "bitter", "sweet", "sour", "warm", "hollow", "electric", "dusty", "wet",
+        "metallic", "soft", "sharp", "burnt", "silky", "heavy", "bright", "foggy",
+    ]
+    synesthetic_nouns = [
+        ("green", "dub-techno"),
+        ("berlin", "berlin-techno"),
+        ("amber", "lofi-hiphop"),
+        ("copper", "ambient"),
+        ("citrus", "house"),
+        ("neon", "synthwave"),
+        ("espresso", "jazz"),
+        ("glass", "classical"),
+        ("chrome", "acid-house"),
+        ("concrete", "berlin-techno"),
+        ("indigo", "melodic-techno"),
+        ("iron", "rock"),
+        ("obsidian", "dubstep"),
+        ("static", "drum-and-bass"),
+        ("honey", "lofi-hiphop"),
+        ("rain", "ambient"),
+        ("sub", "trap"),
+        ("mint", "house"),
+    ]
+
     station_by_genre = {s["genre"]: s for s in STATIONS}
     scenarios: list[tuple[str, dict[str, Any], str]] = []
 
@@ -481,13 +539,26 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
         cur = rng.choice(STATIONS)
         weather = rng.choice(WEATHERS)
         state_line = format_state(cur, rng, weather)
-        roll = i % 5
+        roll = i % 8
 
         if roll in (0, 1):
-            # Emotional / scene survivor request
+            # Synesthetic / sensory qualities (25% of dataset)
+            if rng.random() < 0.45:
+                req, target_genre = rng.choice(synesthetic_curated)
+            else:
+                adj = rng.choice(synesthetic_adjs)
+                noun, target_genre = rng.choice(synesthetic_nouns)
+                if rng.random() < 0.25:
+                    adj2 = rng.choice(synesthetic_adjs)
+                    req = f"{adj} and {adj2} {noun}" if adj2 != adj else f"{adj} {noun}"
+                else:
+                    req = f"{adj} {noun}"
+            target = station_by_genre[target_genre]
+            scenarios.append((f"{state_line}\nRequest: {req}", target, "synesthetic"))
+        elif roll in (2, 3):
+            # Emotional / scene survivor request (25%)
             req_text, target_genre = rng.choice(emotional_requests)
             target = station_by_genre[target_genre]
-            # Slight natural phrasing variation to avoid duplicates
             suffixes = [
                 "",
                 " please.",
@@ -497,12 +568,12 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
             ]
             req = req_text + rng.choice(suffixes)
             scenarios.append((f"{state_line}\nRequest: {req}", target, "emotional"))
-        elif roll == 2:
+        elif roll == 4:
             # Tactical single-station edit (preserves current freq & genre)
             req = rng.choice(tactical_requests)
             scenarios.append((f"{state_line}\nRequest: {req}", cur, "tactical"))
-        elif roll == 3:
-            # Smooth AUTO-DJ SHIFT to a neighboring/compatible station
+        elif roll in (5, 6):
+            # Smooth AUTO-DJ SHIFT to a neighboring/compatible station (25%)
             cur_idx = STATIONS.index(cur)
             step = rng.choice([-2, -1, 1, 2])
             nxt_idx = max(0, min(len(STATIONS) - 1, cur_idx + step))
@@ -523,7 +594,7 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
             )
             scenarios.append((f"{state_line}\nRequest: {req}", target, "auto_dj"))
         else:
-            # Direct modal / atmospheric / ghost-like request across all 14 stations
+            # Direct modal / atmospheric / station scan across all 14 stations
             target = STATIONS[i % len(STATIONS)]
             modal_key = rng.choice(target["keys"])
             req = rng.choice(
