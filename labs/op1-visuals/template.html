@@ -1,0 +1,144 @@
+<!doctype html><html><head><meta charset="utf-8"><title>OP-F13 · parametric visuals</title>
+<style>
+:root{--blue:#2f6df6;--green:#22c55e;--white:#e9e9e9;--orange:#ff6a13;--bg:#0b0b0c;--body:#c9c9c4}
+*{box-sizing:border-box}body{margin:0;background:#d7d6d0;font:12px/1.3 ui-monospace,Menlo,monospace;color:#222;display:flex;justify-content:center;padding:28px}
+.device{background:linear-gradient(#e4e3de,#cfcec8);border-radius:14px;padding:22px;box-shadow:0 20px 50px #0004,inset 0 1px 0 #fff;width:1060px}
+.top{display:flex;gap:22px;align-items:stretch}
+.screen{flex:1;background:var(--bg);border-radius:6px;position:relative;aspect-ratio:16/9;overflow:hidden;box-shadow:inset 0 0 0 6px #1a1a1a,inset 0 0 30px #000}
+.screen svg{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:14px;right:14px;top:10px;display:flex;justify-content:space-between;color:#8a8a8a;font-size:11px;letter-spacing:.08em;pointer-events:none}
+.hud b{color:#fff;font-weight:400}.hud .vals span{margin-left:10px}
+.enc{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-content:center;width:230px}
+.knob{display:flex;flex-direction:column;align-items:center;gap:6px;user-select:none}
+.k{width:86px;height:86px;border-radius:50%;position:relative;cursor:ns-resize;background:radial-gradient(circle at 35% 30%,#fff9,#0000 45%),var(--c);box-shadow:0 6px 10px #0005,inset 0 -4px 8px #0004}
+.k::before{content:"";position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffffff55,#0000 60%),var(--c);box-shadow:inset 0 2px 3px #0005}
+.k i{position:absolute;left:50%;top:8px;width:4px;height:20px;margin-left:-2px;border-radius:2px;background:#0009;transform-origin:2px 35px}
+.knob label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#444}.knob output{font-size:11px}
+.row{display:flex;gap:18px;margin-top:20px;align-items:flex-start}
+.sliders{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px 22px;background:#c4c3bd;border-radius:8px;padding:14px}
+.sl label{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#333}
+input[type=range]{-webkit-appearance:none;width:100%;height:6px;background:#9e9d97;border-radius:3px;margin-top:8px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:26px;border-radius:3px;background:linear-gradient(#f4f4f1,#bdbcb6);box-shadow:0 2px 3px #0006}
+input[type=range]::-moz-range-thumb{width:16px;height:26px;border-radius:3px;background:#eee}
+.btns{display:grid;grid-template-columns:repeat(3,64px);gap:8px}
+.b{height:46px;border-radius:6px;border:0;background:linear-gradient(#f2f1ed,#cbcac4);box-shadow:0 3px 0 #9d9c96,0 4px 6px #0003;font:inherit;font-size:10px;letter-spacing:.08em;cursor:pointer;text-transform:uppercase}
+.b:active,.b.on{transform:translateY(2px);box-shadow:0 1px 0 #9d9c96}.b.on{color:var(--orange)}
+.keys{display:flex;gap:6px;margin-top:20px;flex-wrap:wrap}
+.key{width:72px;height:72px;border-radius:6px;background:linear-gradient(#f4f3ef,#d3d2cc);box-shadow:0 3px 0 #a3a29c,0 4px 8px #0003;cursor:pointer;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.key svg{width:52px;height:44px}.key span{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#555}
+.key.on{background:#222}.key.on span{color:var(--orange)}
+.foot{margin-top:14px;color:#666;font-size:10px;letter-spacing:.06em;display:flex;justify-content:space-between}
+</style></head><body>
+<div class="device">
+ <div class="top">
+  <div class="screen" id="screen"><div class="hud"><div><b id="name">TAPE</b> · F13 ESPRESSO · <span id="parts"></span></div><div class="vals" id="vals"></div></div></div>
+  <div class="enc" id="enc"></div>
+ </div>
+ <div class="row">
+  <div class="sliders" id="sliders"></div>
+  <div class="btns">
+   <button class="b on" id="bFill">fill</button><button class="b" id="bLine">line</button><button class="b" id="bDots">dots</button>
+   <button class="b" id="bRand">rand</button><button class="b on" id="bPlay">play</button><button class="b" id="bMirror">mirror</button>
+  </div>
+ </div>
+ <div class="keys" id="keys"></div>
+ <div class="foot"><span>drawings: F13 Espresso API (words → SVG) · every coloured part is one Espresso component</span><span>drag knobs up/down · scroll · keys 1–9 · space = play · r = random</span></div>
+</div>
+<script>
+const ART = __ART__;
+const PAL = ["#2f6df6","#22c55e","#e9e9e9","#ff6a13","#ffd400","#ff3d7f"];
+const NS = "http://www.w3.org/2000/svg";
+const P = {explode:.25,spin:.3,wobble:.35,hue:0, speed:.5,scale:.85,copies:1,width:.25,density:1,trail:0,palette:4};
+const ENC = [["explode","blue"],["spin","green"],["wobble","white"],["hue","orange"]];
+const SL = [["speed",0,1],["scale",.3,1.4],["copies",1,8,1],["width",0,1],["density",.1,1],["trail",0,.95],["palette",1,6,1]];
+let mode="fill", playing=true, mirror=false, cur=0, t=0, parts=[], stage;
+const screen=document.getElementById("screen");
+// encoders
+const enc=document.getElementById("enc");
+ENC.forEach(([p,c])=>{const d=document.createElement("div");d.className="knob";
+ d.innerHTML=`<div class="k" style="--c:var(--${c})"><i></i></div><label>${p}</label><output></output>`;enc.appendChild(d);
+ const k=d.querySelector(".k"),ind=d.querySelector("i"),out=d.querySelector("output");
+ const draw=()=>{ind.style.transform=`rotate(${-135+270*P[p]}deg)`;out.textContent=Math.round(P[p]*100)};
+ let y0=null,v0;k.onpointerdown=e=>{y0=e.clientY;v0=P[p];k.setPointerCapture(e.pointerId)};
+ k.onpointermove=e=>{if(y0===null)return;P[p]=Math.min(1,Math.max(0,v0+(y0-e.clientY)/200));draw()};
+ k.onpointerup=()=>y0=null;k.onwheel=e=>{e.preventDefault();P[p]=Math.min(1,Math.max(0,P[p]-e.deltaY/1500));draw()};
+ d._draw=draw;draw();});
+// sliders
+const sl=document.getElementById("sliders");
+SL.forEach(([p,a,b,st])=>{const d=document.createElement("div");d.className="sl";
+ d.innerHTML=`<label>${p}<output>${P[p]}</output></label><input type=range min=${a} max=${b} step=${st||.01} value=${P[p]}>`;
+ const i=d.querySelector("input"),o=d.querySelector("output");i.oninput=()=>{P[p]=+i.value;o.textContent=(+i.value).toFixed(st?0:2);if(p=="copies"||p=="density")build()};
+ d._set=v=>{i.value=v;i.oninput()};sl.appendChild(d)});
+// keys
+const keys=document.getElementById("keys");
+ART.forEach((a,i)=>{const k=document.createElement("div");k.className="key";k.innerHTML=a.svg.replace("<svg",'<svg preserveAspectRatio="xMidYMid meet"')+`<span>${i+1} ${a.name}</span>`;
+ k.onclick=()=>select(i);keys.appendChild(k)});
+function select(i){cur=i;[...keys.children].forEach((k,j)=>k.classList.toggle("on",j==i));document.getElementById("name").textContent=ART[i].name.toUpperCase();build()}
+function build(){
+ screen.querySelector("svg")?.remove();
+ const doc=new DOMParser().parseFromString(ART[cur].svg,"image/svg+xml").documentElement;
+ stage=document.createElementNS(NS,"svg");stage.setAttribute("viewBox","-800 -450 1600 900");
+ const fade=document.createElementNS(NS,"rect");Object.entries({x:-800,y:-450,width:1600,height:900,fill:"#0b0b0c"}).forEach(([k,v])=>fade.setAttribute(k,v));fade.id="fade";stage.appendChild(fade);
+ screen.prepend(stage);
+ const vb=doc.getAttribute("viewBox").split(/[ ,]+/).map(Number);
+ let comps=[...doc.querySelectorAll("g[data-component-id]")];
+ if(!comps.length)comps=[...doc.querySelectorAll("path,circle,rect,ellipse,polygon")];
+ comps=comps.filter((_,i)=>(i*0.618)%1<P.density+1e-9||comps.length<4);
+ parts=[];
+ const nC=Math.round(P.copies);
+ for(let c=0;c<nC;c++){
+  const copy=document.createElementNS(NS,"g");copy.dataset.copy=c;stage.appendChild(copy);
+  const fit=document.createElementNS(NS,"g");const s=Math.min(1400/vb[2],760/vb[3]);
+  fit.setAttribute("transform",`scale(${s}) translate(${-vb[0]-vb[2]/2} ${-vb[1]-vb[3]/2})`);copy.appendChild(fit);
+  comps.forEach((g,i)=>{const n=document.importNode(g,true);n.querySelectorAll("text").forEach(t=>t.remove());
+   const w=document.createElementNS(NS,"g");w.appendChild(n);fit.appendChild(w);
+   if(c==0){const bb=n.getBBox();parts.push({i,cx:bb.x+bb.width/2,cy:bb.y+bb.height/2,el:[w],seed:Math.sin(i*91.7)*43758%1,ccx:vb[0]+vb[2]/2,ccy:vb[1]+vb[3]/2,size:Math.hypot(bb.width,bb.height)})}
+   else parts[i]&&parts[i].el.push(w)});
+ }
+ document.getElementById("parts").textContent=parts.length+" PARTS";
+ style();
+}
+function style(){
+ const nP=Math.round(P.palette);
+ parts.forEach((p,i)=>p.el.forEach(w=>{
+  const col=PAL[(i+Math.floor(P.hue*nP*4))%nP];
+  w.querySelectorAll("path,circle,rect,ellipse,polygon,line,polyline").forEach(s=>{
+   if(mode=="fill"){s.setAttribute("fill",col);s.setAttribute("stroke","none");s.removeAttribute("stroke-dasharray")}
+   else{s.setAttribute("fill","none");s.setAttribute("stroke",col);s.setAttribute("stroke-width",1+P.width*12);s.setAttribute("stroke-linecap","round");
+    if(mode=="dots")s.setAttribute("stroke-dasharray",`0 ${6+P.width*30}`);else s.removeAttribute("stroke-dasharray")}
+   s.setAttribute("fill-rule","evenodd")});
+  w.querySelectorAll("g[fill]").forEach(g=>g.removeAttribute("fill"));
+ }));
+}
+let lastHue=-1,lastW=-1,lastPal=-1;
+function frame(){
+ if(playing)t+=0.016*(0.1+P.speed*3);
+ if(P.hue!=lastHue||P.width!=lastW||P.palette!=lastPal){style();lastHue=P.hue;lastW=P.width;lastPal=P.palette}
+ const fade=document.getElementById("fade");if(fade)fade.setAttribute("fill-opacity",1-P.trail*0.9);
+ const nC=Math.round(P.copies);
+ parts.forEach((p,i)=>{
+  const dx=p.cx-p.ccx,dy=p.cy-p.ccy,d=Math.hypot(dx,dy)||1;
+  const ex=P.explode*(0.6+0.8*Math.abs(p.seed))*(300+p.size*.2);
+  const wob=P.wobble*40*Math.sin(t*2+i*1.7);
+  const tx=dx/d*ex+wob*Math.cos(i), ty=dy/d*ex+wob*Math.sin(i*1.3)+P.wobble*20*Math.cos(t*3+i);
+  const rot=P.spin*360*Math.sin(t*0.5+p.seed*6)*(i%2?1:-1);
+  const sc=1+P.wobble*0.25*Math.sin(t*4+i);
+  p.el.forEach(w=>w.setAttribute("transform",`translate(${tx} ${ty}) rotate(${rot} ${p.cx} ${p.cy}) translate(${p.cx} ${p.cy}) scale(${sc}) translate(${-p.cx} ${-p.cy})`));
+ });
+ stage&&[...stage.querySelectorAll("g[data-copy]")].forEach(g=>{const c=+g.dataset.copy;
+  const a=nC>1?c/nC*360+t*10*P.spin:0, r=nC>1?220*P.scale:0, s=P.scale/(nC>1?Math.sqrt(nC)*0.8:1);
+  g.setAttribute("transform",`rotate(${a}) translate(0 ${-r}) scale(${mirror&&c%2?-s:s} ${s})`)});
+ document.getElementById("vals").innerHTML=ENC.map(([p,c])=>`<span style="color:var(--${c})">${p.slice(0,3).toUpperCase()} ${Math.round(P[p]*100)}</span>`).join("");
+ requestAnimationFrame(frame);
+}
+const setMode=m=>{mode=m;["Fill","Line","Dots"].forEach(x=>document.getElementById("b"+x).classList.toggle("on",x.toLowerCase()==m));style()};
+bFill.onclick=()=>setMode("fill");bLine.onclick=()=>setMode("line");bDots.onclick=()=>setMode("dots");
+bPlay.onclick=()=>{playing=!playing;bPlay.classList.toggle("on",playing)};
+bMirror.onclick=()=>{mirror=!mirror;bMirror.classList.toggle("on",mirror)};
+function rand(){ENC.forEach(([p],j)=>{P[p]=Math.random();enc.children[j]._draw()});
+ [...sl.children].forEach((d,j)=>{const [p,a,b,st]=SL[j];let v=a+Math.random()*(b-a);if(st)v=Math.round(v);if(p=="copies")v=Math.random()<.5?1:v;d._set(v)});
+ setMode(["fill","line","dots"][Math.floor(Math.random()*3)])}
+bRand.onclick=rand;
+onkeydown=e=>{if(e.key==" "){e.preventDefault();bPlay.click()}else if(e.key=="r")rand();else if(+e.key>=1&&+e.key<=ART.length)select(+e.key-1)};
+select(0);frame();
+</script></body></html>

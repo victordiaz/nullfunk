@@ -1,0 +1,115 @@
+[
+ {
+  "name": "house_solar",
+  "request": "a detached family house with solar panels on the roof and a heat pump beside it",
+  "opts": {
+   "labels": true,
+   "photo": true
+  },
+  "ok": true,
+  "photo": true,
+  "seconds": 36.6
+ },
+ {
+  "name": "heatpump_de",
+  "request": "an air source heat pump outdoor unit",
+  "opts": {
+   "labels": true,
+   "language": "de"
+  },
+  "ok": true,
+  "photo": false,
+  "seconds": 44.0
+ },
+ {
+  "name": "heatpump_diagram",
+  "request": "diagram of how an air source heat pump works",
+  "opts": {
+   "photo": true
+  },
+  "ok": true,
+  "photo": true,
+  "seconds": 6.9
+ },
+ {
+  "name": "fusebox",
+  "request": "a residential electrical fuse box, door open",
+  "opts": {
+   "labels": true
+  },
+  "ok": true,
+  "photo": false,
+  "seconds": 12.7
+ },
+ {
+  "name": "sitevisit_flow",
+  "request": "flowchart of a solar installer site visit: arrive, photograph roof, check roof orientation, measure roof area, inspect fuse box, check meter, note shading, customer sign-off",
+  "opts": {},
+  "ok": true,
+  "photo": false,
+  "seconds": 2.1
+ },
+ {
+  "name": "roof_pie",
+  "request": "donut chart of roof area by orientation: South 42, East 18, West 22, North 18",
+  "opts": {},
+  "ok": true,
+  "photo": false,
+  "seconds": 1.5
+ },
+ {
+  "name": "berlin_map",
+  "request": "map of Berlin with the TV Tower, Brandenburg Gate and Tempelhof Field marked",
+  "opts": {},
+  "ok": true,
+  "photo": false,
+  "seconds": 5.5
+ },
+ {
+  "name": "energy_line",
+  "request": "line chart of a home's solar output by hour: 6h 0, 8h 1.2, 10h 3.1, 12h 4.4, 14h 4.0, 16h 2.6, 18h 0.9, 20h 0",
+  "opts": {},
+  "ok": true,
+  "photo": false,
+  "seconds": 1.8
+ },
+ {
+  "name": "robot_photo",
+  "request": "a friendly toy robot",
+  "opts": {
+   "photo": true,
+   "labels": true
+  },
+  "ok": true,
+  "photo": true,
+  "seconds": 14.2
+ },
+ {
+  "name": "synth",
+  "request": "a modular synthesizer with patch cables",
+  "opts": {
+   "labels": true
+  },
+  "ok": true,
+  "photo": false,
+  "seconds": 16.5
+ },
+ {
+  "name": "ear",
+  "request": "the human ear, labelled",
+  "opts": {
+   "photo": true
+  },
+  "ok": true,
+  "photo": true,
+  "seconds": 2.5
+ },
+ {
+  "name": "dream_mindmap",
+  "request": "mind map of a dream: falling, a red door, my grandmother, the sea, being late for an exam",
+  "opts": {},
+  "ok": true,
+  "photo": false,
+  "seconds": 1.8
+ }
+]

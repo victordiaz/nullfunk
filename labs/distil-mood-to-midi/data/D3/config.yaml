@@ -1,0 +1,81 @@
+base:
+  llm_num_parallel_requests: 32
+  student_model_name: Qwen3.5-2B
+  task: question-answering
+  teacher_model_name: zai.glm-5.3-low-thinking
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+synthgen:
+  mutators:
+  - name: mood
+    target_distribution:
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.1
+    - 0.2
+    - 0.1
+    values:
+    - an energized or excited mood
+    - a calm, relaxed or lazy mood
+    - a sad, melancholic or nostalgic mood
+    - an anxious, tense or angry mood
+    - a happy, playful or in-love mood
+    - a mixed mood, such as tired but hopeful
+  - name: situation
+    target_distribution:
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    values:
+    - walking or running in the street
+    - 'at home: cooking, cleaning, in bed or at a window'
+    - 'travelling: on a train, bus, plane or driving'
+    - 'outdoors in nature: beach, forest, mountain, park'
+    - "working, studying or at a party or caf\xE9"
+  - name: style
+    target_distribution:
+    - 0.2222222222222222
+    - 0.3333333333333333
+    - 0.2222222222222222
+    - 0.2222222222222222
+    values:
+    - a short phrase, under 12 words
+    - one or two casual sentences that mention the weather
+    - a longer, rambling description of three or four sentences
+    - names a genre or an artist they want, such as drum and bass, techno or metal
+  - name: genre
+    target_distribution:
+    - 0.125
+    - 0.125
+    - 0.125
+    - 0.125
+    - 0.125
+    - 0.125
+    - 0.125
+    - 0.125
+    values:
+    - drum and bass or jungle
+    - techno, house or trance
+    - synthwave, electro or synth-pop
+    - metal, rock or punk
+    - lo-fi hip hop, trap or boom bap
+    - funk, disco or reggae
+    - jazz, bossa nova or blues
+    - ambient, cinematic or classical piano
+  output_is_json: true
+  train_generation_target: 300
+  validation_instructions: Reject the example if the output is not a JSON object with
+    the keys of the task description, if any note is not [pitch, start_beat, duration_beats,
+    velocity] with pitch and velocity 0-127, if any note ends after bars times beats
+    per bar, if drums are not on channel 9, if there is no melody track, if the melody
+    is mostly outside the stated key, or if tempo, key and instruments plainly do
+    not fit the description.
+trace_processing:
+  teacher_model_name: zai.glm-5.3-low-thinking
+tuning:
+  num_train_epochs: 2
+  rlvr_llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+  rlvr_reward_metric: llm-judge-reference-free
