@@ -1,7 +1,10 @@
 //! Real-time Ableton Live-inspired audio engine:
-//! multi-track session, clip launcher (bar-quantized or immediate), polyphonic synths,
-//! WAV sampler, per-track resonant low-pass filters, master tempo-synced stereo delay,
-//! and live audio output via `cpal`.
+//! - Low-latency zero-allocation stereo audio callback via `cpal`
+//! - PolyBLEP anti-aliased oscillators + per-voice resonant 2-pole filter envelopes
+//! - Real studio CC0 WAV drum kits (TR-909, TR-808, LinnDrum, Cassette Lo-Fi) + pitched sampler
+//! - Automatic kick-triggered sidechain ducking for club glue
+//! - Per-track resonant SVF filter + tempo-synced ping-pong dub delay + stereo Schroeder reverb
+//! - Bar-quantized or immediate Ableton-style clip launcher
 
 use anyhow::{Context, Result, anyhow, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -11,12 +14,14 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use super::generator::{LiveGenre, TrackRole, generate_role_clip};
 use super::sampler::{SampleBank, SampleData, SampleInfo};
 use super::synth::{SAMPLE_RATE, midi_to_hz};
 use crate::schema::{Instrument, MusicPattern, NoteEvent, Track};
 
 const MAX_VOICES: usize = 64;
-const MAX_DELAY_SAMPLES: usize = 48_000 * 2; // 2 seconds max stereo delay buffer
+const MAX_TRACKS_LIVE: usize = 16;
+const MAX_DELAY_SAMPLES: usize = 48_000 * 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -104,7 +109,7 @@ struct StereoSvf {
 }
 
 impl StereoSvf {
-    /// Chamberlin 2-pole State Variable Filter (low-pass output, stereo).
+    #[inline]
     fn process(
         &mut self,
         in_l: f32,
@@ -113,24 +118,43 @@ impl StereoSvf {
         resonance: f32,
         sr: f32,
     ) -> (f32, f32) {
-        let clamped_hz = cutoff_hz.clamp(60.0, (sr * 0.42).min(18_000.0));
-        let f = (2.0 * (PI * clamped_hz / sr).sin()).clamp(0.001, 1.4);
-        let q = (1.0 - resonance.clamp(0.0, 0.92)).max(0.08);
+        let clamped_hz = cutoff_hz.clamp(50.0, (sr * 0.40).min(16_500.0));
+        let f = (2.0 * (PI * clamped_hz / sr).sin()).clamp(0.001, 1.35);
+        let q = (1.0 - resonance.clamp(0.0, 0.90)).max(0.10);
 
         self.low_l += f * self.band_l;
         let high_l = in_l - self.low_l - q * self.band_l;
         self.band_l += f * high_l;
-        self.low_l = self.low_l.clamp(-4.0, 4.0);
-        self.band_l = self.band_l.clamp(-4.0, 4.0);
+        self.low_l = self.low_l.clamp(-3.5, 3.5);
+        self.band_l = self.band_l.clamp(-3.5, 3.5);
 
         self.low_r += f * self.band_r;
         let high_r = in_r - self.low_r - q * self.band_r;
         self.band_r += f * high_r;
-        self.low_r = self.low_r.clamp(-4.0, 4.0);
-        self.band_r = self.band_r.clamp(-4.0, 4.0);
+        self.low_r = self.low_r.clamp(-3.5, 3.5);
+        self.band_r = self.band_r.clamp(-3.5, 3.5);
 
         (self.low_l, self.low_r)
     }
+}
+
+/// PolyBLEP anti-aliasing correction for band-limited saw/square oscillators.
+#[inline]
+fn polyblep(t: f32, dt: f32) -> f32 {
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn blep_saw(phase: f32, dt: f32) -> f32 {
+    (2.0 * phase - 1.0) - polyblep(phase, dt)
 }
 
 #[derive(Debug, Clone)]
@@ -146,7 +170,8 @@ pub struct LiveTrack {
     pub filter_cutoff: f32,
     pub filter_resonance: f32,
     pub delay_send: f32,
-    /// Optional per-MIDI-pitch sample overrides for Drums tracks (e.g. 36 -> "kick-808").
+    pub reverb_send: f32,
+    pub sidechain_amount: f32,
     pub drum_kit: HashMap<u8, String>,
     pub clips: HashMap<String, Clip>,
     pub active_clip: Option<String>,
@@ -155,31 +180,84 @@ pub struct LiveTrack {
 }
 
 impl LiveTrack {
-    pub fn new(id: String, name: String, channel: u8, patch: SynthPatch) -> Self {
+    pub fn new_for_style(
+        id: String,
+        name: String,
+        channel: u8,
+        patch: SynthPatch,
+        style: &str,
+    ) -> Self {
         let mut drum_kit = HashMap::new();
         if matches!(patch, SynthPatch::Drums) {
-            drum_kit.insert(35, "kick-909".to_string());
-            drum_kit.insert(36, "kick-909".to_string());
-            drum_kit.insert(37, "rimshot".to_string());
-            drum_kit.insert(38, "snare-909".to_string());
-            drum_kit.insert(39, "clap-909".to_string());
-            drum_kit.insert(40, "snare-909".to_string());
-            drum_kit.insert(42, "hat-closed".to_string());
-            drum_kit.insert(44, "hat-closed".to_string());
-            drum_kit.insert(46, "hat-open".to_string());
+            let s = style.to_lowercase();
+            if s.contains("lofi") || s.contains("lo-fi") {
+                drum_kit.insert(35, "kick-lofi".to_string());
+                drum_kit.insert(36, "kick-lofi".to_string());
+                drum_kit.insert(37, "rimshot".to_string());
+                drum_kit.insert(38, "snare-lofi".to_string());
+                drum_kit.insert(39, "clap-808".to_string());
+                drum_kit.insert(40, "snare-lofi".to_string());
+                drum_kit.insert(42, "hat-lofi".to_string());
+                drum_kit.insert(44, "hat-lofi".to_string());
+                drum_kit.insert(46, "hat-open".to_string());
+            } else if s.contains("synth") || s.contains("wave") {
+                drum_kit.insert(35, "kick-linn".to_string());
+                drum_kit.insert(36, "kick-linn".to_string());
+                drum_kit.insert(37, "rimshot".to_string());
+                drum_kit.insert(38, "snare-linn".to_string());
+                drum_kit.insert(39, "clap-909".to_string());
+                drum_kit.insert(40, "snare-linn".to_string());
+                drum_kit.insert(42, "hat-closed".to_string());
+                drum_kit.insert(44, "hat-closed".to_string());
+                drum_kit.insert(46, "hat-open".to_string());
+            } else if s.contains("dnb") || s.contains("drum") {
+                drum_kit.insert(35, "kick-808".to_string());
+                drum_kit.insert(36, "kick-909-punch".to_string());
+                drum_kit.insert(37, "rimshot".to_string());
+                drum_kit.insert(38, "snare-909".to_string());
+                drum_kit.insert(39, "clap-808".to_string());
+                drum_kit.insert(42, "hat-closed".to_string());
+                drum_kit.insert(46, "hat-open".to_string());
+                drum_kit.insert(51, "ride-909".to_string());
+            } else {
+                // Classic Berlin Techno / Acid / House TR-909 kit
+                drum_kit.insert(35, "kick-909".to_string());
+                drum_kit.insert(36, "kick-909-punch".to_string());
+                drum_kit.insert(37, "rimshot".to_string());
+                drum_kit.insert(38, "snare-909".to_string());
+                drum_kit.insert(39, "clap-909".to_string());
+                drum_kit.insert(40, "snare-909".to_string());
+                drum_kit.insert(42, "hat-closed".to_string());
+                drum_kit.insert(44, "hat-closed".to_string());
+                drum_kit.insert(46, "hat-open".to_string());
+                drum_kit.insert(51, "ride-909".to_string());
+            }
         }
+
+        let (volume, cutoff, reso, delay_send, reverb_send, sidechain) = match &patch {
+            SynthPatch::Drums => (0.95, 16_500.0, 0.08, 0.04, 0.14, 0.0),
+            SynthPatch::AcidBass => (0.82, 2_200.0, 0.35, 0.06, 0.05, 0.38),
+            SynthPatch::SuperSaw => (0.64, 4_200.0, 0.22, 0.28, 0.30, 0.25),
+            SynthPatch::WarmPad => (0.58, 2_400.0, 0.14, 0.24, 0.48, 0.42),
+            SynthPatch::ElectricPiano => (0.72, 6_500.0, 0.10, 0.20, 0.34, 0.20),
+            SynthPatch::FmBell => (0.68, 7_500.0, 0.12, 0.32, 0.36, 0.15),
+            SynthPatch::Sampler { .. } => (0.80, 3_600.0, 0.22, 0.45, 0.40, 0.28),
+        };
+
         Self {
             id,
             name,
             channel: channel.min(15),
             patch,
-            volume: 0.85,
+            volume,
             pan: 0.0,
             mute: false,
             solo: false,
-            filter_cutoff: 16_000.0,
-            filter_resonance: 0.15,
-            delay_send: 0.12,
+            filter_cutoff: cutoff,
+            filter_resonance: reso,
+            delay_send,
+            reverb_send,
+            sidechain_amount: sidechain,
             drum_kit,
             clips: HashMap::new(),
             active_clip: None,
@@ -253,12 +331,13 @@ enum VoiceKind {
 
 #[derive(Debug, Clone)]
 struct Voice {
+    track_idx: usize,
     track_id: String,
     pitch: u8,
     velocity: f32,
     kind: VoiceKind,
-    phase1: f32,
-    phase2: f32,
+    phases: [f32; 5],
+    voice_filter: StereoSvf,
     age_sec: f32,
     gate_sec: Option<f32>,
     released: bool,
@@ -267,17 +346,19 @@ struct Voice {
 }
 
 impl Voice {
+    #[inline]
     fn is_done(&self) -> bool {
         match &self.kind {
             VoiceKind::Sample { data, pos, .. } => {
-                *pos >= data.len_frames() as f64 || (self.released && self.release_sec > 0.08)
+                *pos >= data.len_frames() as f64 || (self.released && self.release_sec > 0.09)
             }
-            VoiceKind::Synth(SynthPatch::Drums) => self.age_sec > 0.6,
-            VoiceKind::Synth(SynthPatch::WarmPad) => self.released && self.release_sec > 0.35,
-            VoiceKind::Synth(_) => self.released && self.release_sec > 0.14,
+            VoiceKind::Synth(SynthPatch::Drums) => self.age_sec > 0.55,
+            VoiceKind::Synth(SynthPatch::WarmPad) => self.released && self.release_sec > 0.45,
+            VoiceKind::Synth(_) => self.released && self.release_sec > 0.18,
         }
     }
 
+    #[inline]
     fn render_sample(&mut self, sr: f32) -> (f32, f32) {
         let dt = 1.0 / sr;
         if let Some(gate) = self.gate_sec
@@ -304,7 +385,7 @@ impl Voice {
                 let sample = data.sample_at(*pos).unwrap_or((0.0, 0.0));
                 *pos += *rate_ratio;
                 let rel_env = if self.released {
-                    (1.0 - self.release_sec / 0.08).max(0.0)
+                    (1.0 - self.release_sec / 0.09).max(0.0)
                 } else {
                     1.0
                 };
@@ -316,53 +397,94 @@ impl Voice {
                     (s, s)
                 }
                 SynthPatch::AcidBass => {
+                    // TB-303 / Moog-style PolyBLEP saw + sub sine + resonant filter envelope
                     let env =
-                        live_adsr(t, self.released, self.release_sec, 0.003, 0.09, 0.62, 0.06);
-                    self.phase1 = (self.phase1 + freq / sr).fract();
-                    self.phase2 = (self.phase2 + (freq * 0.5) / sr).fract();
-                    let saw = 2.0 * self.phase1 - 1.0;
-                    let sub = (TAU * self.phase2).sin();
-                    let out = (0.58 * saw + 0.42 * sub) * env * vel * 0.48;
-                    (out, out)
+                        live_adsr(t, self.released, self.release_sec, 0.002, 0.14, 0.52, 0.07);
+                    let f_dt = freq / sr;
+                    let sub_dt = (freq * 0.5) / sr;
+                    self.phases[0] = (self.phases[0] + f_dt).fract();
+                    self.phases[1] = (self.phases[1] + sub_dt).fract();
+
+                    let saw = blep_saw(self.phases[0], f_dt);
+                    let sub = (TAU * self.phases[1]).sin();
+                    let raw = 0.62 * saw + 0.48 * sub;
+
+                    // Punchy exponential filter envelope
+                    let filt_env = (-t * 11.5).exp();
+                    let cutoff = (170.0 + filt_env * (1600.0 + vel * 2100.0)).clamp(120.0, 6500.0);
+                    let (fl, _) = self.voice_filter.process(raw, raw, cutoff, 0.46, sr);
+                    let warm = (fl * 1.45).tanh() * env * vel * 0.62;
+                    (warm, warm)
                 }
                 SynthPatch::SuperSaw => {
+                    // 5-voice stereo detuned PolyBLEP unison supersaw + warm filter envelope
                     let env =
-                        live_adsr(t, self.released, self.release_sec, 0.006, 0.07, 0.72, 0.10);
-                    self.phase1 = (self.phase1 + freq * 0.996 / sr).fract();
-                    self.phase2 = (self.phase2 + freq * 1.004 / sr).fract();
-                    let s1 = 2.0 * self.phase1 - 1.0;
-                    let s2 = 2.0 * self.phase2 - 1.0;
-                    let l = (0.65 * s1 + 0.35 * s2) * env * vel * 0.28;
-                    let r = (0.35 * s1 + 0.65 * s2) * env * vel * 0.28;
-                    (l, r)
+                        live_adsr(t, self.released, self.release_sec, 0.008, 0.12, 0.65, 0.14);
+                    const DETUNES: [f32; 5] = [0.9935, 0.9972, 1.0, 1.0028, 1.0065];
+                    const PAN_L: [f32; 5] = [0.85, 0.68, 0.50, 0.32, 0.15];
+                    let mut sum_l = 0.0f32;
+                    let mut sum_r = 0.0f32;
+                    for i in 0..5 {
+                        let inc = (freq * DETUNES[i]) / sr;
+                        self.phases[i] = (self.phases[i] + inc).fract();
+                        let s = blep_saw(self.phases[i], inc);
+                        sum_l += s * PAN_L[i];
+                        sum_r += s * (1.0 - PAN_L[i]);
+                    }
+                    sum_l *= 0.28;
+                    sum_r *= 0.28;
+
+                    let filt_env = (-t * 6.5).exp();
+                    let cutoff = (520.0 + filt_env * (2600.0 * vel)).clamp(300.0, 9000.0);
+                    let (fl, fr) = self.voice_filter.process(sum_l, sum_r, cutoff, 0.24, sr);
+                    (fl * env * vel * 0.52, fr * env * vel * 0.52)
                 }
                 SynthPatch::WarmPad => {
-                    let env =
-                        live_adsr(t, self.released, self.release_sec, 0.045, 0.20, 0.75, 0.30);
-                    self.phase1 = (self.phase1 + freq / sr).fract();
-                    self.phase2 = (self.phase2 + freq * 1.003 / sr).fract();
-                    let a = (TAU * self.phase1).sin() + 0.22 * (TAU * 2.0 * self.phase1).sin();
-                    let b = (TAU * self.phase2).sin() + 0.22 * (TAU * 2.0 * self.phase2).sin();
-                    (a * env * vel * 0.22, b * env * vel * 0.22)
+                    // Analog Juno strings pad: slow attack, chorus LFO, soft low-pass
+                    let env = live_adsr(t, self.released, self.release_sec, 0.12, 0.35, 0.72, 0.42);
+                    let lfo = (TAU * 0.45 * t).sin() * 0.0025;
+                    let inc1 = (freq * (0.996 + lfo)) / sr;
+                    let inc2 = (freq * (1.004 - lfo)) / sr;
+                    let inc_sub = (freq * 0.5) / sr;
+                    self.phases[0] = (self.phases[0] + inc1).fract();
+                    self.phases[1] = (self.phases[1] + inc2).fract();
+                    self.phases[2] = (self.phases[2] + inc_sub).fract();
+
+                    let l =
+                        blep_saw(self.phases[0], inc1) * 0.45 + (TAU * self.phases[2]).sin() * 0.35;
+                    let r =
+                        blep_saw(self.phases[1], inc2) * 0.45 + (TAU * self.phases[2]).sin() * 0.35;
+                    let (fl, fr) = self
+                        .voice_filter
+                        .process(l, r, 1350.0 + vel * 650.0, 0.18, sr);
+                    (fl * env * vel * 0.36, fr * env * vel * 0.36)
                 }
                 SynthPatch::ElectricPiano => {
+                    // Warm Rhodes Mk1: sine fundamental + soft bell tine + subtle stereo tremolo
                     let env =
-                        live_adsr(t, self.released, self.release_sec, 0.004, 0.28, 0.35, 0.12);
-                    self.phase1 = (self.phase1 + freq / sr).fract();
-                    self.phase2 = (self.phase2 + (freq * 3.0) / sr).fract();
-                    let mod_amt = 1.4 * (-t * 11.0).exp();
-                    let fm = (TAU * self.phase1 + mod_amt * (TAU * self.phase2).sin()).sin();
-                    let out = fm * env * vel * 0.30;
-                    (out, out)
+                        live_adsr(t, self.released, self.release_sec, 0.004, 0.45, 0.28, 0.16);
+                    let inc = freq / sr;
+                    self.phases[0] = (self.phases[0] + inc).fract();
+                    self.phases[1] = (self.phases[1] + inc * 2.0).fract();
+                    self.phases[2] = (self.phases[2] + inc * 4.0).fract();
+
+                    let body = (TAU * self.phases[0]).sin();
+                    let tine = (TAU * self.phases[1]).sin() * 0.28 * (-t * 7.0).exp()
+                        + (TAU * self.phases[2]).sin() * 0.12 * vel * (-t * 16.0).exp();
+                    let raw = ((body + tine) * 1.15).tanh() * env * vel * 0.38;
+                    let trem = 0.85 + 0.15 * (TAU * 3.8 * t).sin();
+                    (raw * trem, raw * (1.7 - trem))
                 }
                 SynthPatch::FmBell => {
+                    // Clean musical pluck/marimba FM
                     let env =
-                        live_adsr(t, self.released, self.release_sec, 0.002, 0.35, 0.25, 0.14);
-                    self.phase1 = (self.phase1 + freq / sr).fract();
-                    self.phase2 = (self.phase2 + (freq * 2.756) / sr).fract();
-                    let mod_amt = 2.8 * (-t * 7.5).exp();
-                    let fm = (TAU * self.phase1 + mod_amt * (TAU * self.phase2).sin()).sin();
-                    let out = fm * env * vel * 0.28;
+                        live_adsr(t, self.released, self.release_sec, 0.002, 0.38, 0.18, 0.15);
+                    let inc = freq / sr;
+                    self.phases[0] = (self.phases[0] + inc).fract();
+                    self.phases[1] = (self.phases[1] + inc * 2.0).fract();
+                    let mod_idx = (1.8 * vel) * (-t * 10.0).exp();
+                    let fm = (TAU * self.phases[0] + mod_idx * (TAU * self.phases[1]).sin()).sin();
+                    let out = fm * env * vel * 0.36;
                     (out, out)
                 }
                 SynthPatch::Sampler { .. } => (0.0, 0.0),
@@ -371,6 +493,7 @@ impl Voice {
     }
 }
 
+#[inline]
 fn live_adsr(
     t: f32,
     released: bool,
@@ -390,7 +513,7 @@ fn live_adsr(
     };
     if released {
         let rel = (1.0 - release_sec / release.max(1e-5)).max(0.0);
-        base * rel
+        base * rel * rel
     } else {
         base
     }
@@ -401,22 +524,22 @@ fn render_drum_voice(pitch: u8, t: f32, seed: &mut u32) -> f32 {
     let noise = ((*seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0;
     match pitch {
         35 | 36 => {
-            let env = (-t * 14.0).exp();
-            let freq = 48.0 + 135.0 * (-t * 34.0).exp();
+            let env = (-t * 12.0).exp();
+            let freq = 46.0 + 145.0 * (-t * 36.0).exp();
             (TAU * freq * t).sin() * env * 0.85
         }
         38..=40 => {
-            let env = (-t * 22.0).exp();
-            let body = (TAU * 185.0 * t).sin() * 0.28;
-            (noise * 0.72 + body) * env * 0.58
+            let env = (-t * 20.0).exp();
+            let body = (TAU * 185.0 * t).sin() * 0.32;
+            (noise * 0.68 + body) * env * 0.56
         }
         _ => {
             let decay = if pitch == 46 || pitch == 51 {
-                11.0
+                10.5
             } else {
-                44.0
+                48.0
             };
-            noise * (-t * decay).exp() * 0.30
+            noise * (-t * decay).exp() * 0.28
         }
     }
 }
@@ -425,6 +548,8 @@ struct StereoDelay {
     buf_l: Vec<f32>,
     buf_r: Vec<f32>,
     write_idx: usize,
+    lp_l: f32,
+    lp_r: f32,
 }
 
 impl StereoDelay {
@@ -433,24 +558,119 @@ impl StereoDelay {
             buf_l: vec![0.0; MAX_DELAY_SAMPLES],
             buf_r: vec![0.0; MAX_DELAY_SAMPLES],
             write_idx: 0,
+            lp_l: 0.0,
+            lp_r: 0.0,
         }
     }
 
+    #[inline]
     fn process(&mut self, in_l: f32, in_r: f32, delay_samples: usize, feedback: f32) -> (f32, f32) {
         let d_l = delay_samples.clamp(64, MAX_DELAY_SAMPLES - 1);
         let d_r = ((delay_samples as f32 * 0.75) as usize).clamp(64, MAX_DELAY_SAMPLES - 1);
         let read_l = (self.write_idx + MAX_DELAY_SAMPLES - d_l) % MAX_DELAY_SAMPLES;
         let read_r = (self.write_idx + MAX_DELAY_SAMPLES - d_r) % MAX_DELAY_SAMPLES;
 
-        let wet_l = self.buf_l[read_l];
-        let wet_r = self.buf_r[read_r];
+        // Warm tape low-pass damping on feedback repeats
+        self.lp_l += 0.35 * (self.buf_l[read_l] - self.lp_l);
+        self.lp_r += 0.35 * (self.buf_r[read_r] - self.lp_r);
 
-        // Ping-pong cross feedback for lush Ableton-style dub delay
-        self.buf_l[self.write_idx] = (in_l + wet_r * feedback).clamp(-2.0, 2.0);
-        self.buf_r[self.write_idx] = (in_r + wet_l * feedback).clamp(-2.0, 2.0);
+        self.buf_l[self.write_idx] = (in_l + self.lp_r * feedback).clamp(-1.8, 1.8);
+        self.buf_r[self.write_idx] = (in_r + self.lp_l * feedback).clamp(-1.8, 1.8);
         self.write_idx = (self.write_idx + 1) % MAX_DELAY_SAMPLES;
 
-        (wet_l, wet_r)
+        (self.lp_l, self.lp_r)
+    }
+}
+
+/// Lightweight zero-allocation stereo Schroeder reverb (4 damped comb filters per channel).
+struct StereoReverb {
+    combs_l: [CombFilter; 4],
+    combs_r: [CombFilter; 4],
+}
+
+struct CombFilter {
+    buf: Vec<f32>,
+    idx: usize,
+    lp: f32,
+    feedback: f32,
+}
+
+impl CombFilter {
+    fn new(len: usize, feedback: f32) -> Self {
+        Self {
+            buf: vec![0.0; len.max(16)],
+            idx: 0,
+            lp: 0.0,
+            feedback,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f32) -> f32 {
+        let out = self.buf[self.idx];
+        self.lp += 0.28 * (out - self.lp);
+        self.buf[self.idx] = (input + self.lp * self.feedback).clamp(-1.8, 1.8);
+        self.idx += 1;
+        if self.idx >= self.buf.len() {
+            self.idx = 0;
+        }
+        out
+    }
+}
+
+impl StereoReverb {
+    fn new(sr: u32) -> Self {
+        let scale = sr as f32 / 44_100.0;
+        let s = |n: usize| ((n as f32 * scale) as usize).max(32);
+        Self {
+            combs_l: [
+                CombFilter::new(s(1557), 0.78),
+                CombFilter::new(s(1617), 0.77),
+                CombFilter::new(s(1491), 0.76),
+                CombFilter::new(s(1422), 0.75),
+            ],
+            combs_r: [
+                CombFilter::new(s(1580), 0.78),
+                CombFilter::new(s(1640), 0.77),
+                CombFilter::new(s(1514), 0.76),
+                CombFilter::new(s(1445), 0.75),
+            ],
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let mut l = 0.0f32;
+        let mut r = 0.0f32;
+        for c in &mut self.combs_l {
+            l += c.process(in_l);
+        }
+        for c in &mut self.combs_r {
+            r += c.process(in_r);
+        }
+        (l * 0.25, r * 0.25)
+    }
+}
+
+#[derive(Default)]
+struct DcBlocker {
+    x_l: f32,
+    y_l: f32,
+    x_r: f32,
+    y_r: f32,
+}
+
+impl DcBlocker {
+    #[inline]
+    fn process(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        const R: f32 = 0.996;
+        let y_l = in_l - self.x_l + R * self.y_l;
+        self.x_l = in_l;
+        self.y_l = y_l;
+        let y_r = in_r - self.x_r + R * self.y_r;
+        self.x_r = in_r;
+        self.y_r = y_r;
+        (y_l, y_r)
     }
 }
 
@@ -471,29 +691,38 @@ pub struct SessionState {
     pub sample_bank: SampleBank,
     voices: Vec<Voice>,
     delay: StereoDelay,
+    reverb: StereoReverb,
+    dc_blocker: DcBlocker,
+    sidechain_env: f32,
     voice_seed: u32,
+    pending_triggers: Vec<(usize, String, u8, u8, f32)>,
 }
 
 impl SessionState {
     pub fn new(sample_rate: u32) -> Self {
+        let sr = sample_rate.max(8_000);
         Self {
-            title: "Live Session".to_string(),
+            title: "Taktwerk Live".to_string(),
             style: "berlin-techno".to_string(),
             key: "F minor".to_string(),
-            sample_rate: sample_rate.max(8_000),
+            sample_rate: sr,
             playing: false,
-            bpm: 130.0,
-            swing: 0.0,
+            bpm: 134.0,
+            swing: 0.04,
             bars: 4,
             steps_per_bar: 16,
             step_accum_samples: 0.0,
             current_step: 0,
             just_started: true,
-            tracks: Vec::new(),
+            tracks: Vec::with_capacity(MAX_TRACKS_LIVE),
             sample_bank: SampleBank::with_builtin_samples(),
             voices: Vec::with_capacity(MAX_VOICES),
             delay: StereoDelay::new(),
+            reverb: StereoReverb::new(sr),
+            dc_blocker: DcBlocker::default(),
+            sidechain_env: 0.0,
             voice_seed: 0xA1B2_C3D4,
+            pending_triggers: Vec::with_capacity(32),
         }
     }
 
@@ -508,20 +737,32 @@ impl SessionState {
         self.style = pattern.style.clone();
         self.key = pattern.key.clone();
         self.bpm = f32::from(pattern.bpm.clamp(40, 240));
+        self.swing = LiveGenre::parse(&pattern.style).default_swing();
         self.bars = pattern.bars.clamp(1, 16);
         self.steps_per_bar = pattern.steps_per_bar.clamp(4, 32);
         self.tracks.clear();
         self.voices.clear();
+        self.sidechain_env = 0.0;
 
         for (idx, t) in pattern.tracks.iter().enumerate() {
-            let patch = SynthPatch::from_instrument(t.instrument);
-            let mut track = LiveTrack::new(t.name.clone(), t.name.clone(), t.channel, patch);
-            // Slight stereo spread for non-drum/non-bass tracks
-            if t.instrument != Instrument::Drums && t.instrument != Instrument::Bass {
-                track.pan = if idx % 2 == 0 { -0.18 } else { 0.18 };
-                track.delay_send = 0.22;
+            let patch = if t.name.to_lowercase().contains("dub-stab") {
+                SynthPatch::Sampler {
+                    sample_name: "dub-chord-stab".to_string(),
+                    pitched: true,
+                    root_pitch: 60,
+                }
             } else {
-                track.delay_send = 0.04;
+                SynthPatch::from_instrument(t.instrument)
+            };
+            let mut track = LiveTrack::new_for_style(
+                t.name.clone(),
+                t.name.clone(),
+                t.channel,
+                patch,
+                &pattern.style,
+            );
+            if t.instrument != Instrument::Drums && t.instrument != Instrument::Bass {
+                track.pan = if idx.is_multiple_of(2) { -0.22 } else { 0.22 };
             }
             let clip = Clip {
                 id: "main".to_string(),
@@ -601,9 +842,21 @@ impl SessionState {
         let Some(idx) = self.find_track_index(track_id) else {
             return false;
         };
-        let track = &self.tracks[idx];
+        self.trigger_note_on_idx(idx, pitch, velocity, gate_sec);
+        true
+    }
+
+    fn trigger_note_on_idx(&mut self, idx: usize, pitch: u8, velocity: u8, gate_sec: Option<f32>) {
+        let Some(track) = self.tracks.get(idx) else {
+            return;
+        };
         let vel = f32::from(velocity.clamp(1, 127)) / 127.0;
         let sr = self.sample_rate as f32;
+
+        // Trigger club sidechain ducking when kick fires on a drums track
+        if matches!(track.patch, SynthPatch::Drums) && (pitch == 35 || pitch == 36) && !track.mute {
+            self.sidechain_env = 1.0;
+        }
 
         let kind = match &track.patch {
             SynthPatch::Drums => {
@@ -642,24 +895,33 @@ impl SessionState {
             other => VoiceKind::Synth(other.clone()),
         };
 
+        // Monophonic re-trigger cleanup for AcidBass so bass notes stay punchy & clean
+        if matches!(track.patch, SynthPatch::AcidBass) {
+            for v in &mut self.voices {
+                if v.track_idx == idx && !v.released {
+                    v.released = true;
+                }
+            }
+        }
+
         if self.voices.len() >= MAX_VOICES {
             self.voices.remove(0);
         }
         self.voice_seed = self.voice_seed.wrapping_add(0x9E37_79B9);
         self.voices.push(Voice {
+            track_idx: idx,
             track_id: track.id.clone(),
             pitch: pitch.min(127),
             velocity: vel,
             kind,
-            phase1: 0.0,
-            phase2: 0.0,
+            phases: [0.0; 5],
+            voice_filter: StereoSvf::default(),
             age_sec: 0.0,
             gate_sec,
             released: false,
             release_sec: 0.0,
             noise_seed: self.voice_seed,
         });
-        true
     }
 
     pub fn trigger_note_off(&mut self, track_id: &str, pitch: u8) {
@@ -677,7 +939,6 @@ impl SessionState {
         let status = msg[0] & 0xF0;
         let channel = msg[0] & 0x0F;
 
-        // Find all tracks listening on this MIDI channel (or first track if channel 0 has no match)
         let matching_ids: Vec<String> = self
             .tracks
             .iter()
@@ -713,12 +974,14 @@ impl SessionState {
                     match cc {
                         7 => track.volume = norm * 1.25,
                         10 => track.pan = norm * 2.0 - 1.0,
-                        71 => track.filter_resonance = norm * 0.9,
+                        71 => track.filter_resonance = norm * 0.88,
                         74 => {
-                            // Exponential cutoff mapping 80 Hz .. 18000 Hz
-                            track.filter_cutoff = 80.0 * (18_000.0_f32 / 80.0).powf(norm);
+                            track.filter_cutoff = 80.0 * (16_500.0_f32 / 80.0).powf(norm);
                         }
-                        91 => track.delay_send = norm * 0.8,
+                        91 => {
+                            track.delay_send = norm * 0.8;
+                            track.reverb_send = norm * 0.75;
+                        }
                         _ => {}
                     }
                 }
@@ -729,8 +992,7 @@ impl SessionState {
 
     fn trigger_step(&mut self, step: u16) {
         let spb = u16::from(self.steps_per_bar.max(4));
-        let is_bar_boundary = step.is_multiple_of(spb);
-        if is_bar_boundary {
+        if step.is_multiple_of(spb) {
             for track in &mut self.tracks {
                 if let Some(queued) = track.queued_clip.take() {
                     track.active_clip = queued;
@@ -739,9 +1001,9 @@ impl SessionState {
         }
 
         let sec_per_step = (60.0 / self.bpm.clamp(40.0, 240.0)) * 4.0 / f32::from(spb);
-        let mut to_trigger: Vec<(String, u8, u8, f32)> = Vec::new();
+        self.pending_triggers.clear();
 
-        for track in &self.tracks {
+        for (idx, track) in self.tracks.iter().enumerate() {
             let Some(clip_id) = &track.active_clip else {
                 continue;
             };
@@ -752,27 +1014,35 @@ impl SessionState {
             let local_step = step % clip_len;
             for note in &clip.notes {
                 if note.step == local_step {
-                    let gate = f32::from(note.duration_steps.max(1)) * sec_per_step * 0.92;
-                    to_trigger.push((track.id.clone(), note.pitch, note.velocity, gate));
+                    let gate = f32::from(note.duration_steps.max(1)) * sec_per_step * 0.90;
+                    self.pending_triggers.push((
+                        idx,
+                        track.id.clone(),
+                        note.pitch,
+                        note.velocity,
+                        gate,
+                    ));
                 }
             }
         }
 
-        for (tid, pitch, vel, gate) in to_trigger {
-            self.trigger_note_on(&tid, pitch, vel, Some(gate));
+        let count = self.pending_triggers.len();
+        for i in 0..count {
+            let (idx, _, pitch, vel, gate) = self.pending_triggers[i];
+            self.trigger_note_on_idx(idx, pitch, vel, Some(gate));
         }
     }
 
-    /// Render `frames` stereo frames into interleaved `[L, R, L, R, ...]` output buffer.
+    /// Zero-allocation real-time stereo audio render loop.
     pub fn process_stereo_buffer(&mut self, out: &mut [f32]) {
         let sr = self.sample_rate as f32;
         let frames = out.len() / 2;
         let samples_per_step = self.samples_per_step();
         let total_steps = u16::from(self.bars.max(1)) * u16::from(self.steps_per_bar.max(4));
         let any_solo = self.tracks.iter().any(|t| t.solo);
-
-        // Dotted-eighth delay time synced to BPM
+        let track_count = self.tracks.len().min(MAX_TRACKS_LIVE);
         let delay_samples = ((60.0 / self.bpm.clamp(40.0, 240.0)) * 0.75 * sr) as usize;
+        let sc_decay = (-1.0 / (0.14 * sr)).exp();
 
         for frame in 0..frames {
             if self.playing {
@@ -781,7 +1051,6 @@ impl SessionState {
                     self.trigger_step(self.current_step);
                 }
                 self.step_accum_samples += 1.0;
-                // Apply subtle swing to odd 16th steps
                 let swing_mult = if self.current_step.is_multiple_of(2) {
                     1.0 + f64::from(self.swing.clamp(0.0, 0.45)) * 0.5
                 } else {
@@ -795,26 +1064,30 @@ impl SessionState {
                 }
             }
 
-            // Accumulate voices per track
-            let mut track_mix: Vec<(f32, f32)> = vec![(0.0, 0.0); self.tracks.len()];
+            self.sidechain_env *= sc_decay;
+
+            // Fixed stack array: ZERO heap allocation per audio sample!
+            let mut track_mix = [(0.0f32, 0.0f32); MAX_TRACKS_LIVE];
             for voice in &mut self.voices {
                 let (vl, vr) = voice.render_sample(sr);
-                if let Some(tidx) = self.tracks.iter().position(|t| t.id == voice.track_id) {
-                    track_mix[tidx].0 += vl;
-                    track_mix[tidx].1 += vr;
+                if voice.track_idx < track_count {
+                    track_mix[voice.track_idx].0 += vl;
+                    track_mix[voice.track_idx].1 += vr;
                 }
             }
             self.voices.retain(|v| !v.is_done());
 
             let mut master_l = 0.0f32;
             let mut master_r = 0.0f32;
-            let mut send_l = 0.0f32;
-            let mut send_r = 0.0f32;
+            let mut delay_in_l = 0.0f32;
+            let mut delay_in_r = 0.0f32;
+            let mut rev_in_l = 0.0f32;
+            let mut rev_in_r = 0.0f32;
 
-            for (idx, track) in self.tracks.iter_mut().enumerate() {
+            for (idx, track) in self.tracks.iter_mut().take(track_count).enumerate() {
                 let audible = if any_solo { track.solo } else { !track.mute };
                 let (raw_l, raw_r) = track_mix[idx];
-                let (filt_l, filt_r) = if track.filter_cutoff < 15_500.0 {
+                let (filt_l, filt_r) = if track.filter_cutoff < 15_800.0 {
                     track.filter.process(
                         raw_l,
                         raw_r,
@@ -830,22 +1103,34 @@ impl SessionState {
                     continue;
                 }
 
-                // Constant-power pan
+                // Sidechain ducking for club glue
+                let duck = 1.0 - (self.sidechain_env * track.sidechain_amount).clamp(0.0, 0.65);
                 let pan_angle = (track.pan.clamp(-1.0, 1.0) + 1.0) * 0.5 * FRAC_PI_2;
-                let gain_l = pan_angle.cos() * track.volume;
-                let gain_r = pan_angle.sin() * track.volume;
+                let gain_l = pan_angle.cos() * track.volume * duck;
+                let gain_r = pan_angle.sin() * track.volume * duck;
                 let tl = filt_l * gain_l;
                 let tr = filt_r * gain_r;
 
                 master_l += tl;
                 master_r += tr;
-                send_l += tl * track.delay_send;
-                send_r += tr * track.delay_send;
+                delay_in_l += tl * track.delay_send;
+                delay_in_r += tr * track.delay_send;
+                rev_in_l += tl * track.reverb_send;
+                rev_in_r += tr * track.reverb_send;
             }
 
-            let (wet_l, wet_r) = self.delay.process(send_l, send_r, delay_samples, 0.36);
-            out[frame * 2] = ((master_l + wet_l * 0.45) * 0.72).tanh();
-            out[frame * 2 + 1] = ((master_r + wet_r * 0.45) * 0.72).tanh();
+            let (del_l, del_r) = self
+                .delay
+                .process(delay_in_l, delay_in_r, delay_samples, 0.34);
+            let (rev_l, rev_r) = self.reverb.process(rev_in_l, rev_in_r);
+
+            let mix_l = master_l + del_l * 0.42 + rev_l * 0.34;
+            let mix_r = master_r + del_r * 0.42 + rev_r * 0.34;
+            let (dc_l, dc_r) = self.dc_blocker.process(mix_l, mix_r);
+
+            // Warm master bus limiter
+            out[frame * 2] = (dc_l * 0.78).tanh();
+            out[frame * 2 + 1] = (dc_r * 0.78).tanh();
         }
     }
 
@@ -917,8 +1202,6 @@ pub struct LiveEngine {
 }
 
 impl LiveEngine {
-    /// Start the live audio engine. If `enable_audio` is true, opens the default stereo output
-    /// device via `cpal`; if audio hardware is unavailable, logs to stderr and falls back cleanly.
     pub fn start(enable_audio: bool) -> Self {
         if !enable_audio {
             return Self {
@@ -1011,6 +1294,68 @@ impl LiveEngine {
         Ok(())
     }
 
+    /// Create and immediately queue a brand-new genre-authentic track on the fly!
+    pub fn add_genre_track(
+        &self,
+        genre: LiveGenre,
+        role: TrackRole,
+        key: Option<&str>,
+        seed: u64,
+        quantize: LaunchQuantize,
+    ) -> Result<String> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        if guard.tracks.len() >= MAX_TRACKS_LIVE {
+            bail!("maximum of {MAX_TRACKS_LIVE} tracks reached");
+        }
+        let active_key = key.unwrap_or(&guard.key).to_string();
+        let bars = guard.bars.clamp(1, 4);
+        let clip = generate_role_clip(genre, role, &active_key, bars, seed);
+
+        let base = format!("{:?}", role).to_lowercase();
+        let mut id = format!("{base}-{}", guard.tracks.len() + 1);
+        while guard.find_track_index(&id).is_some() {
+            id.push('x');
+        }
+        let ch = if role == TrackRole::Drums {
+            9
+        } else {
+            (guard.tracks.len() as u8) % 9
+        };
+        let mut track = LiveTrack::new_for_style(
+            id.clone(),
+            id.clone(),
+            ch,
+            role.default_patch(genre),
+            genre.as_str(),
+        );
+        if role != TrackRole::Drums && role != TrackRole::Bass {
+            track.pan = if guard.tracks.len().is_multiple_of(2) {
+                -0.25
+            } else {
+                0.25
+            };
+        }
+        let clip_id = clip.id.clone();
+        track.clips.insert(clip_id.clone(), clip);
+        match quantize {
+            LaunchQuantize::Immediate => {
+                track.active_clip = Some(clip_id);
+            }
+            LaunchQuantize::Bar => {
+                if guard.playing {
+                    track.queued_clip = Some(Some(clip_id));
+                } else {
+                    track.active_clip = Some(clip_id);
+                }
+            }
+        }
+        guard.tracks.push(track);
+        Ok(id)
+    }
+
     pub fn create_track(
         &self,
         id: String,
@@ -1028,10 +1373,13 @@ impl LiveEngine {
         if guard.find_track_index(&id).is_some() {
             bail!("track '{id}' already exists");
         }
-        if guard.tracks.len() >= 16 {
-            bail!("maximum of 16 tracks reached");
+        if guard.tracks.len() >= MAX_TRACKS_LIVE {
+            bail!("maximum of {MAX_TRACKS_LIVE} tracks reached");
         }
-        guard.tracks.push(LiveTrack::new(id, name, channel, patch));
+        let style = guard.style.clone();
+        guard
+            .tracks
+            .push(LiveTrack::new_for_style(id, name, channel, patch, &style));
         Ok(())
     }
 
@@ -1045,6 +1393,13 @@ impl LiveEngine {
         };
         let removed_id = guard.tracks.remove(idx).id;
         guard.voices.retain(|v| v.track_id != removed_id);
+        // Re-index remaining voices after track removal
+        let ids: Vec<String> = guard.tracks.iter().map(|t| t.id.clone()).collect();
+        for v in &mut guard.voices {
+            if let Some(new_idx) = ids.iter().position(|tid| tid == &v.track_id) {
+                v.track_idx = new_idx;
+            }
+        }
         Ok(())
     }
 
@@ -1086,7 +1441,7 @@ impl LiveEngine {
             track.filter_cutoff = c.clamp(60.0, 18_000.0);
         }
         if let Some(r) = filter_resonance {
-            track.filter_resonance = r.clamp(0.0, 0.92);
+            track.filter_resonance = r.clamp(0.0, 0.90);
         }
         if let Some(d) = delay_send {
             track.delay_send = d.clamp(0.0, 0.85);
@@ -1228,19 +1583,53 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
     let sample_rate = default_cfg.sample_rate().0;
     let channels = default_cfg.channels() as usize;
     let state = Arc::new(Mutex::new(SessionState::new(sample_rate)));
-    let state_cb = Arc::clone(&state);
 
+    // Prefer low-latency 256-frame buffer (~5.8ms), falling back cleanly if unsupported
+    let base_config: cpal::StreamConfig = default_cfg.clone().into();
+    let mut low_lat_config = base_config.clone();
+    low_lat_config.buffer_size = cpal::BufferSize::Fixed(256);
+
+    let stream = build_stream_with_config(
+        &device,
+        default_cfg.sample_format(),
+        &low_lat_config,
+        channels,
+        Arc::clone(&state),
+    )
+    .or_else(|_| {
+        build_stream_with_config(
+            &device,
+            default_cfg.sample_format(),
+            &base_config,
+            channels,
+            Arc::clone(&state),
+        )
+    })?;
+
+    stream
+        .play()
+        .context("failed to start audio output stream")?;
+    Ok((state, stream))
+}
+
+fn build_stream_with_config(
+    device: &cpal::Device,
+    sample_format: cpal::SampleFormat,
+    config: &cpal::StreamConfig,
+    channels: usize,
+    state_cb: Arc<Mutex<SessionState>>,
+) -> Result<cpal::Stream> {
     let err_fn = |err| eprintln!("[cpal-audio] stream error: {err}");
 
-    let stream = match default_cfg.sample_format() {
+    let stream = match sample_format {
         cpal::SampleFormat::F32 => {
-            let mut stereo_scratch = Vec::new();
+            let mut stereo_scratch = Vec::with_capacity(2048);
             device.build_output_stream(
-                &default_cfg.into(),
+                config,
                 move |data: &mut [f32], _| {
                     let frames = data.len() / channels.max(1);
                     stereo_scratch.resize(frames * 2, 0.0);
-                    if let Ok(mut guard) = state_cb.try_lock() {
+                    if let Ok(mut guard) = state_cb.lock() {
                         guard.process_stereo_buffer(&mut stereo_scratch);
                     } else {
                         stereo_scratch.fill(0.0);
@@ -1252,13 +1641,13 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
             )?
         }
         cpal::SampleFormat::I16 => {
-            let mut stereo_scratch = Vec::new();
+            let mut stereo_scratch = Vec::with_capacity(2048);
             device.build_output_stream(
-                &default_cfg.into(),
+                config,
                 move |data: &mut [i16], _| {
                     let frames = data.len() / channels.max(1);
                     stereo_scratch.resize(frames * 2, 0.0);
-                    if let Ok(mut guard) = state_cb.try_lock() {
+                    if let Ok(mut guard) = state_cb.lock() {
                         guard.process_stereo_buffer(&mut stereo_scratch);
                     } else {
                         stereo_scratch.fill(0.0);
@@ -1270,13 +1659,13 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
             )?
         }
         cpal::SampleFormat::U16 => {
-            let mut stereo_scratch = Vec::new();
+            let mut stereo_scratch = Vec::with_capacity(2048);
             device.build_output_stream(
-                &default_cfg.into(),
+                config,
                 move |data: &mut [u16], _| {
                     let frames = data.len() / channels.max(1);
                     stereo_scratch.resize(frames * 2, 0.0);
-                    if let Ok(mut guard) = state_cb.try_lock() {
+                    if let Ok(mut guard) = state_cb.lock() {
                         guard.process_stereo_buffer(&mut stereo_scratch);
                     } else {
                         stereo_scratch.fill(0.0);
@@ -1289,11 +1678,7 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
         }
         other => bail!("unsupported cpal sample format: {other:?}"),
     };
-
-    stream
-        .play()
-        .context("failed to start audio output stream")?;
-    Ok((state, stream))
+    Ok(stream)
 }
 
 fn write_channels_f32(out: &mut [f32], stereo: &[f32], channels: usize) {
@@ -1405,7 +1790,6 @@ mod tests {
             .expect("upsert clip");
         engine.set_playing(true).expect("play");
 
-        // Send MIDI CC 74 (filter cutoff) on channel 3
         {
             let mut guard = engine.state.lock().expect("lock");
             guard.handle_midi_message(&[0xB3, 74, 64]);
@@ -1415,5 +1799,23 @@ mod tests {
                 "unexpected cutoff {cutoff}"
             );
         }
+    }
+
+    #[test]
+    fn on_the_fly_genre_track_generation_works() {
+        let engine = LiveEngine::start(false);
+        let id = engine
+            .add_genre_track(
+                LiveGenre::AcidHouse,
+                TrackRole::Bass,
+                Some("A minor"),
+                42,
+                LaunchQuantize::Immediate,
+            )
+            .expect("add genre track");
+        let snap = engine.snapshot().expect("snap");
+        assert_eq!(snap.tracks.len(), 1);
+        assert_eq!(snap.tracks[0].id, id);
+        assert!(snap.tracks[0].clips[0].note_count > 4);
     }
 }

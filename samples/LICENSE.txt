@@ -1,0 +1,7 @@
+CC0 1.0 Universal (Public Domain Dedication)
+
+All WAV samples in this directory (TR-909, TR-808, LinnDrum, and Cassette 808 kits)
+are sourced from the CC0 drum sample collection in:
+https://github.com/averagenative/0x808
+
+License: CC0 1.0 Universal — free to use, modify, and redistribute without restriction.

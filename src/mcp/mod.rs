@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+use crate::engine::generator::{LiveGenre, TrackRole, generate_genre_session};
 use crate::engine::live::{Clip, LaunchQuantize, LiveEngine, SynthPatch};
 use crate::engine::midi;
 use crate::engine::midi_in::MidiController;
@@ -238,6 +239,54 @@ impl McpServer {
                     "key": pattern.key,
                     "tracks": pattern.tracks.len(),
                     "playing": play
+                }))
+            }
+            "generate_genre_jam" => {
+                let genre_str = args
+                    .get("genre")
+                    .and_then(Value::as_str)
+                    .unwrap_or("berlin-techno");
+                let key = args.get("key").and_then(Value::as_str).unwrap_or("F minor");
+                let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(1);
+                let play = args.get("play").and_then(Value::as_bool).unwrap_or(true);
+                let genre = LiveGenre::parse(genre_str);
+                let pattern = generate_genre_session(genre, key, seed);
+                self.engine.load_pattern(&pattern, play)?;
+                Ok(json!({
+                    "loaded": pattern.title,
+                    "genre": genre.as_str(),
+                    "bpm": pattern.bpm,
+                    "key": pattern.key,
+                    "tracks": pattern.tracks.len(),
+                    "playing": play
+                }))
+            }
+            "add_genre_track" => {
+                let genre_str = args
+                    .get("genre")
+                    .and_then(Value::as_str)
+                    .unwrap_or("berlin-techno");
+                let role_str = args.get("role").and_then(Value::as_str).unwrap_or("arp");
+                let key = args.get("key").and_then(Value::as_str);
+                let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(7);
+                let quantize = match args
+                    .get("quantize")
+                    .and_then(Value::as_str)
+                    .unwrap_or("bar")
+                {
+                    "immediate" => LaunchQuantize::Immediate,
+                    _ => LaunchQuantize::Bar,
+                };
+                let genre = LiveGenre::parse(genre_str);
+                let role = TrackRole::parse(role_str);
+                let track_id = self
+                    .engine
+                    .add_genre_track(genre, role, key, seed, quantize)?;
+                Ok(json!({
+                    "added_track": track_id,
+                    "genre": genre.as_str(),
+                    "role": role,
+                    "quantize": quantize
                 }))
             }
             "load_pattern" => {
@@ -683,6 +732,34 @@ fn tool_definitions() -> Value {
                     "style": { "type": "string", "enum": ["berlin-techno", "lofi-hiphop", "synthwave"] },
                     "play": { "type": "boolean", "default": true }
                 }
+            }
+        },
+        {
+            "name": "generate_genre_jam",
+            "description": "Instantly generate and launch a fresh 4-track offline jam in a chosen genre and musical key (berlin-techno, acid-house, melodic-techno, dub-techno, lofi-hiphop, synthwave, drum-and-bass).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "lofi-hiphop", "synthwave", "drum-and-bass"] },
+                    "key": { "type": "string", "default": "F minor" },
+                    "seed": { "type": "integer", "default": 1 },
+                    "play": { "type": "boolean", "default": true }
+                }
+            }
+        },
+        {
+            "name": "add_genre_track",
+            "description": "Generate a brand-new single track (drums, bass, chords, pad, arp, lead, dub-stab) on the fly matching a genre and key, queued cleanly to launch on the next bar.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "lofi-hiphop", "synthwave", "drum-and-bass"] },
+                    "role": { "type": "string", "enum": ["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"] },
+                    "key": { "type": "string" },
+                    "seed": { "type": "integer", "default": 7 },
+                    "quantize": { "type": "string", "enum": ["bar", "immediate"], "default": "bar" }
+                },
+                "required": ["role"]
             }
         },
         {

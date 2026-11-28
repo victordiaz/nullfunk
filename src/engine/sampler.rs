@@ -1,4 +1,5 @@
-//! Sample loader (WAV via `hound`) and built-in procedural sample bank for the live engine.
+//! Sample loader (WAV via `hound`), auto-loader for `samples/*.wav`, and built-in
+//! procedural fallback sample bank for the live audio engine.
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -71,11 +72,12 @@ impl Default for SampleBank {
 }
 
 impl SampleBank {
-    /// Create a sample bank pre-loaded with built-in drum and synth samples.
+    /// Create a sample bank pre-loaded with procedural fallbacks and auto-loaded `samples/*.wav`.
     pub fn with_builtin_samples() -> Self {
         let mut bank = Self {
             samples: HashMap::new(),
         };
+        // Procedural starter bank (guaranteed available even without disk assets)
         bank.insert(build_kick_909());
         bank.insert(build_kick_808());
         bank.insert(build_snare_909());
@@ -85,7 +87,38 @@ impl SampleBank {
         bank.insert(build_rimshot());
         bank.insert(build_acid_stab());
         bank.insert(build_dub_chord_stab());
+
+        // Auto-load real studio CC0 WAV samples from ./samples if present
+        bank.load_directory(Path::new("samples"));
         bank
+    }
+
+    /// Load all `.wav` files in `dir`, naming each sample after its file stem (e.g. `kick-909.wav` -> `kick-909`).
+    pub fn load_directory(&mut self, dir: &Path) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut paths: Vec<_> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("wav"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        paths.sort();
+
+        for path in paths {
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let root_pitch = guess_root_pitch(stem);
+            if let Err(err) = self.load_wav(stem, &path, root_pitch) {
+                eprintln!("[sampler] skipped '{}': {err}", path.display());
+            }
+        }
     }
 
     pub fn insert(&mut self, data: SampleData) {
@@ -113,7 +146,7 @@ impl SampleBank {
         items
     }
 
-    /// Load a `.wav` file from disk into the sample bank.
+    /// Load a `.wav` file from disk into the sample bank with normalization and click-free fades.
     pub fn load_wav(&mut self, name: &str, path: &Path, root_pitch: u8) -> Result<SampleInfo> {
         let clean_name = name.trim();
         if clean_name.is_empty() {
@@ -166,16 +199,38 @@ impl SampleBank {
         let frames = interleaved.len() / channels;
         let mut left = Vec::with_capacity(frames);
         let mut right = Vec::with_capacity(frames);
+        let mut peak = 0.0f32;
 
         for frame in 0..frames {
             let base = frame * channels;
-            if channels == 1 {
+            let (l, r) = if channels == 1 {
                 let s = interleaved[base];
-                left.push(s);
-                right.push(s);
+                (s, s)
             } else {
-                left.push(interleaved[base]);
-                right.push(interleaved[base + 1]);
+                (interleaved[base], interleaved[base + 1])
+            };
+            peak = peak.max(l.abs()).max(r.abs());
+            left.push(l);
+            right.push(r);
+        }
+
+        // Normalize quiet samples gently to 0.90 peak (never boost near-silence)
+        if peak > 0.01 && peak < 0.85 {
+            let gain = (0.90 / peak).min(4.0);
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                *l = (*l * gain).clamp(-1.0, 1.0);
+                *r = (*r * gain).clamp(-1.0, 1.0);
+            }
+        }
+
+        // Tiny 1.5ms tail fade-out to guarantee zero end-of-sample clicks
+        let fade_len = ((spec.sample_rate as f32 * 0.0015) as usize).min(frames / 4);
+        if fade_len > 0 {
+            for i in 0..fade_len {
+                let g = (fade_len - 1 - i) as f32 / fade_len as f32;
+                let idx = frames - fade_len + i;
+                left[idx] *= g;
+                right[idx] *= g;
             }
         }
 
@@ -200,6 +255,27 @@ impl SampleBank {
     }
 }
 
+fn guess_root_pitch(stem: &str) -> u8 {
+    let lower = stem.to_lowercase();
+    if lower.contains("kick") || lower.contains("bd") {
+        36
+    } else if lower.contains("rim") {
+        37
+    } else if lower.contains("snare") || lower.contains("sd") {
+        38
+    } else if lower.contains("clap") || lower.contains("cp") {
+        39
+    } else if lower.contains("open") || lower.contains("ohh") {
+        46
+    } else if lower.contains("hat") || lower.contains("hh") {
+        42
+    } else if lower.contains("ride") {
+        51
+    } else {
+        60
+    }
+}
+
 fn lcg_noise(seed: &mut u32) -> f32 {
     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
     ((*seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0
@@ -215,8 +291,8 @@ fn build_kick_909() -> SampleData {
         let freq = 46.0 + 165.0 * (-t * 38.0).exp();
         phase += TAU * freq / sr as f32;
         let body = phase.sin() * (-t * 9.5).exp();
-        let click = (TAU * 1800.0 * t).sin() * (-t * 220.0).exp() * 0.35;
-        let s = ((body + click) * 1.35).tanh() * 0.92;
+        let click = (TAU * 1800.0 * t).sin() * (-t * 220.0).exp() * 0.25;
+        let s = ((body + click) * 1.25).tanh() * 0.90;
         left.push(s);
     }
     SampleData {
@@ -239,7 +315,7 @@ fn build_kick_808() -> SampleData {
         let freq = 40.0 + 95.0 * (-t * 28.0).exp();
         phase += TAU * freq / sr as f32;
         let env = (-t * 3.8).exp();
-        let s = (phase.sin() * 1.25).tanh() * env * 0.9;
+        let s = (phase.sin() * 1.2).tanh() * env * 0.88;
         left.push(s);
     }
     SampleData {
@@ -254,7 +330,7 @@ fn build_kick_808() -> SampleData {
 
 fn build_snare_909() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.28) as usize;
+    let len = (sr as f32 * 0.26) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x1234_5678u32;
@@ -266,14 +342,13 @@ fn build_snare_909() -> SampleData {
         let body = (TAU * (185.0 + 60.0 * (-t * 40.0).exp()) * t).sin() * (-t * 22.0).exp() * 0.55;
         let nl = lcg_noise(&mut seed_l);
         let nr = lcg_noise(&mut seed_r);
-        // Simple high-pass for crisp snare wires
         let hp_l = nl - prev_l * 0.7;
         let hp_r = nr - prev_r * 0.7;
         prev_l = nl;
         prev_r = nr;
-        let noise_env = (-t * 15.0).exp() * 0.65;
-        left.push(((body + hp_l * noise_env) * 1.1).tanh() * 0.8);
-        right.push(((body + hp_r * noise_env) * 1.1).tanh() * 0.8);
+        let noise_env = (-t * 15.0).exp() * 0.62;
+        left.push(((body + hp_l * noise_env) * 1.05).tanh() * 0.78);
+        right.push(((body + hp_r * noise_env) * 1.05).tanh() * 0.78);
     }
     SampleData {
         name: "snare-909".to_string(),
@@ -287,14 +362,13 @@ fn build_snare_909() -> SampleData {
 
 fn build_clap_909() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.30) as usize;
+    let len = (sr as f32 * 0.28) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0xCAFE_BABEu32;
     let mut seed_r = 0xDEAD_BEEFu32;
     for i in 0..len {
         let t = i as f32 / sr as f32;
-        // 3 micro-flam bursts + tail
         let burst = |delay: f32| {
             if t >= delay {
                 (-(t - delay) * 110.0).exp()
@@ -310,8 +384,8 @@ fn build_clap_909() -> SampleData {
             } else {
                 0.0
             };
-        left.push((lcg_noise(&mut seed_l) * env * 0.75).tanh());
-        right.push((lcg_noise(&mut seed_r) * env * 0.75).tanh());
+        left.push((lcg_noise(&mut seed_l) * env * 0.72).tanh());
+        right.push((lcg_noise(&mut seed_r) * env * 0.72).tanh());
     }
     SampleData {
         name: "clap-909".to_string(),
@@ -325,36 +399,24 @@ fn build_clap_909() -> SampleData {
 
 fn build_hat_closed() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.09) as usize;
+    let len = (sr as f32 * 0.08) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x1111_2222u32;
     let mut seed_r = 0x3333_4444u32;
     let mut prev_l = 0.0f32;
     let mut prev_r = 0.0f32;
-    let ratios = [296.0f32, 369.0, 415.0, 540.0, 712.0, 800.0];
     for i in 0..len {
         let t = i as f32 / sr as f32;
-        let metal: f32 = ratios
-            .iter()
-            .map(|&f| {
-                if (TAU * f * t).sin() >= 0.0 {
-                    1.0
-                } else {
-                    -1.0
-                }
-            })
-            .sum::<f32>()
-            / ratios.len() as f32;
-        let nl = lcg_noise(&mut seed_l) * 0.65 + metal * 0.35;
-        let nr = lcg_noise(&mut seed_r) * 0.65 + metal * 0.35;
-        let hp_l = nl - prev_l * 0.85;
-        let hp_r = nr - prev_r * 0.85;
+        let nl = lcg_noise(&mut seed_l);
+        let nr = lcg_noise(&mut seed_r);
+        let hp_l = nl - prev_l * 0.88;
+        let hp_r = nr - prev_r * 0.88;
         prev_l = nl;
         prev_r = nr;
-        let env = (-t * 55.0).exp();
-        left.push(hp_l * env * 0.45);
-        right.push(hp_r * env * 0.45);
+        let env = (-t * 58.0).exp();
+        left.push(hp_l * env * 0.40);
+        right.push(hp_r * env * 0.40);
     }
     SampleData {
         name: "hat-closed".to_string(),
@@ -368,36 +430,24 @@ fn build_hat_closed() -> SampleData {
 
 fn build_hat_open() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.38) as usize;
+    let len = (sr as f32 * 0.34) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x5555_6666u32;
     let mut seed_r = 0x7777_8888u32;
     let mut prev_l = 0.0f32;
     let mut prev_r = 0.0f32;
-    let ratios = [296.0f32, 369.0, 415.0, 540.0, 712.0, 800.0];
     for i in 0..len {
         let t = i as f32 / sr as f32;
-        let metal: f32 = ratios
-            .iter()
-            .map(|&f| {
-                if (TAU * f * t).sin() >= 0.0 {
-                    1.0
-                } else {
-                    -1.0
-                }
-            })
-            .sum::<f32>()
-            / ratios.len() as f32;
-        let nl = lcg_noise(&mut seed_l) * 0.6 + metal * 0.4;
-        let nr = lcg_noise(&mut seed_r) * 0.6 + metal * 0.4;
-        let hp_l = nl - prev_l * 0.88;
-        let hp_r = nr - prev_r * 0.88;
+        let nl = lcg_noise(&mut seed_l);
+        let nr = lcg_noise(&mut seed_r);
+        let hp_l = nl - prev_l * 0.90;
+        let hp_r = nr - prev_r * 0.90;
         prev_l = nl;
         prev_r = nr;
-        let env = (-t * 9.0).exp();
-        left.push(hp_l * env * 0.42);
-        right.push(hp_r * env * 0.42);
+        let env = (-t * 9.5).exp();
+        left.push(hp_l * env * 0.38);
+        right.push(hp_r * env * 0.38);
     }
     SampleData {
         name: "hat-open".to_string(),
@@ -411,13 +461,13 @@ fn build_hat_open() -> SampleData {
 
 fn build_rimshot() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.08) as usize;
+    let len = (sr as f32 * 0.07) as usize;
     let mut left = Vec::with_capacity(len);
     for i in 0..len {
         let t = i as f32 / sr as f32;
         let s = ((TAU * 480.0 * t).sin() * 0.6 + (TAU * 1650.0 * t).sin() * 0.4)
             * (-t * 95.0).exp()
-            * 0.75;
+            * 0.72;
         left.push(s);
     }
     SampleData {
@@ -441,13 +491,13 @@ fn build_acid_stab() -> SampleData {
     for i in 0..len {
         let t = i as f32 / sr as f32;
         let saw_l = 2.0 * (freq * t).fract() - 1.0;
-        let saw_r = 2.0 * (freq * 1.005 * t).fract() - 1.0;
-        let cutoff_alpha = (0.04 + 0.55 * (-t * 14.0).exp()).clamp(0.01, 0.9);
+        let saw_r = 2.0 * (freq * 1.004 * t).fract() - 1.0;
+        let cutoff_alpha = (0.03 + 0.42 * (-t * 14.0).exp()).clamp(0.01, 0.75);
         lp_l += cutoff_alpha * (saw_l - lp_l);
         lp_r += cutoff_alpha * (saw_r - lp_r);
-        let env = (-t * 6.5).exp();
-        left.push((lp_l * 1.6).tanh() * env * 0.65);
-        right.push((lp_r * 1.6).tanh() * env * 0.65);
+        let env = (t / 0.004).min(1.0) * (-t * 6.5).exp();
+        left.push((lp_l * 1.5).tanh() * env * 0.65);
+        right.push((lp_r * 1.5).tanh() * env * 0.65);
     }
     SampleData {
         name: "acid-stab".to_string(),
@@ -461,11 +511,11 @@ fn build_acid_stab() -> SampleData {
 
 fn build_dub_chord_stab() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.75) as usize;
+    let len = (sr as f32 * 0.85) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
-    // C minor 7 chord ratios from C4 (261.63 Hz)
-    let freqs = [261.6256f32, 311.127, 391.995, 466.164];
+    // Warm C minor 9 chord (C4, Eb4, G4, Bb4, D5)
+    let freqs = [261.6256f32, 311.127, 391.995, 466.164, 587.33];
     let mut lp_l = 0.0f32;
     let mut lp_r = 0.0f32;
     for i in 0..len {
@@ -473,18 +523,18 @@ fn build_dub_chord_stab() -> SampleData {
         let mut sl = 0.0f32;
         let mut sr_v = 0.0f32;
         for (idx, &f) in freqs.iter().enumerate() {
-            let detune = 1.0 + (idx as f32 - 1.5) * 0.0025;
+            let detune = 1.0 + (idx as f32 - 2.0) * 0.0022;
             sl += 2.0 * (f * detune * t).fract() - 1.0;
             sr_v += 2.0 * (f / detune * t).fract() - 1.0;
         }
         sl /= freqs.len() as f32;
         sr_v /= freqs.len() as f32;
-        let alpha = (0.03 + 0.38 * (-t * 10.0).exp()).clamp(0.01, 0.85);
+        let alpha = (0.025 + 0.30 * (-t * 9.0).exp()).clamp(0.01, 0.65);
         lp_l += alpha * (sl - lp_l);
         lp_r += alpha * (sr_v - lp_r);
-        let env = (t / 0.008).min(1.0) * (-t * 4.5).exp();
-        left.push(lp_l * env * 0.65);
-        right.push(lp_r * env * 0.65);
+        let env = (t / 0.006).min(1.0) * (-t * 4.2).exp();
+        left.push((lp_l * 1.35).tanh() * env * 0.72);
+        right.push((lp_r * 1.35).tanh() * env * 0.72);
     }
     SampleData {
         name: "dub-chord-stab".to_string(),

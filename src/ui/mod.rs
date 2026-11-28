@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::engine::generator::{LiveGenre, TrackRole, generate_genre_session};
 use crate::engine::live::{Clip, LaunchQuantize, LiveEngine, SynthPatch};
 use crate::engine::midi;
 use crate::engine::midi_in::MidiController;
@@ -100,6 +101,9 @@ struct TaktwerkApp {
     midi_label: String,
     selected_track_id: Option<String>,
     selected_bar: u8,
+    live_genre: LiveGenre,
+    live_key: String,
+    jam_seed: u64,
     prompt_input: String,
     ai_backend: Backend,
     use_tavily: bool,
@@ -126,6 +130,9 @@ impl TaktwerkApp {
             midi_label,
             selected_track_id,
             selected_bar: 0,
+            live_genre: LiveGenre::BerlinTechno,
+            live_key: "F minor".to_string(),
+            jam_seed: 1,
             prompt_input: "Dark Berlin warehouse techno, 134 BPM, F minor, driving acid bass"
                 .to_string(),
             ai_backend: Backend::Gemini,
@@ -464,34 +471,103 @@ impl eframe::App for TaktwerkApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG_DARK).inner_margin(12.0))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("SESSION VIEW — TRACKS & CLIPS")
+                // LIVE GENRE MODE: Instant on-the-fly genre jam & single-track layer builder
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("LIVE GENRE MODE").strong().color(ACCENT_LIME));
+                    egui::ComboBox::from_id_salt("live_genre_combo")
+                        .selected_text(self.live_genre.display_name())
+                        .show_ui(ui, |ui| {
+                            for &g in LiveGenre::ALL {
+                                ui.selectable_value(&mut self.live_genre, g, g.display_name());
+                            }
+                        });
+                    egui::ComboBox::from_id_salt("live_key_combo")
+                        .width(88.0)
+                        .selected_text(&self.live_key)
+                        .show_ui(ui, |ui| {
+                            for k in [
+                                "F minor", "C minor", "A minor", "D minor", "E minor", "G minor",
+                                "C major",
+                            ] {
+                                ui.selectable_value(&mut self.live_key, k.to_string(), k);
+                            }
+                        });
+                    let jam_btn = egui::Button::new(
+                        RichText::new("▶ New Genre Jam")
                             .strong()
-                            .color(TEXT_MUTED),
-                    );
+                            .color(Color32::BLACK),
+                    )
+                    .fill(ACCENT_LIME);
+                    if ui.add(jam_btn).clicked() {
+                        self.jam_seed = self.jam_seed.wrapping_add(13);
+                        let pattern =
+                            generate_genre_session(self.live_genre, &self.live_key, self.jam_seed);
+                        if let Err(err) = self.engine.load_pattern(&pattern, true) {
+                            self.status_msg = format!("Genre jam error: {err}");
+                        } else {
+                            self.selected_track_id = pattern.tracks.first().map(|t| t.name.clone());
+                            self.selected_bar = 0;
+                            self.status_msg = format!(
+                                "Live {} jam in {} ({} BPM)",
+                                self.live_genre.display_name(),
+                                self.live_key,
+                                pattern.bpm
+                            );
+                        }
+                    }
+
                     ui.separator();
-                    if ui.button("+ Synth Track").clicked() {
+                    ui.label(RichText::new("Add on the fly:").small().color(TEXT_MUTED));
+                    for (label, role) in [
+                        ("+ Drums", TrackRole::Drums),
+                        ("+ Bass", TrackRole::Bass),
+                        ("+ Chords", TrackRole::Chords),
+                        ("+ Pad", TrackRole::Pad),
+                        ("+ Arp", TrackRole::Arp),
+                        ("+ Lead", TrackRole::Lead),
+                        ("+ Dub Stab", TrackRole::DubStab),
+                    ] {
+                        if ui.button(label).clicked() {
+                            self.jam_seed = self.jam_seed.wrapping_add(7);
+                            match self.engine.add_genre_track(
+                                self.live_genre,
+                                role,
+                                Some(&self.live_key),
+                                self.jam_seed,
+                                LaunchQuantize::Bar,
+                            ) {
+                                Ok(id) => {
+                                    self.selected_track_id = Some(id.clone());
+                                    self.status_msg = format!(
+                                        "Queued {} track '{id}' ({}) for next bar.",
+                                        self.live_genre.display_name(),
+                                        self.live_key
+                                    );
+                                }
+                                Err(err) => self.status_msg = format!("Add track error: {err}"),
+                            }
+                        }
+                    }
+                    if ui.button("+ Blank Synth").clicked() {
                         self.add_new_track(SynthPatch::SuperSaw, "synth");
                     }
-                    if ui.button("+ Acid Bass").clicked() {
-                        self.add_new_track(SynthPatch::AcidBass, "acid");
-                    }
-                    if ui.button("+ Dub Stab Sampler").clicked() {
-                        self.add_new_track(
-                            SynthPatch::Sampler {
-                                sample_name: "dub-chord-stab".to_string(),
-                                pitched: true,
-                                root_pitch: 60,
-                            },
-                            "stab",
-                        );
-                    }
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "SESSION VIEW ({} tracks · {} samples loaded)",
+                            snap.tracks.len(),
+                            snap.samples.len()
+                        ))
+                        .small()
+                        .color(TEXT_MUTED),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(RichText::new(&self.status_msg).small().color(ACCENT_CYAN));
                     });
                 });
-                ui.add_space(8.0);
+                ui.add_space(6.0);
 
                 egui::ScrollArea::horizontal().show(ui, |ui| {
                     ui.horizontal_top(|ui| {
@@ -927,59 +1003,74 @@ impl TaktwerkApp {
         let bar_offset = u16::from(self.selected_bar) * 16;
         let cur_step = snap.transport.current_step;
 
-        if let Ok(mut guard) = self.engine.state.lock()
+        // Copy clip notes in microseconds and release lock BEFORE drawing UI widgets
+        let clip_snapshot = if let Ok(guard) = self.engine.state.lock()
             && let Some(tidx) = guard.find_track_index(&track_id)
         {
             let active_id = guard.tracks[tidx]
                 .active_clip
                 .clone()
                 .unwrap_or_else(|| "main".to_string());
-            if let Some(clip) = guard.tracks[tidx].clips.get_mut(&active_id) {
-                let clip_len = clip.total_steps().max(1);
-                for (row_label, pitch) in rows {
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [74.0, 22.0],
-                            egui::Label::new(RichText::new(row_label).small().monospace()),
-                        );
-                        for s in 0..16u16 {
-                            let abs_step = (bar_offset + s) % clip_len;
-                            let has_note = clip
-                                .notes
-                                .iter()
-                                .any(|n| n.step == abs_step && n.pitch == pitch);
-                            let is_playhead =
-                                snap.transport.playing && (cur_step % clip_len) == abs_step;
-                            let fill = if has_note && is_playhead {
-                                Color32::WHITE
-                            } else if has_note {
-                                ACCENT_LIME
-                            } else if is_playhead {
-                                Color32::from_rgb(56, 70, 90)
-                            } else if s.is_multiple_of(4) {
-                                Color32::from_rgb(36, 41, 52)
-                            } else {
-                                Color32::from_rgb(24, 28, 35)
-                            };
-                            let cell = egui::Button::new("")
-                                .fill(fill)
-                                .min_size(Vec2::new(34.0, 20.0));
-                            if ui.add(cell).clicked() {
-                                if has_note {
-                                    clip.notes
-                                        .retain(|n| !(n.step == abs_step && n.pitch == pitch));
-                                } else {
-                                    clip.notes.push(NoteEvent {
-                                        step: abs_step,
-                                        pitch,
-                                        velocity: 112,
-                                        duration_steps: 1,
-                                    });
-                                }
-                            }
+            guard.tracks[tidx].clips.get(&active_id).map(|clip| {
+                let coords: Vec<(u16, u8)> = clip.notes.iter().map(|n| (n.step, n.pitch)).collect();
+                (active_id, clip.total_steps().max(1), coords)
+            })
+        } else {
+            None
+        };
+
+        let mut toggled: Option<(String, u16, u8, bool)> = None;
+        if let Some((active_id, clip_len, note_coords)) = clip_snapshot {
+            for (row_label, pitch) in rows {
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [74.0, 22.0],
+                        egui::Label::new(RichText::new(row_label).small().monospace()),
+                    );
+                    for s in 0..16u16 {
+                        let abs_step = (bar_offset + s) % clip_len;
+                        let has_note = note_coords
+                            .iter()
+                            .any(|&(st, p)| st == abs_step && p == pitch);
+                        let is_playhead =
+                            snap.transport.playing && (cur_step % clip_len) == abs_step;
+                        let fill = if has_note && is_playhead {
+                            Color32::WHITE
+                        } else if has_note {
+                            ACCENT_LIME
+                        } else if is_playhead {
+                            Color32::from_rgb(56, 70, 90)
+                        } else if s.is_multiple_of(4) {
+                            Color32::from_rgb(36, 41, 52)
+                        } else {
+                            Color32::from_rgb(24, 28, 35)
+                        };
+                        let cell = egui::Button::new("")
+                            .fill(fill)
+                            .min_size(Vec2::new(34.0, 20.0));
+                        if ui.add(cell).clicked() {
+                            toggled = Some((active_id.clone(), abs_step, pitch, has_note));
                         }
-                    });
-                }
+                    }
+                });
+            }
+        }
+
+        if let Some((active_id, abs_step, pitch, was_present)) = toggled
+            && let Ok(mut guard) = self.engine.state.lock()
+            && let Some(tidx) = guard.find_track_index(&track_id)
+            && let Some(clip) = guard.tracks[tidx].clips.get_mut(&active_id)
+        {
+            if was_present {
+                clip.notes
+                    .retain(|n| !(n.step == abs_step && n.pitch == pitch));
+            } else {
+                clip.notes.push(NoteEvent {
+                    step: abs_step,
+                    pitch,
+                    velocity: 112,
+                    duration_steps: 1,
+                });
             }
         }
     }
