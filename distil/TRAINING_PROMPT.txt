@@ -13,9 +13,13 @@ NOTE: This is **NULLFUNK NF-01 v2** — frequency-free **16-field `DjDirective`*
      - distil/dataset_v2/job_description.json (verbatim copy of distil/job_description.json)
    - Spot-check 15 test rows (synesthetic vibes like "salty green" / "spicy berlin" / "fresh and nice" / "foggy pine", emotional scenes, tactical single-station edits, and AUTO-DJ SHIFT transitions; confirm zero `frequency_mhz` and zero DSP jargon).
 
-2. Train v2 on Distil Labs (`distil` CLI):
+2. Train v2 on Distil Labs (`distil` CLI) — launch multiple student models in parallel on the exact same dataset:
    - Upload `distil/dataset_v2/` using the fast settings in `distil/hackathon-guide.md` (`llm_num_parallel_requests: 32`, `batch 4x4`, `lr 2e-4`, `2-3` epochs, judge `zai.glm-5.3-low-thinking`).
-   - Run the teacher baseline eval on `test.jsonl`, then train **`Qwen3-0.6B`** (fastest dense model for laptop CPU + Android Pixel 9 Pro) AND **`Qwen3.5-0.8B`** in parallel on the exact same dataset.
+   - Run the teacher baseline eval on `test.jsonl`, then submit these 3 student trainings **in parallel**:
+     1. **`Qwen3-0.6B`** — pure dense 0.6B (~400 MB `Q4_K_M` / ~610 MB `Q8_0`); fastest on Android Pixel 9 Pro ARM64 & CPU-only laptops.
+     2. **`Qwen3.5-0.8B`** — proven sweet-spot (~510 MB `Q4_K_M` / ~775 MB `Q8_0`); richest poetic `dj_log` under 1B.
+     3. **`LFM2.5-1.2B-Instruct`** — Liquid AI's edge-native 1.2B (~750 MB `Q4_K_M`); purpose-built for fast mobile/CPU inference + strong JSON adherence.
+     *(Optional 4th if budget/time allows: `Qwen3.5-2B` as the high-accuracy ceiling.)*
 
 3. Download, quantize & smoke-test locally:
    - Download the best model, merge using Distil's `merge.py` (Qwen3.5 VL arch), convert to GGUF (`Q8_0` and `Q4_K_M`) at `distil/nullfunk-dj.gguf`.
