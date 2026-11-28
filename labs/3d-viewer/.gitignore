@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Blender bake working files (large blend + EXR intermediates); keep the export script
+_bake/*
+!_bake/export_scene.py
