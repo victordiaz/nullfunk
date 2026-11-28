@@ -9,7 +9,9 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::engine::generator::{LiveGenre, TrackRole, generate_genre_session};
-use crate::engine::live::{Clip, LaunchQuantize, LiveEngine, SynthPatch};
+use crate::engine::live::{
+    Clip, DelayDivision, FilterMode, LaunchQuantize, LiveEngine, SynthPatch,
+};
 use crate::engine::midi;
 use crate::engine::midi_in::MidiController;
 use crate::engine::synth;
@@ -448,7 +450,114 @@ impl McpServer {
                     patch,
                     drum_kit_entry,
                 )?;
+
+                let filter_mode = args
+                    .get("filter_mode")
+                    .and_then(Value::as_str)
+                    .map(FilterMode::parse);
+                let lfo_rate_hz = args
+                    .get("lfo_rate_hz")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let lfo_depth = args
+                    .get("lfo_depth")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let drive = args.get("drive").and_then(Value::as_f64).map(|v| v as f32);
+                let bitcrush = args
+                    .get("bitcrush")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let chorus = args.get("chorus").and_then(Value::as_f64).map(|v| v as f32);
+                let reverb_send = args
+                    .get("reverb_send")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let sidechain_amount = args
+                    .get("sidechain_amount")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+
+                if filter_mode.is_some()
+                    || lfo_rate_hz.is_some()
+                    || lfo_depth.is_some()
+                    || drive.is_some()
+                    || bitcrush.is_some()
+                    || chorus.is_some()
+                    || reverb_send.is_some()
+                    || sidechain_amount.is_some()
+                {
+                    self.engine.update_track_fx(
+                        id,
+                        filter_mode,
+                        lfo_rate_hz,
+                        lfo_depth,
+                        drive,
+                        bitcrush,
+                        chorus,
+                        reverb_send,
+                        sidechain_amount,
+                    )?;
+                }
                 Ok(json!({ "updated_track": id }))
+            }
+            "set_master_fx" => {
+                let volume = args
+                    .get("master_volume")
+                    .or_else(|| args.get("volume"))
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let drive = args
+                    .get("master_drive")
+                    .or_else(|| args.get("drive"))
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let filter_mode = args
+                    .get("filter_mode")
+                    .and_then(Value::as_str)
+                    .map(FilterMode::parse);
+                let filter_cutoff = args
+                    .get("filter_cutoff")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let filter_resonance = args
+                    .get("filter_resonance")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let delay_mix = args
+                    .get("delay_mix")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let delay_feedback = args
+                    .get("delay_feedback")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let delay_division = args
+                    .get("delay_division")
+                    .and_then(Value::as_str)
+                    .map(DelayDivision::parse);
+                let reverb_mix = args
+                    .get("reverb_mix")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let reverb_decay = args
+                    .get("reverb_decay")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+
+                let applied = self.engine.set_master_fx(
+                    volume,
+                    drive,
+                    filter_mode,
+                    filter_cutoff,
+                    filter_resonance,
+                    delay_mix,
+                    delay_feedback,
+                    delay_division,
+                    reverb_mix,
+                    reverb_decay,
+                )?;
+                Ok(json!({ "master_fx": applied }))
             }
             "delete_track" => {
                 let id = req_str(&args, "id")?;
@@ -833,7 +942,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "update_track",
-            "description": "Automate a track's mixer, filter, delay send, synth patch, or drum kit sample mapping in real time.",
+            "description": "Automate a track's mixer, multi-mode filter (LP/HP/BP/Notch), auto-filter LFO wobble, drive, bitcrusher, stereo chorus, delay/reverb sends, sidechain ducking, synth patch, or drum kit mapping in real time.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -842,9 +951,17 @@ fn tool_definitions() -> Value {
                     "pan": { "type": "number", "minimum": -1.0, "maximum": 1.0 },
                     "mute": { "type": "boolean" },
                     "solo": { "type": "boolean" },
+                    "filter_mode": { "type": "string", "enum": ["lowpass", "highpass", "bandpass", "notch"] },
                     "filter_cutoff": { "type": "number", "minimum": 60.0, "maximum": 18000.0 },
-                    "filter_resonance": { "type": "number", "minimum": 0.0, "maximum": 0.92 },
+                    "filter_resonance": { "type": "number", "minimum": 0.0, "maximum": 0.90 },
+                    "lfo_rate_hz": { "type": "number", "minimum": 0.0, "maximum": 16.0, "description": "Filter wobble LFO rate in Hz" },
+                    "lfo_depth": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Filter wobble LFO depth" },
+                    "drive": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Analog overdrive / saturation" },
+                    "bitcrush": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Lo-Fi bitcrusher / sample-rate reduction" },
+                    "chorus": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Stereo chorus width" },
                     "delay_send": { "type": "number", "minimum": 0.0, "maximum": 0.85 },
+                    "reverb_send": { "type": "number", "minimum": 0.0, "maximum": 0.90 },
+                    "sidechain_amount": { "type": "number", "minimum": 0.0, "maximum": 0.85 },
                     "patch": { "type": "string" },
                     "sample_name": { "type": "string" },
                     "drum_sample_map": {
@@ -856,6 +973,25 @@ fn tool_definitions() -> Value {
                     }
                 },
                 "required": ["id"]
+            }
+        },
+        {
+            "name": "set_master_fx",
+            "description": "Control Master Bus DJ Filter (LP/HP/BP/Notch), tempo-synced stereo delay (mix, feedback, 1/4|3/16|1/8|1/16), stereo reverb (mix, decay), master drive, and master volume in real time.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "master_volume": { "type": "number", "minimum": 0.0, "maximum": 1.5 },
+                    "master_drive": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "filter_mode": { "type": "string", "enum": ["lowpass", "highpass", "bandpass", "notch"] },
+                    "filter_cutoff": { "type": "number", "minimum": 50.0, "maximum": 18000.0 },
+                    "filter_resonance": { "type": "number", "minimum": 0.0, "maximum": 0.88 },
+                    "delay_mix": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "delay_feedback": { "type": "number", "minimum": 0.0, "maximum": 0.85 },
+                    "delay_division": { "type": "string", "enum": ["1/4", "3/16", "1/8", "1/16"] },
+                    "reverb_mix": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "reverb_decay": { "type": "number", "minimum": 0.25, "maximum": 0.92 }
+                }
             }
         },
         {
@@ -1032,5 +1168,50 @@ mod tests {
             .as_str()
             .expect("text");
         assert!(text.contains("Tresor Basement 3AM"));
+
+        // Verify track FX & master FX control via MCP
+        let fx_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "update_track",
+                    "arguments": {
+                        "id": "acid-bass",
+                        "filter_mode": "bandpass",
+                        "filter_cutoff": 900.0,
+                        "lfo_rate_hz": 4.0,
+                        "lfo_depth": 0.7,
+                        "drive": 0.5,
+                        "bitcrush": 0.25,
+                        "chorus": 0.3,
+                        "reverb_send": 0.4
+                    }
+                }
+            }))
+            .await
+            .expect("track fx response");
+        assert_eq!(fx_resp["result"]["isError"], false);
+
+        let master_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "set_master_fx",
+                    "arguments": {
+                        "filter_mode": "highpass",
+                        "filter_cutoff": 320.0,
+                        "delay_division": "1/8",
+                        "delay_feedback": 0.6,
+                        "reverb_mix": 0.55
+                    }
+                }
+            }))
+            .await
+            .expect("master fx response");
+        assert_eq!(master_resp["result"]["isError"], false);
     }
 }

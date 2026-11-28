@@ -12,7 +12,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::engine::generator::{LiveGenre, TrackRole, generate_genre_session};
-use crate::engine::live::{Clip, LaunchQuantize, LiveEngine, SynthPatch};
+use crate::engine::live::{
+    Clip, DelayDivision, FilterMode, LaunchQuantize, LiveEngine, SynthPatch,
+};
 use crate::engine::midi;
 use crate::engine::midi_in::MidiController;
 use crate::engine::synth;
@@ -454,6 +456,155 @@ impl eframe::App for TaktwerkApp {
                     });
                     if ui.add_enabled(!self.generating, gen_btn).clicked() {
                         self.trigger_ai_generate();
+                    }
+                });
+
+                ui.add_space(4.0);
+
+                // Master Bus FX Strip (DJ Filter, Delay, Reverb, Drive)
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("MASTER FX").strong().color(ACCENT_CYAN));
+                    let m = &snap.master_fx;
+                    let mut m_mode = m.filter_mode;
+                    egui::ComboBox::from_id_salt("master_filter_mode")
+                        .width(64.0)
+                        .selected_text(m_mode.label())
+                        .show_ui(ui, |ui| {
+                            for fm in [
+                                FilterMode::LowPass,
+                                FilterMode::HighPass,
+                                FilterMode::BandPass,
+                                FilterMode::Notch,
+                            ] {
+                                if ui.selectable_value(&mut m_mode, fm, fm.label()).changed() {
+                                    let _ = self.engine.set_master_fx(
+                                        None,
+                                        None,
+                                        Some(m_mode),
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                        });
+
+                    let mut m_cut = m.filter_cutoff;
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut m_cut, 50.0..=18_000.0)
+                                .logarithmic(true)
+                                .text("DJ Cut"),
+                        )
+                        .changed()
+                    {
+                        let _ = self.engine.set_master_fx(
+                            None,
+                            None,
+                            None,
+                            Some(m_cut),
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        );
+                    }
+
+                    let mut d_mix = m.delay_mix;
+                    if ui
+                        .add(egui::Slider::new(&mut d_mix, 0.0..=1.0).text("Delay"))
+                        .changed()
+                    {
+                        let _ = self.engine.set_master_fx(
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            Some(d_mix),
+                            None,
+                            None,
+                            None,
+                            None,
+                        );
+                    }
+
+                    let mut d_div = m.delay_division;
+                    let div_label = |d: DelayDivision| match d {
+                        DelayDivision::Quarter => "1/4",
+                        DelayDivision::DottedEighth => "3/16",
+                        DelayDivision::Eighth => "1/8",
+                        DelayDivision::Sixteenth => "1/16",
+                    };
+                    egui::ComboBox::from_id_salt("master_delay_div")
+                        .width(56.0)
+                        .selected_text(div_label(d_div))
+                        .show_ui(ui, |ui| {
+                            for d in [
+                                DelayDivision::Quarter,
+                                DelayDivision::DottedEighth,
+                                DelayDivision::Eighth,
+                                DelayDivision::Sixteenth,
+                            ] {
+                                if ui.selectable_value(&mut d_div, d, div_label(d)).changed() {
+                                    let _ = self.engine.set_master_fx(
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        None,
+                                        Some(d_div),
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                        });
+
+                    let mut r_mix = m.reverb_mix;
+                    if ui
+                        .add(egui::Slider::new(&mut r_mix, 0.0..=1.0).text("Reverb"))
+                        .changed()
+                    {
+                        let _ = self.engine.set_master_fx(
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            Some(r_mix),
+                            None,
+                        );
+                    }
+
+                    let mut m_drv = m.drive;
+                    if ui
+                        .add(egui::Slider::new(&mut m_drv, 0.0..=1.0).text("Drive"))
+                        .changed()
+                    {
+                        let _ = self.engine.set_master_fx(
+                            None,
+                            Some(m_drv),
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        );
                     }
                 });
             });
@@ -909,6 +1060,133 @@ impl TaktwerkApp {
                         None,
                         None,
                         Some(delay),
+                        None,
+                        None,
+                    );
+                }
+
+                // Multi-mode Filter & FX Rack (Mode, LFO Wobble, Drive, Bitcrush, Chorus, Reverb)
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Filter").small().color(TEXT_MUTED));
+                    for fm in [
+                        FilterMode::LowPass,
+                        FilterMode::HighPass,
+                        FilterMode::BandPass,
+                        FilterMode::Notch,
+                    ] {
+                        if ui
+                            .selectable_label(track.filter_mode == fm, fm.label())
+                            .clicked()
+                        {
+                            let _ = self.engine.update_track_fx(
+                                &track.id,
+                                Some(fm),
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                            );
+                        }
+                    }
+                });
+
+                let mut rev = track.reverb_send;
+                if ui
+                    .add(egui::Slider::new(&mut rev, 0.0..=0.90).text("Reverb"))
+                    .changed()
+                {
+                    let _ = self.engine.update_track_fx(
+                        &track.id,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(rev),
+                        None,
+                    );
+                }
+
+                let mut drv = track.drive;
+                if ui
+                    .add(egui::Slider::new(&mut drv, 0.0..=1.0).text("Drive"))
+                    .changed()
+                {
+                    let _ = self.engine.update_track_fx(
+                        &track.id,
+                        None,
+                        None,
+                        None,
+                        Some(drv),
+                        None,
+                        None,
+                        None,
+                        None,
+                    );
+                }
+
+                let mut crush = track.bitcrush;
+                if ui
+                    .add(egui::Slider::new(&mut crush, 0.0..=1.0).text("Crush"))
+                    .changed()
+                {
+                    let _ = self.engine.update_track_fx(
+                        &track.id,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(crush),
+                        None,
+                        None,
+                        None,
+                    );
+                }
+
+                let mut ch = track.chorus;
+                if ui
+                    .add(egui::Slider::new(&mut ch, 0.0..=1.0).text("Chorus"))
+                    .changed()
+                {
+                    let _ = self.engine.update_track_fx(
+                        &track.id,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(ch),
+                        None,
+                        None,
+                    );
+                }
+
+                let mut lfo_r = track.lfo_rate_hz;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut lfo_r, 0.0..=12.0)
+                            .suffix(" Hz")
+                            .text("Wobble"),
+                    )
+                    .changed()
+                {
+                    let depth = if lfo_r > 0.05 {
+                        track.lfo_depth.max(0.65)
+                    } else {
+                        0.0
+                    };
+                    let _ = self.engine.update_track_fx(
+                        &track.id,
+                        None,
+                        Some(lfo_r),
+                        Some(depth),
+                        None,
+                        None,
+                        None,
                         None,
                         None,
                     );

@@ -100,6 +100,97 @@ pub enum LaunchQuantize {
     Immediate,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterMode {
+    #[default]
+    LowPass,
+    HighPass,
+    BandPass,
+    Notch,
+}
+
+impl FilterMode {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
+            "highpass" | "hp" | "hpf" => Self::HighPass,
+            "bandpass" | "bp" | "bpf" => Self::BandPass,
+            "notch" | "br" => Self::Notch,
+            _ => Self::LowPass,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LowPass => "LP",
+            Self::HighPass => "HP",
+            Self::BandPass => "BP",
+            Self::Notch => "Notch",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DelayDivision {
+    Quarter,
+    #[default]
+    DottedEighth,
+    Eighth,
+    Sixteenth,
+}
+
+impl DelayDivision {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
+            "1/4" | "quarter" => Self::Quarter,
+            "1/8" | "eighth" => Self::Eighth,
+            "1/16" | "sixteenth" => Self::Sixteenth,
+            _ => Self::DottedEighth,
+        }
+    }
+
+    pub fn beat_multiplier(self) -> f32 {
+        match self {
+            Self::Quarter => 1.0,
+            Self::DottedEighth => 0.75,
+            Self::Eighth => 0.5,
+            Self::Sixteenth => 0.25,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MasterFx {
+    pub volume: f32,
+    pub drive: f32,
+    pub filter_mode: FilterMode,
+    pub filter_cutoff: f32,
+    pub filter_resonance: f32,
+    pub delay_mix: f32,
+    pub delay_feedback: f32,
+    pub delay_division: DelayDivision,
+    pub reverb_mix: f32,
+    pub reverb_decay: f32,
+}
+
+impl Default for MasterFx {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            drive: 0.08,
+            filter_mode: FilterMode::LowPass,
+            filter_cutoff: 18_000.0,
+            filter_resonance: 0.10,
+            delay_mix: 0.42,
+            delay_feedback: 0.34,
+            delay_division: DelayDivision::DottedEighth,
+            reverb_mix: 0.34,
+            reverb_decay: 0.77,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct StereoSvf {
     low_l: f32,
@@ -110,10 +201,11 @@ struct StereoSvf {
 
 impl StereoSvf {
     #[inline]
-    fn process(
+    fn process_mode(
         &mut self,
         in_l: f32,
         in_r: f32,
+        mode: FilterMode,
         cutoff_hz: f32,
         resonance: f32,
         sr: f32,
@@ -134,7 +226,73 @@ impl StereoSvf {
         self.low_r = self.low_r.clamp(-3.5, 3.5);
         self.band_r = self.band_r.clamp(-3.5, 3.5);
 
-        (self.low_l, self.low_r)
+        match mode {
+            FilterMode::LowPass => (self.low_l, self.low_r),
+            FilterMode::HighPass => (high_l.clamp(-3.5, 3.5), high_r.clamp(-3.5, 3.5)),
+            FilterMode::BandPass => (self.band_l, self.band_r),
+            FilterMode::Notch => (
+                (high_l + self.low_l).clamp(-3.5, 3.5),
+                (high_r + self.low_r).clamp(-3.5, 3.5),
+            ),
+        }
+    }
+
+    #[inline]
+    fn process(
+        &mut self,
+        in_l: f32,
+        in_r: f32,
+        cutoff_hz: f32,
+        resonance: f32,
+        sr: f32,
+    ) -> (f32, f32) {
+        self.process_mode(in_l, in_r, FilterMode::LowPass, cutoff_hz, resonance, sr)
+    }
+}
+
+/// Zero-allocation stereo chorus line (512-sample ring buffer per track).
+#[derive(Debug, Clone)]
+struct TrackChorus {
+    buf_l: [f32; 512],
+    buf_r: [f32; 512],
+    idx: usize,
+    lfo_phase: f32,
+}
+
+impl Default for TrackChorus {
+    fn default() -> Self {
+        Self {
+            buf_l: [0.0; 512],
+            buf_r: [0.0; 512],
+            idx: 0,
+            lfo_phase: 0.0,
+        }
+    }
+}
+
+impl TrackChorus {
+    #[inline]
+    fn process(&mut self, in_l: f32, in_r: f32, mix: f32, sr: f32) -> (f32, f32) {
+        self.buf_l[self.idx] = in_l;
+        self.buf_r[self.idx] = in_r;
+        if mix <= 0.005 {
+            self.idx = (self.idx + 1) & 511;
+            return (in_l, in_r);
+        }
+        self.lfo_phase = (self.lfo_phase + 0.85 / sr).fract();
+        let mod_l = 160.0 + 90.0 * (TAU * self.lfo_phase).sin();
+        let mod_r = 160.0 + 90.0 * (TAU * self.lfo_phase + FRAC_PI_2).sin();
+        let rd_l = (self.idx + 512 - mod_l as usize) & 511;
+        let rd_r = (self.idx + 512 - mod_r as usize) & 511;
+        self.idx = (self.idx + 1) & 511;
+
+        let wet_l = self.buf_l[rd_l];
+        let wet_r = self.buf_r[rd_r];
+        let dry = 1.0 - mix * 0.4;
+        (
+            in_l * dry + wet_l * mix * 0.65,
+            in_r * dry + wet_r * mix * 0.65,
+        )
     }
 }
 
@@ -167,8 +325,14 @@ pub struct LiveTrack {
     pub pan: f32,
     pub mute: bool,
     pub solo: bool,
+    pub filter_mode: FilterMode,
     pub filter_cutoff: f32,
     pub filter_resonance: f32,
+    pub lfo_rate_hz: f32,
+    pub lfo_depth: f32,
+    pub drive: f32,
+    pub bitcrush: f32,
+    pub chorus: f32,
     pub delay_send: f32,
     pub reverb_send: f32,
     pub sidechain_amount: f32,
@@ -177,6 +341,10 @@ pub struct LiveTrack {
     pub active_clip: Option<String>,
     pub queued_clip: Option<Option<String>>,
     filter: StereoSvf,
+    chorus_dsp: TrackChorus,
+    lfo_phase: f32,
+    crush_counter: u32,
+    crush_hold: (f32, f32),
 }
 
 impl LiveTrack {
@@ -255,6 +423,13 @@ impl LiveTrack {
             SynthPatch::Sampler { .. } => (0.80, 3_600.0, 0.22, 0.45, 0.40, 0.28 * sc_mult),
         };
 
+        let (drive, chorus) = match &patch {
+            SynthPatch::AcidBass => (0.18, 0.0),
+            SynthPatch::WarmPad | SynthPatch::SuperSaw => (0.05, 0.22),
+            SynthPatch::ElectricPiano => (0.06, 0.16),
+            _ => (0.0, 0.0),
+        };
+
         Self {
             id,
             name,
@@ -264,8 +439,14 @@ impl LiveTrack {
             pan: 0.0,
             mute: false,
             solo: false,
+            filter_mode: FilterMode::LowPass,
             filter_cutoff: cutoff,
             filter_resonance: reso,
+            lfo_rate_hz: 0.0,
+            lfo_depth: 0.0,
+            drive,
+            bitcrush: 0.0,
+            chorus,
             delay_send,
             reverb_send,
             sidechain_amount: sidechain,
@@ -274,6 +455,10 @@ impl LiveTrack {
             active_clip: None,
             queued_clip: None,
             filter: StereoSvf::default(),
+            chorus_dsp: TrackChorus::default(),
+            lfo_phase: 0.0,
+            crush_counter: 0,
+            crush_hold: (0.0, 0.0),
         }
     }
 }
@@ -288,9 +473,17 @@ pub struct TrackSummary {
     pub pan: f32,
     pub mute: bool,
     pub solo: bool,
+    pub filter_mode: FilterMode,
     pub filter_cutoff: f32,
     pub filter_resonance: f32,
+    pub lfo_rate_hz: f32,
+    pub lfo_depth: f32,
+    pub drive: f32,
+    pub bitcrush: f32,
+    pub chorus: f32,
     pub delay_send: f32,
+    pub reverb_send: f32,
+    pub sidechain_amount: f32,
     pub active_clip: Option<String>,
     pub queued_clip: Option<Option<String>>,
     pub clips: Vec<ClipSummary>,
@@ -326,6 +519,7 @@ pub struct SessionSnapshot {
     pub audio_active: bool,
     pub active_voices: usize,
     pub transport: TransportState,
+    pub master_fx: MasterFx,
     pub tracks: Vec<TrackSummary>,
     pub samples: Vec<SampleInfo>,
 }
@@ -650,13 +844,16 @@ impl StereoReverb {
     }
 
     #[inline]
-    fn process(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+    fn process(&mut self, in_l: f32, in_r: f32, decay: f32) -> (f32, f32) {
+        let fb = decay.clamp(0.25, 0.92);
         let mut l = 0.0f32;
         let mut r = 0.0f32;
-        for c in &mut self.combs_l {
+        for (i, c) in self.combs_l.iter_mut().enumerate() {
+            c.feedback = (fb - i as f32 * 0.012).clamp(0.2, 0.92);
             l += c.process(in_l);
         }
-        for c in &mut self.combs_r {
+        for (i, c) in self.combs_r.iter_mut().enumerate() {
+            c.feedback = (fb - i as f32 * 0.012).clamp(0.2, 0.92);
             r += c.process(in_r);
         }
         (l * 0.25, r * 0.25)
@@ -700,6 +897,8 @@ pub struct SessionState {
     just_started: bool,
     pub tracks: Vec<LiveTrack>,
     pub sample_bank: SampleBank,
+    pub master_fx: MasterFx,
+    master_filter: StereoSvf,
     voices: Vec<Voice>,
     delay: StereoDelay,
     reverb: StereoReverb,
@@ -727,6 +926,8 @@ impl SessionState {
             just_started: true,
             tracks: Vec::with_capacity(MAX_TRACKS_LIVE),
             sample_bank: SampleBank::with_builtin_samples(),
+            master_fx: MasterFx::default(),
+            master_filter: StereoSvf::default(),
             voices: Vec::with_capacity(MAX_VOICES),
             delay: StereoDelay::new(),
             reverb: StereoReverb::new(sr),
@@ -1052,7 +1253,9 @@ impl SessionState {
         let total_steps = u16::from(self.bars.max(1)) * u16::from(self.steps_per_bar.max(4));
         let any_solo = self.tracks.iter().any(|t| t.solo);
         let track_count = self.tracks.len().min(MAX_TRACKS_LIVE);
-        let delay_samples = ((60.0 / self.bpm.clamp(40.0, 240.0)) * 0.75 * sr) as usize;
+        let delay_samples = ((60.0 / self.bpm.clamp(40.0, 240.0))
+            * self.master_fx.delay_division.beat_multiplier()
+            * sr) as usize;
         let sc_decay = (-1.0 / (0.14 * sr)).exp();
 
         for frame in 0..frames {
@@ -1097,30 +1300,70 @@ impl SessionState {
 
             for (idx, track) in self.tracks.iter_mut().take(track_count).enumerate() {
                 let audible = if any_solo { track.solo } else { !track.mute };
-                let (raw_l, raw_r) = track_mix[idx];
-                let (filt_l, filt_r) = if track.filter_cutoff < 15_800.0 {
-                    track.filter.process(
-                        raw_l,
-                        raw_r,
-                        track.filter_cutoff,
+                let (mut sl, mut sr_s) = track_mix[idx];
+
+                // 1. Overdrive / analog saturation
+                if track.drive > 0.005 {
+                    let g = 1.0 + track.drive.clamp(0.0, 1.0) * 6.0;
+                    sl = (sl * g).tanh();
+                    sr_s = (sr_s * g).tanh();
+                }
+
+                // 2. Bitcrusher / Lo-Fi sample-rate & bit-depth reduction
+                if track.bitcrush > 0.005 {
+                    let hold_n = 1 + (track.bitcrush.clamp(0.0, 1.0) * 18.0) as u32;
+                    track.crush_counter = track.crush_counter.wrapping_add(1);
+                    if track.crush_counter >= hold_n {
+                        track.crush_counter = 0;
+                        let levels = (2.0_f32).powf(12.0 - track.bitcrush * 9.0);
+                        track.crush_hold = (
+                            (sl * levels).round() / levels,
+                            (sr_s * levels).round() / levels,
+                        );
+                    }
+                    sl = track.crush_hold.0;
+                    sr_s = track.crush_hold.1;
+                }
+
+                // 3. Multi-mode resonant SVF filter + auto-filter wobble LFO
+                let effective_cutoff = if track.lfo_rate_hz > 0.01 && track.lfo_depth > 0.005 {
+                    track.lfo_phase = (track.lfo_phase + track.lfo_rate_hz / sr).fract();
+                    let lfo = (TAU * track.lfo_phase).sin();
+                    let oct_mod = 2.0_f32.powf(lfo * track.lfo_depth.clamp(0.0, 1.0) * 2.2);
+                    (track.filter_cutoff * oct_mod).clamp(60.0, 16_500.0)
+                } else {
+                    track.filter_cutoff
+                };
+
+                let bypass_lp =
+                    track.filter_mode == FilterMode::LowPass && effective_cutoff >= 15_800.0;
+                let (filt_l, filt_r) = if bypass_lp {
+                    (sl, sr_s)
+                } else {
+                    track.filter.process_mode(
+                        sl,
+                        sr_s,
+                        track.filter_mode,
+                        effective_cutoff,
                         track.filter_resonance,
                         sr,
                     )
-                } else {
-                    (raw_l, raw_r)
                 };
+
+                // 4. Stereo chorus
+                let (ch_l, ch_r) = track.chorus_dsp.process(filt_l, filt_r, track.chorus, sr);
 
                 if !audible {
                     continue;
                 }
 
-                // Sidechain ducking for club glue
-                let duck = 1.0 - (self.sidechain_env * track.sidechain_amount).clamp(0.0, 0.65);
+                // 5. Sidechain ducking & constant-power pan
+                let duck = 1.0 - (self.sidechain_env * track.sidechain_amount).clamp(0.0, 0.70);
                 let pan_angle = (track.pan.clamp(-1.0, 1.0) + 1.0) * 0.5 * FRAC_PI_2;
                 let gain_l = pan_angle.cos() * track.volume * duck;
                 let gain_r = pan_angle.sin() * track.volume * duck;
-                let tl = filt_l * gain_l;
-                let tr = filt_r * gain_r;
+                let tl = ch_l * gain_l;
+                let tr = ch_r * gain_r;
 
                 master_l += tl;
                 master_r += tr;
@@ -1130,18 +1373,42 @@ impl SessionState {
                 rev_in_r += tr * track.reverb_send;
             }
 
-            let (del_l, del_r) = self
-                .delay
-                .process(delay_in_l, delay_in_r, delay_samples, 0.34);
-            let (rev_l, rev_r) = self.reverb.process(rev_in_l, rev_in_r);
+            let (del_l, del_r) = self.delay.process(
+                delay_in_l,
+                delay_in_r,
+                delay_samples,
+                self.master_fx.delay_feedback.clamp(0.0, 0.85),
+            );
+            let (rev_l, rev_r) =
+                self.reverb
+                    .process(rev_in_l, rev_in_r, self.master_fx.reverb_decay);
 
-            let mix_l = master_l + del_l * 0.42 + rev_l * 0.34;
-            let mix_r = master_r + del_r * 0.42 + rev_r * 0.34;
+            let mut mix_l =
+                master_l + del_l * self.master_fx.delay_mix + rev_l * self.master_fx.reverb_mix;
+            let mut mix_r =
+                master_r + del_r * self.master_fx.delay_mix + rev_r * self.master_fx.reverb_mix;
+
+            // Master DJ filter (LP / HP / BP / Notch)
+            let master_bypass = self.master_fx.filter_mode == FilterMode::LowPass
+                && self.master_fx.filter_cutoff >= 15_800.0;
+            if !master_bypass {
+                let (ml, mr) = self.master_filter.process_mode(
+                    mix_l,
+                    mix_r,
+                    self.master_fx.filter_mode,
+                    self.master_fx.filter_cutoff,
+                    self.master_fx.filter_resonance,
+                    sr,
+                );
+                mix_l = ml;
+                mix_r = mr;
+            }
+
             let (dc_l, dc_r) = self.dc_blocker.process(mix_l, mix_r);
-
-            // Warm master bus limiter
-            out[frame * 2] = (dc_l * 0.78).tanh();
-            out[frame * 2 + 1] = (dc_r * 0.78).tanh();
+            let master_gain = (0.78 + self.master_fx.drive.clamp(0.0, 1.0) * 1.4)
+                * self.master_fx.volume.clamp(0.0, 1.5);
+            out[frame * 2] = (dc_l * master_gain).tanh();
+            out[frame * 2 + 1] = (dc_r * master_gain).tanh();
         }
     }
 
@@ -1172,9 +1439,17 @@ impl SessionState {
                     pan: t.pan,
                     mute: t.mute,
                     solo: t.solo,
+                    filter_mode: t.filter_mode,
                     filter_cutoff: t.filter_cutoff,
                     filter_resonance: t.filter_resonance,
+                    lfo_rate_hz: t.lfo_rate_hz,
+                    lfo_depth: t.lfo_depth,
+                    drive: t.drive,
+                    bitcrush: t.bitcrush,
+                    chorus: t.chorus,
                     delay_send: t.delay_send,
+                    reverb_send: t.reverb_send,
+                    sidechain_amount: t.sidechain_amount,
                     active_clip: t.active_clip.clone(),
                     queued_clip: t.queued_clip.clone(),
                     clips,
@@ -1199,6 +1474,7 @@ impl SessionState {
                 current_step: self.current_step,
                 current_bar: self.current_step / spb,
             },
+            master_fx: self.master_fx.clone(),
             tracks,
             samples: self.sample_bank.list(),
         }
@@ -1464,6 +1740,108 @@ impl LiveEngine {
             track.drum_kit.insert(pitch.min(127), sample_name);
         }
         Ok(())
+    }
+
+    /// Update advanced per-track filters & FX (mode, LFO wobble, drive, bitcrush, chorus, reverb, sidechain).
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_track_fx(
+        &self,
+        id: &str,
+        filter_mode: Option<FilterMode>,
+        lfo_rate_hz: Option<f32>,
+        lfo_depth: Option<f32>,
+        drive: Option<f32>,
+        bitcrush: Option<f32>,
+        chorus: Option<f32>,
+        reverb_send: Option<f32>,
+        sidechain_amount: Option<f32>,
+    ) -> Result<()> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        let Some(idx) = guard.find_track_index(id) else {
+            bail!("track '{id}' not found");
+        };
+        let track = &mut guard.tracks[idx];
+        if let Some(m) = filter_mode {
+            track.filter_mode = m;
+        }
+        if let Some(r) = lfo_rate_hz {
+            track.lfo_rate_hz = r.clamp(0.0, 16.0);
+        }
+        if let Some(d) = lfo_depth {
+            track.lfo_depth = d.clamp(0.0, 1.0);
+        }
+        if let Some(drv) = drive {
+            track.drive = drv.clamp(0.0, 1.0);
+        }
+        if let Some(bc) = bitcrush {
+            track.bitcrush = bc.clamp(0.0, 1.0);
+        }
+        if let Some(ch) = chorus {
+            track.chorus = ch.clamp(0.0, 1.0);
+        }
+        if let Some(rev) = reverb_send {
+            track.reverb_send = rev.clamp(0.0, 0.90);
+        }
+        if let Some(sc) = sidechain_amount {
+            track.sidechain_amount = sc.clamp(0.0, 0.85);
+        }
+        Ok(())
+    }
+
+    /// Update Master Bus FX (DJ filter, delay mix/feedback/division, reverb mix/decay, drive, volume).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_master_fx(
+        &self,
+        volume: Option<f32>,
+        drive: Option<f32>,
+        filter_mode: Option<FilterMode>,
+        filter_cutoff: Option<f32>,
+        filter_resonance: Option<f32>,
+        delay_mix: Option<f32>,
+        delay_feedback: Option<f32>,
+        delay_division: Option<DelayDivision>,
+        reverb_mix: Option<f32>,
+        reverb_decay: Option<f32>,
+    ) -> Result<MasterFx> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        let m = &mut guard.master_fx;
+        if let Some(v) = volume {
+            m.volume = v.clamp(0.0, 1.5);
+        }
+        if let Some(d) = drive {
+            m.drive = d.clamp(0.0, 1.0);
+        }
+        if let Some(fm) = filter_mode {
+            m.filter_mode = fm;
+        }
+        if let Some(fc) = filter_cutoff {
+            m.filter_cutoff = fc.clamp(50.0, 18_000.0);
+        }
+        if let Some(fr) = filter_resonance {
+            m.filter_resonance = fr.clamp(0.0, 0.88);
+        }
+        if let Some(dm) = delay_mix {
+            m.delay_mix = dm.clamp(0.0, 1.0);
+        }
+        if let Some(df) = delay_feedback {
+            m.delay_feedback = df.clamp(0.0, 0.85);
+        }
+        if let Some(dd) = delay_division {
+            m.delay_division = dd;
+        }
+        if let Some(rm) = reverb_mix {
+            m.reverb_mix = rm.clamp(0.0, 1.0);
+        }
+        if let Some(rd) = reverb_decay {
+            m.reverb_decay = rd.clamp(0.25, 0.92);
+        }
+        Ok(m.clone())
     }
 
     pub fn upsert_clip(
