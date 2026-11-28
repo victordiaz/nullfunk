@@ -38,6 +38,7 @@ pub enum SynthPatch {
     LoFiKeys,
     FmBell,
     GlassPluck,
+    AcousticPluck,
     SubDrone,
     Sampler {
         sample_name: String,
@@ -73,7 +74,10 @@ impl SynthPatch {
             SynthPatch::AcidBass | SynthPatch::SubDrone => Instrument::Bass,
             SynthPatch::ElectricPiano | SynthPatch::LoFiKeys => Instrument::Chords,
             SynthPatch::WarmPad | SynthPatch::TapePad => Instrument::Pad,
-            SynthPatch::SuperSaw | SynthPatch::FmBell | SynthPatch::GlassPluck => Instrument::Lead,
+            SynthPatch::SuperSaw
+            | SynthPatch::FmBell
+            | SynthPatch::GlassPluck
+            | SynthPatch::AcousticPluck => Instrument::Lead,
             SynthPatch::Sampler { pitched, .. } => {
                 if *pitched {
                     Instrument::Lead
@@ -371,6 +375,9 @@ pub struct LiveTrack {
     lfo_phase: f32,
     crush_counter: u32,
     crush_hold: (f32, f32),
+    /// Smoothly crossfaded autonomous overlay gain (`0.0..=1.0`) driven by `overlay_density`.
+    auto_layer_target: f32,
+    auto_layer_gain: f32,
 }
 
 impl LiveTrack {
@@ -395,14 +402,14 @@ impl LiveTrack {
                 || s.contains("jazz")
                 || s.contains("ambient")
             {
-                drum_kit.insert(35, "kick-lofi".to_string());
+                drum_kit.insert(35, "cajon-bass".to_string());
                 drum_kit.insert(36, "kick-lofi".to_string());
-                drum_kit.insert(37, "rim-505".to_string());
+                drum_kit.insert(37, "cajon-tap".to_string());
                 drum_kit.insert(38, "snare-lofi".to_string());
                 drum_kit.insert(39, "snap-808".to_string());
-                drum_kit.insert(40, "snare-lofi".to_string());
+                drum_kit.insert(40, "cajon-tap".to_string());
                 drum_kit.insert(42, "hat-lofi".to_string());
-                drum_kit.insert(44, "shaker-dust".to_string());
+                drum_kit.insert(44, "real-shaker".to_string());
                 drum_kit.insert(46, "hat-open".to_string());
                 drum_kit.insert(51, "ride-909".to_string());
             } else if s.contains("synth") || s.contains("wave") || s.contains("rock") {
@@ -451,17 +458,18 @@ impl LiveTrack {
             0.0
         };
         let (volume, cutoff, reso, delay_send, reverb_send, sidechain) = match &patch {
-            SynthPatch::Drums => (0.86, 16_500.0, 0.06, 0.04, 0.12, 0.0),
-            SynthPatch::AcidBass => (0.74, 2_200.0, 0.28, 0.04, 0.04, 0.34 * sc_mult),
-            SynthPatch::SubDrone => (0.76, 1_100.0, 0.14, 0.08, 0.22, 0.22 * sc_mult),
-            SynthPatch::SuperSaw => (0.56, 4_200.0, 0.18, 0.24, 0.26, 0.24 * sc_mult),
-            SynthPatch::WarmPad => (0.54, 2_400.0, 0.12, 0.24, 0.44, 0.36 * sc_mult),
-            SynthPatch::TapePad => (0.58, 2_100.0, 0.16, 0.32, 0.54, 0.28 * sc_mult),
-            SynthPatch::ElectricPiano => (0.68, 6_500.0, 0.08, 0.20, 0.30, 0.16 * sc_mult),
-            SynthPatch::LoFiKeys => (0.72, 3_400.0, 0.10, 0.24, 0.38, 0.12 * sc_mult),
-            SynthPatch::FmBell => (0.60, 7_500.0, 0.10, 0.32, 0.34, 0.12 * sc_mult),
-            SynthPatch::GlassPluck => (0.66, 6_800.0, 0.14, 0.38, 0.46, 0.10 * sc_mult),
-            SynthPatch::Sampler { .. } => (0.72, 3_600.0, 0.16, 0.38, 0.38, 0.22 * sc_mult),
+            SynthPatch::Drums => (0.88, 16_500.0, 0.05, 0.02, 0.03, 0.0),
+            SynthPatch::AcidBass => (0.76, 2_200.0, 0.28, 0.0, 0.0, 0.36 * sc_mult),
+            SynthPatch::SubDrone => (0.78, 950.0, 0.12, 0.0, 0.0, 0.28 * sc_mult),
+            SynthPatch::SuperSaw => (0.56, 4_200.0, 0.18, 0.24, 0.24, 0.28 * sc_mult),
+            SynthPatch::WarmPad => (0.52, 2_400.0, 0.12, 0.22, 0.42, 0.42 * sc_mult),
+            SynthPatch::TapePad => (0.54, 2_200.0, 0.14, 0.28, 0.48, 0.38 * sc_mult),
+            SynthPatch::ElectricPiano => (0.68, 6_500.0, 0.08, 0.20, 0.26, 0.20 * sc_mult),
+            SynthPatch::LoFiKeys => (0.70, 3_600.0, 0.10, 0.22, 0.32, 0.16 * sc_mult),
+            SynthPatch::FmBell => (0.60, 7_500.0, 0.10, 0.30, 0.30, 0.14 * sc_mult),
+            SynthPatch::GlassPluck => (0.66, 6_800.0, 0.12, 0.34, 0.38, 0.14 * sc_mult),
+            SynthPatch::AcousticPluck => (0.74, 6_200.0, 0.08, 0.30, 0.38, 0.12 * sc_mult),
+            SynthPatch::Sampler { .. } => (0.74, 4_200.0, 0.14, 0.28, 0.32, 0.24 * sc_mult),
         };
 
         let (drive, chorus) = match &patch {
@@ -470,7 +478,7 @@ impl LiveTrack {
             SynthPatch::WarmPad | SynthPatch::SuperSaw => (0.02, 0.22),
             SynthPatch::TapePad => (0.04, 0.32),
             SynthPatch::ElectricPiano | SynthPatch::LoFiKeys => (0.04, 0.18),
-            SynthPatch::GlassPluck => (0.0, 0.16),
+            SynthPatch::GlassPluck | SynthPatch::AcousticPluck => (0.0, 0.14),
             _ => (0.0, 0.0),
         };
 
@@ -532,6 +540,8 @@ impl LiveTrack {
             lfo_phase: 0.0,
             crush_counter: 0,
             crush_hold: (0.0, 0.0),
+            auto_layer_target: 1.0,
+            auto_layer_gain: 1.0,
         }
     }
 }
@@ -599,6 +609,12 @@ pub struct RadioSnapshot {
     pub bar_counter: u64,
     pub morph_bars_remaining: u8,
     pub ambience: f32,
+    pub vinyl_overlay: f32,
+    pub night_overlay: f32,
+    pub overlay_density: f32,
+    pub active_overlay_count: usize,
+    pub mood_macro: f32,
+    pub space_macro: f32,
     pub section_name: String,
     pub meter_l: f32,
     pub meter_r: f32,
@@ -627,6 +643,9 @@ enum VoiceKind {
         data: Arc<SampleData>,
         pos: f64,
         rate_ratio: f64,
+        attack_sec: f32,
+        release_dur: f32,
+        warm_lp_hz: f32,
     },
 }
 
@@ -652,8 +671,14 @@ impl Voice {
     #[inline]
     fn is_done(&self) -> bool {
         match &self.kind {
-            VoiceKind::Sample { data, pos, .. } => {
-                *pos >= data.len_frames() as f64 || (self.released && self.release_sec > 0.09)
+            VoiceKind::Sample {
+                data,
+                pos,
+                release_dur,
+                ..
+            } => {
+                *pos >= data.len_frames() as f64
+                    || (self.released && self.release_sec > *release_dur)
             }
             VoiceKind::Synth(SynthPatch::Drums) => self.age_sec > 0.55,
             VoiceKind::Synth(SynthPatch::WarmPad | SynthPatch::TapePad | SynthPatch::SubDrone) => {
@@ -694,15 +719,31 @@ impl Voice {
                 data,
                 pos,
                 rate_ratio,
+                attack_sec,
+                release_dur,
+                warm_lp_hz,
             } => {
                 let sample = data.sample_at(*pos).unwrap_or((0.0, 0.0));
                 *pos += *rate_ratio;
-                let rel_env = if self.released {
-                    (1.0 - self.release_sec / 0.09).max(0.0)
+                let atk_env = if *attack_sec > 0.0005 {
+                    (t / *attack_sec).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
-                (sample.0 * vel * rel_env, sample.1 * vel * rel_env)
+                let rel_env = if self.released {
+                    let r = (1.0 - self.release_sec / release_dur.max(0.02)).max(0.0);
+                    r * r
+                } else {
+                    1.0
+                };
+                let (sl, sr_s) = if *warm_lp_hz < 16_000.0 {
+                    self.voice_filter
+                        .process(sample.0, sample.1, *warm_lp_hz, 0.08, sr)
+                } else {
+                    sample
+                };
+                let gain = vel * atk_env * rel_env;
+                (sl * gain, sr_s * gain)
             }
             VoiceKind::Synth(patch) => match patch {
                 SynthPatch::Drums => {
@@ -917,7 +958,7 @@ impl Voice {
                     );
                     (fl * env * vel * 0.56, fr * env * vel * 0.56)
                 }
-                SynthPatch::Sampler { .. } => (0.0, 0.0),
+                SynthPatch::Sampler { .. } | SynthPatch::AcousticPluck => (0.0, 0.0),
             },
         }
     }
@@ -1059,94 +1100,407 @@ impl AllpassFilter {
     }
 }
 
-/// Zero-allocation stereo Schroeder reverb (4 damped comb filters + 2 series allpass diffusers per channel).
-struct StereoReverb {
-    combs_l: [CombFilter; 4],
-    combs_r: [CombFilter; 4],
-    ap_l: [AllpassFilter; 2],
-    ap_r: [AllpassFilter; 2],
-}
-
-struct CombFilter {
+/// Zero-allocation modulated delay line for Dattorro Plate Reverb tank.
+struct TankDelay {
     buf: Vec<f32>,
     idx: usize,
-    lp: f32,
-    feedback: f32,
 }
 
-impl CombFilter {
-    fn new(len: usize, feedback: f32) -> Self {
+impl TankDelay {
+    fn new(len: usize) -> Self {
         Self {
-            buf: vec![0.0; len.max(16)],
+            buf: vec![0.0; len.max(32)],
             idx: 0,
-            lp: 0.0,
-            feedback,
         }
     }
 
     #[inline]
-    fn process(&mut self, input: f32) -> f32 {
+    fn write_and_read(&mut self, input: f32) -> f32 {
         let out = self.buf[self.idx];
-        self.lp = flush_denormal(self.lp + 0.24 * (out - self.lp));
-        self.buf[self.idx] = flush_denormal((input + self.lp * self.feedback).clamp(-1.6, 1.6));
+        self.buf[self.idx] = flush_denormal(input.clamp(-2.5, 2.5));
         self.idx += 1;
         if self.idx >= self.buf.len() {
             self.idx = 0;
         }
         out
     }
+
+    #[inline]
+    fn tap(&self, offset: usize) -> f32 {
+        let len = self.buf.len();
+        let o = offset.min(len - 1);
+        let pos = (self.idx + len - 1 - o) % len;
+        self.buf[pos]
+    }
+}
+
+/// Zero-allocation modulated allpass diffuser (smooth fractional modulation eliminates metallic ringing).
+struct ModAllpass {
+    buf: Vec<f32>,
+    idx: usize,
+    base_delay: f32,
+    gain: f32,
+}
+
+impl ModAllpass {
+    fn new(len: usize, gain: f32) -> Self {
+        let cap = (len + 24).max(48);
+        Self {
+            buf: vec![0.0; cap],
+            idx: 0,
+            base_delay: len.max(16) as f32,
+            gain,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f32, mod_samples: f32) -> f32 {
+        let len = self.buf.len();
+        let d = (self.base_delay + mod_samples).clamp(4.0, (len - 3) as f32);
+        let d_int = d.floor() as usize;
+        let frac = d - d.floor();
+        let r0 = (self.idx + len - d_int) % len;
+        let r1 = (self.idx + len - (d_int + 1)) % len;
+        let delayed = self.buf[r0] + (self.buf[r1] - self.buf[r0]) * frac;
+
+        let v = flush_denormal((input + delayed * self.gain).clamp(-2.5, 2.5));
+        self.buf[self.idx] = v;
+        self.idx += 1;
+        if self.idx >= len {
+            self.idx = 0;
+        }
+        delayed - v * self.gain
+    }
+}
+
+/// Zero-allocation dual-grain Hann-windowed +1 octave shimmer micro-looper.
+struct ShimmerGrain {
+    buf: [f32; 2048],
+    write_idx: usize,
+    phase: f32,
+    lp: f32,
+}
+
+impl Default for ShimmerGrain {
+    fn default() -> Self {
+        Self {
+            buf: [0.0; 2048],
+            write_idx: 0,
+            phase: 0.0,
+            lp: 0.0,
+        }
+    }
+}
+
+impl ShimmerGrain {
+    #[inline]
+    fn process(&mut self, input: f32) -> f32 {
+        self.buf[self.write_idx] = input;
+        self.write_idx = (self.write_idx + 1) & 2047;
+        // Advance grain window (~46ms at 44.1kHz)
+        self.phase = (self.phase + 1.0 / 2048.0).fract();
+        let p1 = self.phase;
+        let p2 = (self.phase + 0.5).fract();
+        // +1 octave upward shift: read pointer moves backward at 1x relative to write head (net 2x speed)
+        let d1 = (1.0 - p1) * 1800.0 + 32.0;
+        let d2 = (1.0 - p2) * 1800.0 + 32.0;
+        let read = |d: f32| -> f32 {
+            let di = d.floor() as usize;
+            let f = d - d.floor();
+            let r0 = (self.write_idx + 2048 - di) & 2047;
+            let r1 = (self.write_idx + 2048 - (di + 1)) & 2047;
+            self.buf[r0] + (self.buf[r1] - self.buf[r0]) * f
+        };
+        let w1 = 0.5 - 0.5 * (TAU * p1).cos();
+        let w2 = 0.5 - 0.5 * (TAU * p2).cos();
+        let raw = read(d1) * w1 + read(d2) * w2;
+        // Soften highs so shimmer glows like warm silk rather than harsh sparkle
+        self.lp = flush_denormal(self.lp + 0.22 * (raw - self.lp));
+        self.lp
+    }
+}
+
+/// Studio-grade Jon Dattorro (1997) Figure-8 Modulated Plate Reverb with subtle octave shimmer.
+/// Completely eliminates the metallic ringing of basic Schroeder combs.
+struct StereoReverb {
+    in_lp: f32,
+    in_ap: [AllpassFilter; 4],
+    tank_ap_l1: ModAllpass,
+    tank_del_l1: TankDelay,
+    tank_lp_l: f32,
+    tank_ap_l2: AllpassFilter,
+    tank_del_l2: TankDelay,
+    tank_ap_r1: ModAllpass,
+    tank_del_r1: TankDelay,
+    tank_lp_r: f32,
+    tank_ap_r2: AllpassFilter,
+    tank_del_r2: TankDelay,
+    tank_out_l: f32,
+    tank_out_r: f32,
+    lfo_phase: f32,
+    shimmer: ShimmerGrain,
+    sr: f32,
 }
 
 impl StereoReverb {
     fn new(sr: u32) -> Self {
-        let scale = sr as f32 / 44_100.0;
-        let s = |n: usize| ((n as f32 * scale) as usize).max(32);
+        let scale = sr as f32 / 29_761.0; // Dattorro canonical sample rate
+        let s = |n: usize| ((n as f32 * scale) as usize).max(24);
         Self {
-            combs_l: [
-                CombFilter::new(s(1557), 0.78),
-                CombFilter::new(s(1617), 0.77),
-                CombFilter::new(s(1491), 0.76),
-                CombFilter::new(s(1422), 0.75),
+            in_lp: 0.0,
+            in_ap: [
+                AllpassFilter::new(s(142), 0.72),
+                AllpassFilter::new(s(107), 0.72),
+                AllpassFilter::new(s(379), 0.60),
+                AllpassFilter::new(s(277), 0.60),
             ],
-            combs_r: [
-                CombFilter::new(s(1580), 0.78),
-                CombFilter::new(s(1640), 0.77),
-                CombFilter::new(s(1514), 0.76),
-                CombFilter::new(s(1445), 0.75),
-            ],
-            ap_l: [
-                AllpassFilter::new(s(556), 0.5),
-                AllpassFilter::new(s(441), 0.5),
-            ],
-            ap_r: [
-                AllpassFilter::new(s(579), 0.5),
-                AllpassFilter::new(s(464), 0.5),
-            ],
+            tank_ap_l1: ModAllpass::new(s(672), 0.68),
+            tank_del_l1: TankDelay::new(s(4453)),
+            tank_lp_l: 0.0,
+            tank_ap_l2: AllpassFilter::new(s(1800), 0.50),
+            tank_del_l2: TankDelay::new(s(3720)),
+            tank_ap_r1: ModAllpass::new(s(908), 0.68),
+            tank_del_r1: TankDelay::new(s(4217)),
+            tank_lp_r: 0.0,
+            tank_ap_r2: AllpassFilter::new(s(2656), 0.50),
+            tank_del_r2: TankDelay::new(s(3163)),
+            tank_out_l: 0.0,
+            tank_out_r: 0.0,
+            lfo_phase: 0.0,
+            shimmer: ShimmerGrain::default(),
+            sr: sr.max(8_000) as f32,
         }
     }
 
     #[inline]
     fn process(&mut self, in_l: f32, in_r: f32, decay: f32) -> (f32, f32) {
-        let fb = decay.clamp(0.25, 0.90);
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, c) in self.combs_l.iter_mut().enumerate() {
-            c.feedback = (fb - i as f32 * 0.012).clamp(0.2, 0.90);
-            l += c.process(in_l);
+        let fb = decay.clamp(0.25, 0.88);
+        let mono_in = (in_l + in_r) * 0.5;
+        // Subtle celestial octave shimmer fed softly into the plate
+        let shim = self
+            .shimmer
+            .process((self.tank_out_l + self.tank_out_r) * 0.5);
+        let excited = mono_in + shim * (fb * 0.14);
+
+        // Input bandwidth LP + 4 series input diffusers
+        self.in_lp = flush_denormal(self.in_lp + 0.68 * (excited - self.in_lp));
+        let mut diff = self.in_lp;
+        for ap in &mut self.in_ap {
+            diff = ap.process(diff);
         }
-        for (i, c) in self.combs_r.iter_mut().enumerate() {
-            c.feedback = (fb - i as f32 * 0.012).clamp(0.2, 0.90);
-            r += c.process(in_r);
+
+        // Slow quadrature LFO modulates tank allpasses (±7 samples) for lush chorus-plate shimmer
+        self.lfo_phase = (self.lfo_phase + 0.55 / self.sr).fract();
+        let mod_l = 7.0 * (TAU * self.lfo_phase).sin();
+        let mod_r = 7.0 * (TAU * self.lfo_phase + FRAC_PI_2).sin();
+
+        // Left half of figure-8 tank (receives feedback from right half)
+        let l_in = diff + self.tank_out_r * fb;
+        let l1 = self.tank_ap_l1.process(l_in, mod_l);
+        let l2 = self.tank_del_l1.write_and_read(l1);
+        self.tank_lp_l = flush_denormal(self.tank_lp_l + 0.58 * (l2 - self.tank_lp_l));
+        let l3 = self.tank_ap_l2.process(self.tank_lp_l * fb);
+        self.tank_out_l = self.tank_del_l2.write_and_read(l3);
+
+        // Right half of figure-8 tank (receives feedback from left half)
+        let r_in = diff + self.tank_out_l * fb;
+        let r1 = self.tank_ap_r1.process(r_in, mod_r);
+        let r2 = self.tank_del_r1.write_and_read(r1);
+        self.tank_lp_r = flush_denormal(self.tank_lp_r + 0.58 * (r2 - self.tank_lp_r));
+        let r3 = self.tank_ap_r2.process(self.tank_lp_r * fb);
+        self.tank_out_r = self.tank_del_r2.write_and_read(r3);
+
+        // Decorrelated multi-tap stereo plate output
+        let out_l = 0.34
+            * (self.tank_del_r1.tap(394) + self.tank_del_r1.tap(2100) - self.tank_del_r2.tap(1490)
+                + self.tank_del_l1.tap(1990)
+                - self.tank_del_l2.tap(880));
+        let out_r = 0.34
+            * (self.tank_del_l1.tap(520) + self.tank_del_l1.tap(2450) - self.tank_del_l2.tap(1620)
+                + self.tank_del_r1.tap(1810)
+                - self.tank_del_r2.tap(940));
+
+        (out_l.clamp(-1.5, 1.5), out_r.clamp(-1.5, 1.5))
+    }
+}
+
+/// Zero-allocation Karplus-Strong physical waveguide plucked string resonator.
+/// Produces genuinely acoustic nylon-guitar / harp / koto plucks with woody bridge damping.
+struct KarplusString {
+    active: bool,
+    track_idx: usize,
+    track_uid: u64,
+    buf: [f32; 1024],
+    write_idx: usize,
+    delay_len: f32,
+    lp_prev: f32,
+    decay: f32,
+    pan_l: f32,
+    pan_r: f32,
+    age_sec: f32,
+    start_delay_sec: f32,
+    energy: f32,
+}
+
+impl Default for KarplusString {
+    fn default() -> Self {
+        Self {
+            active: false,
+            track_idx: 0,
+            track_uid: 0,
+            buf: [0.0; 1024],
+            write_idx: 0,
+            delay_len: 120.0,
+            lp_prev: 0.0,
+            decay: 0.996,
+            pan_l: 0.707,
+            pan_r: 0.707,
+            age_sec: 0.0,
+            start_delay_sec: 0.0,
+            energy: 0.0,
         }
-        l *= 0.25;
-        r *= 0.25;
-        for ap in &mut self.ap_l {
-            l = ap.process(l);
+    }
+}
+
+impl KarplusString {
+    #[allow(clippy::too_many_arguments)]
+    fn pluck(
+        &mut self,
+        track_idx: usize,
+        track_uid: u64,
+        pitch: u8,
+        vel: f32,
+        start_delay_sec: f32,
+        sr: f32,
+        seed: &mut u32,
+    ) {
+        let freq = midi_to_hz(pitch).clamp(55.0, 2400.0);
+        let len = (sr / freq).clamp(18.0, 1020.0);
+        let n_fill = (len.ceil() as usize).min(1023);
+        self.buf.fill(0.0);
+
+        // Exciting burst: warm low-passed pink-ish noise with pick-position comb notch
+        let pick_offset =
+            ((n_fill as f32 * 0.28) as usize).clamp(2, n_fill.saturating_sub(1).max(2));
+        let mut lp = 0.0f32;
+        let mut raw_burst = [0.0f32; 1024];
+        for s in raw_burst.iter_mut().take(n_fill) {
+            *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let w = ((*seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0;
+            lp += (0.28 + vel * 0.38) * (w - lp);
+            *s = lp;
         }
-        for ap in &mut self.ap_r {
-            r = ap.process(r);
+        // Apply pick-position comb filter & remove DC offset
+        let mut sum = 0.0f32;
+        for i in 0..n_fill {
+            let combed = if i >= pick_offset {
+                raw_burst[i] - raw_burst[i - pick_offset] * 0.65
+            } else {
+                raw_burst[i]
+            };
+            self.buf[i] = combed * vel * 0.68;
+            sum += self.buf[i];
         }
-        (l, r)
+        let mean = sum / n_fill.max(1) as f32;
+        for s in self.buf.iter_mut().take(n_fill) {
+            *s -= mean;
+        }
+
+        self.active = true;
+        self.track_idx = track_idx;
+        self.track_uid = track_uid;
+        self.write_idx = n_fill & 1023;
+        self.delay_len = len;
+        self.lp_prev = 0.0;
+        // Natural acoustic string decay: lower strings sustain longer than treble strings
+        self.decay = (0.9986 - (freq / 2400.0) * 0.0038).clamp(0.992, 0.9988);
+        let pan = ((f32::from(pitch) - 60.0) / 34.0).clamp(-0.55, 0.55);
+        let angle = (pan + 1.0) * 0.5 * FRAC_PI_2;
+        self.pan_l = angle.cos();
+        self.pan_r = angle.sin();
+        self.age_sec = 0.0;
+        self.start_delay_sec = start_delay_sec.clamp(0.0, 0.045);
+        self.energy = vel;
+    }
+
+    #[inline]
+    fn render_sample(&mut self, sr: f32) -> (f32, f32) {
+        if !self.active {
+            return (0.0, 0.0);
+        }
+        let dt = 1.0 / sr;
+        if self.start_delay_sec > 0.0 {
+            self.start_delay_sec -= dt;
+            return (0.0, 0.0);
+        }
+        self.age_sec += dt;
+
+        // Fractional linear interpolation read from waveguide
+        let d_int = self.delay_len.floor() as usize;
+        let frac = self.delay_len - self.delay_len.floor();
+        let r0 = (self.write_idx + 1024 - d_int) & 1023;
+        let r1 = (self.write_idx + 1024 - (d_int + 1)) & 1023;
+        let sample = self.buf[r0] + (self.buf[r1] - self.buf[r0]) * frac;
+
+        // Warm wooden-bridge averaging damping filter
+        let filtered = flush_denormal(0.55 * sample + 0.45 * self.lp_prev);
+        self.lp_prev = sample;
+        let fb = filtered * self.decay;
+
+        self.buf[self.write_idx] = fb.clamp(-1.5, 1.5);
+        self.write_idx = (self.write_idx + 1) & 1023;
+
+        self.energy = self.energy * 0.9995 + sample.abs() * 0.0005;
+        if self.age_sec > 3.6 || (self.age_sec > 0.35 && self.energy < 0.0008) {
+            self.active = false;
+        }
+        (sample * self.pan_l, sample * self.pan_r)
+    }
+}
+
+/// Brian Eno / Generative.fm style asynchronous non-grid note cloud:
+/// 3 independent incommensurable timers float sparse acoustic plucks & harmonics over the mix.
+struct AsyncNoteCloud {
+    timers: [f32; 3],
+    intervals: [f32; 3],
+    seed: u32,
+}
+
+impl Default for AsyncNoteCloud {
+    fn default() -> Self {
+        Self {
+            timers: [1.1, 2.8, 4.9],
+            intervals: [2.73, 4.41, 7.19],
+            seed: 0xE107_1978,
+        }
+    }
+}
+
+impl AsyncNoteCloud {
+    #[inline]
+    fn next_u32(&mut self) -> u32 {
+        self.seed = self
+            .seed
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        self.seed
+    }
+
+    /// Tick timers by `dt` seconds; returns `Some((voice_idx, rand_val))` when an async note should float in.
+    #[inline]
+    fn tick(&mut self, dt: f32, rate_scale: f32) -> Option<(usize, u32)> {
+        let s = rate_scale.clamp(0.45, 1.6);
+        for i in 0..3 {
+            self.timers[i] -= dt * s;
+            if self.timers[i] <= 0.0 {
+                let r = self.next_u32();
+                // Add slight organic jitter (±22%) so intervals never lock to any grid
+                let jitter = 0.78 + ((r & 0xFF) as f32 / 255.0) * 0.44;
+                self.timers[i] = self.intervals[i] * jitter;
+                return Some((i, r));
+            }
+        }
+        None
     }
 }
 
@@ -1326,8 +1680,10 @@ impl RadioStaticDsp {
     }
 }
 
-/// Zero-allocation continuous post-apocalyptic ambience generator:
-/// stereo bunker rain-on-metal + slowly drifting resonant wasteland wind formants.
+/// Zero-allocation multi-layer post-apocalyptic overlay soundscape generator:
+/// 1) Cozy bunker rain-on-roof & sweeping wasteland wind (`rain`)
+/// 2) Warm analog vinyl / fireplace crackle & room warmth (`vinyl`)
+/// 3) Nocturnal forest / distant bunker transformer hum & soft night air (`night`)
 struct AmbienceDsp {
     seed: u32,
     rain_lp_l: f32,
@@ -1337,6 +1693,11 @@ struct AmbienceDsp {
     wind_svf: StereoSvf,
     wind_lfo_1: f32,
     wind_lfo_2: f32,
+    crackle_env: f32,
+    crackle_val: f32,
+    hearth_lp: f32,
+    hum_phase: f32,
+    night_lfo: f32,
 }
 
 impl Default for AmbienceDsp {
@@ -1350,6 +1711,11 @@ impl Default for AmbienceDsp {
             wind_svf: StereoSvf::default(),
             wind_lfo_1: 0.0,
             wind_lfo_2: 0.37,
+            crackle_env: 0.0,
+            crackle_val: 0.0,
+            hearth_lp: 0.0,
+            hum_phase: 0.0,
+            night_lfo: 0.0,
         }
     }
 }
@@ -1365,44 +1731,82 @@ impl AmbienceDsp {
     }
 
     #[inline]
-    fn process(&mut self, amount: f32, sr: f32) -> (f32, f32) {
-        if amount <= 0.002 {
+    fn process(&mut self, rain: f32, vinyl: f32, night: f32, sr: f32) -> (f32, f32) {
+        if rain <= 0.002 && vinyl <= 0.002 && night <= 0.002 {
+            self.crackle_env = 0.0;
             return (0.0, 0.0);
         }
-        let a = amount.clamp(0.0, 1.0);
         let wl = self.next_white();
         let wr = self.next_white();
 
-        // Cozy stereo rain texture (gentle pink-ish mid-high band, zero harshness)
-        self.rain_lp_l = flush_denormal(self.rain_lp_l + 0.16 * (wl - self.rain_lp_l));
-        self.rain_hp_l = flush_denormal(self.rain_hp_l + 0.025 * (self.rain_lp_l - self.rain_hp_l));
-        let rain_l = self.rain_lp_l - self.rain_hp_l;
+        let mut out_l = 0.0f32;
+        let mut out_r = 0.0f32;
 
-        self.rain_lp_r = flush_denormal(self.rain_lp_r + 0.16 * (wr - self.rain_lp_r));
-        self.rain_hp_r = flush_denormal(self.rain_hp_r + 0.025 * (self.rain_lp_r - self.rain_hp_r));
-        let rain_r = self.rain_lp_r - self.rain_hp_r;
+        // Layer 1: Cozy stereo rain + sweeping wasteland wind
+        if rain > 0.002 {
+            let a = rain.clamp(0.0, 1.0);
+            self.rain_lp_l = flush_denormal(self.rain_lp_l + 0.16 * (wl - self.rain_lp_l));
+            self.rain_hp_l =
+                flush_denormal(self.rain_hp_l + 0.025 * (self.rain_lp_l - self.rain_hp_l));
+            let rain_l = self.rain_lp_l - self.rain_hp_l;
 
-        // Slowly sweeping resonant wasteland wind (14–20 second organic swell)
-        self.wind_lfo_1 = (self.wind_lfo_1 + 0.055 / sr).fract();
-        self.wind_lfo_2 = (self.wind_lfo_2 + 0.083 / sr).fract();
-        let wind_hz = 260.0
-            + 210.0 * (0.5 + 0.5 * (TAU * self.wind_lfo_1).sin())
-            + 120.0 * (0.5 + 0.5 * (TAU * self.wind_lfo_2).sin());
-        let (wind_l, wind_r) = self.wind_svf.process_mode(
-            wl * 0.45,
-            wr * 0.45,
-            FilterMode::BandPass,
-            wind_hz,
-            0.68,
-            sr,
-        );
+            self.rain_lp_r = flush_denormal(self.rain_lp_r + 0.16 * (wr - self.rain_lp_r));
+            self.rain_hp_r =
+                flush_denormal(self.rain_hp_r + 0.025 * (self.rain_lp_r - self.rain_hp_r));
+            let rain_r = self.rain_lp_r - self.rain_hp_r;
 
-        let rain_gain = a * 0.062;
-        let wind_gain = a * 0.055 * (0.55 + 0.45 * (TAU * self.wind_lfo_1).sin());
-        (
-            rain_l * rain_gain + wind_l * wind_gain,
-            rain_r * rain_gain + wind_r * wind_gain,
-        )
+            self.wind_lfo_1 = (self.wind_lfo_1 + 0.055 / sr).fract();
+            self.wind_lfo_2 = (self.wind_lfo_2 + 0.083 / sr).fract();
+            let wind_hz = 260.0
+                + 210.0 * (0.5 + 0.5 * (TAU * self.wind_lfo_1).sin())
+                + 120.0 * (0.5 + 0.5 * (TAU * self.wind_lfo_2).sin());
+            let (wind_l, wind_r) = self.wind_svf.process_mode(
+                wl * 0.45,
+                wr * 0.45,
+                FilterMode::BandPass,
+                wind_hz,
+                0.68,
+                sr,
+            );
+
+            let rain_gain = a * 0.062;
+            let wind_gain = a * 0.052 * (0.55 + 0.45 * (TAU * self.wind_lfo_1).sin());
+            out_l += rain_l * rain_gain + wind_l * wind_gain;
+            out_r += rain_r * rain_gain + wind_r * wind_gain;
+        }
+
+        // Layer 2: Warm vinyl / cozy fireplace crackle + subtle sub-hearth warmth
+        if vinyl > 0.002 {
+            let v = vinyl.clamp(0.0, 1.0);
+            self.hearth_lp = flush_denormal(self.hearth_lp + 0.022 * (wl - self.hearth_lp));
+            self.crackle_env *= 0.90;
+            let thresh = (v * 26.0) as u32;
+            if thresh > 0 && (self.seed & 0xFFFF) < thresh {
+                self.crackle_val = self.next_white();
+                self.crackle_env = (0.010 + v * 0.026).min(0.036);
+            }
+            let pop = self.crackle_val * self.crackle_env;
+            let warmth = self.hearth_lp * v * 0.055;
+            out_l += pop + warmth;
+            out_r += pop * 0.78 + warmth;
+        }
+
+        // Layer 3: Nocturnal bunker room hum & distant harmonic night air
+        if night > 0.002 {
+            let n = night.clamp(0.0, 1.0);
+            self.hum_phase = (self.hum_phase + 55.0 / sr).fract();
+            self.night_lfo = (self.night_lfo + 0.11 / sr).fract();
+            let swell = 0.5 + 0.5 * (TAU * self.night_lfo).sin();
+            let hum = ((TAU * self.hum_phase).sin() * 0.65
+                + (TAU * self.hum_phase * 2.0).sin() * 0.25)
+                * n
+                * 0.022
+                * (0.6 + 0.4 * swell);
+            out_l += hum;
+            out_r += hum * 0.92;
+        }
+
+        (out_l, out_r)
     }
 }
 
@@ -1431,6 +1835,11 @@ pub struct SessionState {
     pub radio_static: f32,
     pub tape_wear: f32,
     pub ambience: f32,
+    pub vinyl_overlay: f32,
+    pub night_overlay: f32,
+    pub overlay_density: f32,
+    pub mood_macro: f32,
+    pub space_macro: f32,
     pub bar_counter: u64,
     pub evolution_seed: u64,
     target_bpm: f32,
@@ -1447,6 +1856,8 @@ pub struct SessionState {
     sm_static: f32,
     sm_tape_wear: f32,
     sm_ambience: f32,
+    sm_vinyl: f32,
+    sm_night: f32,
     sm_delay_mix: f32,
     sm_reverb_mix: f32,
     sm_signal_atten: f32,
@@ -1464,6 +1875,9 @@ pub struct SessionState {
     pub master_fx: MasterFx,
     master_filter: StereoSvf,
     voices: Vec<Voice>,
+    karplus_pool: Vec<KarplusString>,
+    karplus_next_slot: usize,
+    async_cloud: AsyncNoteCloud,
     delay: StereoDelay,
     reverb: StereoReverb,
     tape_dsp: TapeWearDsp,
@@ -1503,23 +1917,30 @@ impl SessionState {
             energy: 0.72,
             mutation_rate: 0.45,
             radio_static: 0.0,
-            tape_wear: 0.08,
-            ambience: 0.28,
+            tape_wear: 0.14,
+            ambience: 0.34,
+            vinyl_overlay: 0.24,
+            night_overlay: 0.18,
+            overlay_density: 0.65,
+            mood_macro: 0.68,
+            space_macro: 0.48,
             bar_counter: 0,
             evolution_seed: 0x4E46_3031,
             target_bpm: 134.0,
             target_cutoff: default_fx.filter_cutoff,
             target_resonance: default_fx.filter_resonance,
             target_static: 0.0,
-            target_tape_wear: 0.08,
+            target_tape_wear: 0.14,
             target_delay_mix: default_fx.delay_mix,
             target_reverb_mix: default_fx.reverb_mix,
             morph_bars_remaining: 0,
             sm_cutoff: default_fx.filter_cutoff,
             sm_resonance: default_fx.filter_resonance,
             sm_static: 0.0,
-            sm_tape_wear: 0.08,
+            sm_tape_wear: 0.14,
             sm_ambience: 0.0,
+            sm_vinyl: 0.0,
+            sm_night: 0.0,
             sm_delay_mix: default_fx.delay_mix,
             sm_reverb_mix: default_fx.reverb_mix,
             sm_signal_atten: 1.0,
@@ -1536,6 +1957,9 @@ impl SessionState {
             master_fx: default_fx,
             master_filter: StereoSvf::default(),
             voices: Vec::with_capacity(MAX_VOICES),
+            karplus_pool: (0..16).map(|_| KarplusString::default()).collect(),
+            karplus_next_slot: 0,
+            async_cloud: AsyncNoteCloud::default(),
             delay: StereoDelay::new(),
             reverb: StereoReverb::new(sr),
             tape_dsp: TapeWearDsp::default(),
@@ -1579,58 +2003,97 @@ impl SessionState {
         self.steps_per_bar = pattern.steps_per_bar.clamp(4, 32);
         self.tracks.clear();
         self.voices.clear();
+        for ks in &mut self.karplus_pool {
+            ks.active = false;
+        }
         self.sidechain_env = 0.0;
 
         for (idx, t) in pattern.tracks.iter().enumerate() {
             let low = t.name.to_lowercase();
-            let patch = if low.contains("dub-stab") || low.contains("dub-echo") {
-                SynthPatch::Sampler {
-                    sample_name: if matches!(genre, LiveGenre::Ambient) {
-                        "bunker-chord-wash".to_string()
+            let sampler_or = |sample_name: &str, root: u8, fallback: SynthPatch| {
+                if self.sample_bank.get(sample_name).is_some() {
+                    SynthPatch::Sampler {
+                        sample_name: sample_name.to_string(),
+                        pitched: true,
+                        root_pitch: root,
+                    }
+                } else {
+                    fallback
+                }
+            };
+            // Heavily sample-based acoustic & vintage instruments for natural, non-synthetic lo-fi/ambient tone
+            let patch = match genre {
+                LiveGenre::LofiHiphop => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys),
+                    Instrument::Pad => sampler_or("pipe-organ-pad", 48, SynthPatch::TapePad),
+                    Instrument::Lead | Instrument::Arp => sampler_or(
+                        if low.contains("kalimba") {
+                            "kenya-kalimba"
+                        } else {
+                            "upright-piano"
+                        },
+                        69,
+                        SynthPatch::AcousticPluck,
+                    ),
+                },
+                LiveGenre::Ambient => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sampler_or("pipe-organ-pad", 48, SynthPatch::SubDrone),
+                    Instrument::Pad | Instrument::Chords => {
+                        sampler_or("wine-glasses", 63, SynthPatch::TapePad)
+                    }
+                    Instrument::Lead | Instrument::Arp => {
+                        if low.contains("echo") || low.contains("stab") {
+                            sampler_or("kenya-kalimba", 69, SynthPatch::GlassPluck)
+                        } else {
+                            sampler_or("concert-harp", 69, SynthPatch::AcousticPluck)
+                        }
+                    }
+                },
+                LiveGenre::Jazz => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords | Instrument::Pad => {
+                        sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)
+                    }
+                    Instrument::Lead | Instrument::Arp => {
+                        sampler_or("tenor-sax", 60, SynthPatch::ElectricPiano)
+                    }
+                },
+                LiveGenre::Classical => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sampler_or("pipe-organ-pad", 48, SynthPatch::SubDrone),
+                    Instrument::Pad => sampler_or("wine-glasses", 63, SynthPatch::TapePad),
+                    Instrument::Arp => sampler_or("concert-harp", 69, SynthPatch::AcousticPluck),
+                    Instrument::Lead | Instrument::Chords => {
+                        sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)
+                    }
+                },
+                LiveGenre::DubTechno => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Pad => sampler_or("pipe-organ-pad", 48, SynthPatch::TapePad),
+                    _ => sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys),
+                },
+                _ => {
+                    if low.contains("dub-stab") || low.contains("dub-echo") {
+                        sampler_or("dub-chord-stab", 60, SynthPatch::WarmPad)
+                    } else if low.contains("kalimba") {
+                        sampler_or("kenya-kalimba", 69, SynthPatch::GlassPluck)
+                    } else if low.contains("drone") || low.contains("sub-bass") {
+                        SynthPatch::SubDrone
+                    } else if low.contains("tape-pad") || t.instrument == Instrument::Pad {
+                        SynthPatch::TapePad
+                    } else if low.contains("glass") || low.contains("pluck") {
+                        SynthPatch::AcousticPluck
+                    } else if t.instrument == Instrument::Chords {
+                        sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)
                     } else {
-                        "dub-chord-stab".to_string()
-                    },
-                    pitched: true,
-                    root_pitch: 60,
+                        SynthPatch::from_instrument(t.instrument)
+                    }
                 }
-            } else if low.contains("kalimba") {
-                SynthPatch::Sampler {
-                    sample_name: "kalimba-pluck".to_string(),
-                    pitched: true,
-                    root_pitch: 60,
-                }
-            } else if low.contains("choir") {
-                SynthPatch::Sampler {
-                    sample_name: "tape-choir".to_string(),
-                    pitched: true,
-                    root_pitch: 60,
-                }
-            } else if low.contains("sonar") {
-                SynthPatch::Sampler {
-                    sample_name: "sonar-ping".to_string(),
-                    pitched: true,
-                    root_pitch: 72,
-                }
-            } else if low.contains("drone") || low.contains("sub-bass") {
-                SynthPatch::SubDrone
-            } else if low.contains("tape-pad")
-                || low.contains("shimmer")
-                || low.contains("warehouse-pad")
-                || (t.instrument == Instrument::Pad
-                    && matches!(
-                        genre,
-                        LiveGenre::Ambient | LiveGenre::LofiHiphop | LiveGenre::DubTechno
-                    ))
-            {
-                SynthPatch::TapePad
-            } else if low.contains("glass") || low.contains("pluck") {
-                SynthPatch::GlassPluck
-            } else if t.instrument == Instrument::Chords
-                && matches!(genre, LiveGenre::LofiHiphop | LiveGenre::Jazz)
-            {
-                SynthPatch::LoFiKeys
-            } else {
-                SynthPatch::from_instrument(t.instrument)
             };
             let mut track = LiveTrack::new_for_style(
                 t.name.clone(),
@@ -1744,6 +2207,30 @@ impl SessionState {
             self.sidechain_env = 1.0;
         }
 
+        // Physical waveguide Karplus-Strong acoustic pluck uses the zero-alloc resonator pool
+        if matches!(track.patch, SynthPatch::AcousticPluck) {
+            let track_uid = track.uid;
+            let slot = self
+                .karplus_pool
+                .iter()
+                .position(|k| !k.active)
+                .unwrap_or_else(|| {
+                    let s = self.karplus_next_slot;
+                    self.karplus_next_slot = (self.karplus_next_slot + 1) % self.karplus_pool.len();
+                    s
+                });
+            self.karplus_pool[slot].pluck(
+                idx,
+                track_uid,
+                pitch.min(127),
+                vel,
+                start_delay_sec,
+                sr,
+                &mut self.voice_seed,
+            );
+            return;
+        }
+
         let kind = match &track.patch {
             SynthPatch::Drums => {
                 if let Some(sample_name) = track.drum_kit.get(&pitch)
@@ -1753,6 +2240,9 @@ impl SessionState {
                         rate_ratio: f64::from(data.sample_rate) / f64::from(sr),
                         data,
                         pos: 0.0,
+                        attack_sec: 0.0,
+                        release_dur: 0.12,
+                        warm_lp_hz: 18_000.0,
                     }
                 } else {
                     VoiceKind::Synth(SynthPatch::Drums)
@@ -1769,13 +2259,33 @@ impl SessionState {
                     } else {
                         1.0
                     };
+                    // Shape attack, release & warm tape LPF by acoustic instrument family
+                    // Crisp, tight release prevents note smear and keeps grooves punchy
+                    let s_low = sample_name.to_lowercase();
+                    let (attack_sec, release_dur, warm_lp_hz) = if s_low.contains("wine-glasses")
+                        || s_low.contains("pipe-organ")
+                        || s_low.contains("choir")
+                    {
+                        (0.18, 0.65, 3_200.0)
+                    } else if s_low.contains("tenor-sax") {
+                        (0.04, 0.32, 4_200.0)
+                    } else if s_low.contains("upright-piano") || s_low.contains("fm-rhodes") {
+                        (0.004, 0.38, 4_400.0)
+                    } else if s_low.contains("harp") || s_low.contains("kalimba") {
+                        (0.002, 0.42, 6_200.0)
+                    } else {
+                        (0.004, 0.28, 7_500.0)
+                    };
                     VoiceKind::Sample {
                         rate_ratio: (f64::from(data.sample_rate) / f64::from(sr)) * pitch_ratio,
                         data,
                         pos: 0.0,
+                        attack_sec,
+                        release_dur,
+                        warm_lp_hz,
                     }
                 } else {
-                    VoiceKind::Synth(SynthPatch::SuperSaw)
+                    VoiceKind::Synth(SynthPatch::LoFiKeys)
                 }
             }
             other => VoiceKind::Synth(other.clone()),
@@ -1937,8 +2447,32 @@ impl SessionState {
             let clip_len = clip.total_steps().max(1);
             let local_step = step % clip_len;
             let mut chord_voice_n = 0u32;
+            let is_probabilistic_layer = self.endless_mode
+                && matches!(
+                    track.role,
+                    TrackRole::Lead | TrackRole::Arp | TrackRole::DubStab | TrackRole::Drums
+                );
             for note in &clip.notes {
                 if note.step == local_step {
+                    // Per-note trigger probability in endless mode: non-anchor offbeat notes
+                    // occasionally rest so phrases breathe organically instead of looping mechanically
+                    if is_probabilistic_layer {
+                        let step_in_bar = local_step % 16;
+                        let is_anchor = step_in_bar == 0
+                            || (is_oneshot_drums
+                                && (note.pitch == 36 || note.pitch == 38 || note.pitch == 39));
+                        if !is_anchor {
+                            self.voice_seed = self
+                                .voice_seed
+                                .wrapping_mul(1_664_525)
+                                .wrapping_add(1_013_904_223);
+                            let roll = (self.voice_seed >> 16) % 100;
+                            let keep_pct = (62.0 + self.energy * 30.0) as u32;
+                            if roll >= keep_pct {
+                                continue;
+                            }
+                        }
+                    }
                     let gate = if is_oneshot_drums {
                         None
                     } else {
@@ -2011,26 +2545,113 @@ impl SessionState {
                     continue;
                 };
                 // Brian Eno polymetric loop lengths: coprime bar counts (3, 4, 5, 7) drift in and
-                // out of phase so layers evolve organically for hours without repeating identically
+                // out of phase. Only evolve each track when its OWN loop finishes so 4-bar chord
+                // progressions and 3/5/7-bar motifs actually complete before mutating!
                 let poly_bars = match track.role {
-                    TrackRole::Lead => 3,
+                    TrackRole::Lead | TrackRole::Arp => 3,
                     TrackRole::Pad => 5,
                     TrackRole::DubStab => 7,
-                    _ => self.bars.clamp(1, 4),
+                    _ => self.bars.clamp(2, 4),
                 };
-                let mut evolved = evolve_track_clip(
-                    genre,
-                    track.role,
-                    &key,
-                    bar_idx,
-                    poly_bars,
-                    energy,
-                    mutation_rate,
-                    seed.wrapping_add((idx as u64 + 1) * 131),
-                );
-                evolved.id = active_id.clone();
-                track.clips.insert(active_id, evolved);
+                if bar_idx == 1 || bar_idx.is_multiple_of(u64::from(poly_bars)) {
+                    let mut evolved = evolve_track_clip(
+                        genre,
+                        track.role,
+                        &key,
+                        bar_idx,
+                        poly_bars,
+                        energy,
+                        mutation_rate,
+                        seed.wrapping_add((idx as u64 + 1) * 131),
+                    );
+                    evolved.id = active_id.clone();
+                    track.clips.insert(active_id, evolved);
+                }
             }
+
+            // Every 8 bars on organic/chill stations, gently rotate the accent voice's real CC0
+            // acoustic timbre so the endless broadcast evolves naturally across instruments.
+            if bar_idx > 0
+                && bar_idx.is_multiple_of(8)
+                && matches!(
+                    genre,
+                    LiveGenre::Ambient
+                        | LiveGenre::LofiHiphop
+                        | LiveGenre::Jazz
+                        | LiveGenre::Classical
+                        | LiveGenre::DubTechno
+                )
+            {
+                const ACOUSTIC_ROTATION: &[&str] = &[
+                    "kenya-kalimba",
+                    "marimba",
+                    "baroque-flute",
+                    "hand-chimes",
+                    "concert-harp",
+                    "glockenspiel",
+                    "upright-piano",
+                    "fm-rhodes",
+                ];
+                let pick = ACOUSTIC_ROTATION
+                    [((bar_idx / 8).wrapping_add(seed) as usize) % ACOUSTIC_ROTATION.len()];
+                if let Some(sample) = self.sample_bank.get(pick)
+                    && let Some(accent) = self
+                        .tracks
+                        .iter_mut()
+                        .find(|t| matches!(t.role, TrackRole::Arp | TrackRole::Lead))
+                {
+                    accent.patch = SynthPatch::Sampler {
+                        sample_name: sample.name.clone(),
+                        pitched: true,
+                        root_pitch: sample.root_pitch,
+                    };
+                }
+            }
+
+            // Smoothly rotate active musical overlays based on `overlay_density`
+            self.update_overlay_layer_targets();
+        }
+    }
+
+    /// Compute smooth per-track target gains (`auto_layer_target`) from `overlay_density` + bar arc.
+    /// Continuously fades layers in from 0% (intimate solo bed) -> 100% (full lush ensemble).
+    fn update_overlay_layer_targets(&mut self) {
+        let n = self.tracks.len();
+        if n == 0 {
+            return;
+        }
+        let d = self.overlay_density.clamp(0.0, 1.0);
+        let block = self.bar_counter / 4;
+        let section = super::generator::section_for_bar(self.bar_counter, self.evolution_seed);
+
+        // Pick a single primary bed track (prefer Chords, else Pad) that always anchors the harmony
+        let bed_idx = self
+            .tracks
+            .iter()
+            .position(|t| t.role == TrackRole::Chords)
+            .or_else(|| self.tracks.iter().position(|t| t.role == TrackRole::Pad))
+            .unwrap_or(0);
+
+        let extra_count = n.saturating_sub(1).max(1);
+        let mut extra_rank = 0usize;
+        for (idx, track) in self.tracks.iter_mut().enumerate() {
+            if idx == bed_idx {
+                track.auto_layer_target = 1.0;
+                continue;
+            }
+            // Rotate priority gently every 4 bars so different instruments take turns in the mix
+            let rotated = (extra_rank + (block as usize)) % extra_count;
+            let threshold = (rotated as f32 + 0.15) / (extra_count as f32);
+            // Smooth linear ramp over a 0.25 window so turning LAYERS produces continuous audible change
+            let mut gain = ((d - threshold + 0.25) / 0.25).clamp(0.0, 1.0);
+            if matches!(section, super::generator::SectionPhase::Breakdown)
+                && track.role == TrackRole::Drums
+                && d < 0.85
+            {
+                gain *= 0.25;
+            }
+            track.auto_layer_target = gain;
+            extra_rank += 1;
         }
     }
 
@@ -2073,6 +2694,58 @@ impl SessionState {
 
             self.sidechain_env *= sc_decay;
 
+            // Brian Eno / Generative.fm asynchronous floating note cloud (completely off the 16th grid!)
+            if self.playing && self.endless_mode {
+                let ambient_friendly = matches!(
+                    self.current_genre,
+                    LiveGenre::Ambient
+                        | LiveGenre::LofiHiphop
+                        | LiveGenre::DubTechno
+                        | LiveGenre::Classical
+                        | LiveGenre::Jazz
+                ) || matches!(
+                    super::generator::section_for_bar(self.bar_counter, self.evolution_seed),
+                    super::generator::SectionPhase::Drift
+                        | super::generator::SectionPhase::Breakdown
+                );
+                if ambient_friendly
+                    && self.overlay_density > 0.20
+                    && let Some((voice_i, rand_v)) = self
+                        .async_cloud
+                        .tick(1.0 / sr, 0.50 + self.overlay_density * 0.90)
+                {
+                    let (root, scale) = super::generator::parse_key(&self.key);
+                    // Pentatonic-biased degrees (0, 2, 3, 4, 6) so floating notes ALWAYS blend harmoniously
+                    const CLOUD_DEGS: [usize; 5] = [0, 2, 3, 4, 6];
+                    let deg = CLOUD_DEGS[(rand_v as usize) % CLOUD_DEGS.len()];
+                    let oct_shift = if voice_i == 2 { 2 } else { 1 };
+                    let pitch =
+                        (i16::from(root) + oct_shift * 12 + i16::from(scale[deg % scale.len()]))
+                            .clamp(48, 84) as u8;
+                    let vel = 0.28 + (((rand_v >> 8) & 0xFF) as f32 / 255.0) * 0.24;
+                    let slot = self
+                        .karplus_pool
+                        .iter()
+                        .position(|k| !k.active)
+                        .unwrap_or_else(|| {
+                            let s = self.karplus_next_slot;
+                            self.karplus_next_slot =
+                                (self.karplus_next_slot + 1) % self.karplus_pool.len();
+                            s
+                        });
+                    // usize::MAX marks a free-floating cloud pluck routed softly into master + shimmer plate
+                    self.karplus_pool[slot].pluck(
+                        usize::MAX,
+                        0,
+                        pitch,
+                        vel,
+                        0.0,
+                        sr,
+                        &mut self.voice_seed,
+                    );
+                }
+            }
+
             // Fixed stack array: ZERO heap allocation per audio sample!
             let mut track_mix = [(0.0f32, 0.0f32); MAX_TRACKS_LIVE];
             for voice in &mut self.voices {
@@ -2084,12 +2757,28 @@ impl SessionState {
             }
             self.voices.retain(|v| !v.is_done());
 
-            let mut master_l = 0.0f32;
-            let mut master_r = 0.0f32;
-            let mut delay_in_l = 0.0f32;
-            let mut delay_in_r = 0.0f32;
-            let mut rev_in_l = 0.0f32;
-            let mut rev_in_r = 0.0f32;
+            let mut cloud_l = 0.0f32;
+            let mut cloud_r = 0.0f32;
+            for ks in &mut self.karplus_pool {
+                if ks.active {
+                    let (kl, kr) = ks.render_sample(sr);
+                    if ks.track_idx < track_count {
+                        track_mix[ks.track_idx].0 += kl;
+                        track_mix[ks.track_idx].1 += kr;
+                    } else if ks.track_idx == usize::MAX {
+                        cloud_l += kl;
+                        cloud_r += kr;
+                    }
+                }
+            }
+
+            let cloud_gain = (0.12 + self.overlay_density * 0.44).clamp(0.0, 0.60);
+            let mut master_l = cloud_l * cloud_gain;
+            let mut master_r = cloud_r * cloud_gain;
+            let mut delay_in_l = cloud_l * (cloud_gain * 0.60);
+            let mut delay_in_r = cloud_r * (cloud_gain * 0.60);
+            let mut rev_in_l = cloud_l * (cloud_gain * 1.45);
+            let mut rev_in_r = cloud_r * (cloud_gain * 1.45);
 
             for (idx, track) in self.tracks.iter_mut().take(track_count).enumerate() {
                 let audible = if any_solo { track.solo } else { !track.mute };
@@ -2150,11 +2839,13 @@ impl SessionState {
                     continue;
                 }
 
-                // 5. Sidechain ducking & constant-power pan
+                // 5. Smooth autonomous overlay crossfade + sidechain ducking & constant-power pan
+                track.auto_layer_gain +=
+                    0.00018 * (track.auto_layer_target - track.auto_layer_gain);
                 let duck = 1.0 - (self.sidechain_env * track.sidechain_amount).clamp(0.0, 0.70);
                 let pan_angle = (track.pan.clamp(-1.0, 1.0) + 1.0) * 0.5 * FRAC_PI_2;
-                let gain_l = pan_angle.cos() * track.volume * duck;
-                let gain_r = pan_angle.sin() * track.volume * duck;
+                let gain_l = pan_angle.cos() * track.volume * duck * track.auto_layer_gain;
+                let gain_r = pan_angle.sin() * track.volume * duck * track.auto_layer_gain;
                 let tl = ch_l * gain_l;
                 let tr = ch_r * gain_r;
 
@@ -2194,8 +2885,23 @@ impl SessionState {
                 self.reverb
                     .process(rev_in_l, rev_in_r, self.master_fx.reverb_decay);
 
-            let mut mix_l = master_l + del_l * self.sm_delay_mix + rev_l * self.sm_reverb_mix;
-            let mut mix_r = master_r + del_r * self.sm_delay_mix + rev_r * self.sm_reverb_mix;
+            // Multi-layer post-apocalyptic overlay soundscape (rain + vinyl/hearth + night hum)
+            // Routed BEFORE the Master DJ Filter so sweeping LP/HP/BP/Notch shapes the entire
+            // radio broadcast cohesively (rain & vinyl warm up when you darken the filter!).
+            let target_amb = self.ambience.clamp(0.0, 1.0) * self.sm_play_gate;
+            let target_vin = self.vinyl_overlay.clamp(0.0, 1.0) * self.sm_play_gate;
+            let target_ngt = self.night_overlay.clamp(0.0, 1.0) * self.sm_play_gate;
+            self.sm_ambience += SM * (target_amb - self.sm_ambience);
+            self.sm_vinyl += SM * (target_vin - self.sm_vinyl);
+            self.sm_night += SM * (target_ngt - self.sm_night);
+            let (amb_l, amb_r) =
+                self.ambience_dsp
+                    .process(self.sm_ambience, self.sm_vinyl, self.sm_night, sr);
+
+            let mut mix_l =
+                master_l + del_l * self.sm_delay_mix + rev_l * self.sm_reverb_mix + amb_l;
+            let mut mix_r =
+                master_r + del_r * self.sm_delay_mix + rev_r * self.sm_reverb_mix + amb_r;
 
             // Master DJ filter (unconditionally stable Cytomic/TPT SVF: LP / HP / BP / Notch)
             let master_bypass =
@@ -2218,22 +2924,17 @@ impl SessionState {
             mix_l = tape_l;
             mix_r = tape_r;
 
-            // Radio Static & Soft Dust (smoothly gated by playback so stopped mode is 100% silent)
+            // Radio Static & Soft Dust (kept outside filter as authentic FM carrier hiss when detuned)
             let detune_boost = (0.70 - self.signal_strength).max(0.0) * 1.15;
             let target_static =
                 ((self.radio_static + detune_boost).clamp(0.0, 1.0)) * self.sm_play_gate;
             self.sm_static += SM * (target_static - self.sm_static);
             let (st_l, st_r) = self.static_dsp.process(self.sm_static);
 
-            // Post-apocalyptic bunker rain & wasteland wind ambience bed (playback-gated)
-            let target_amb = self.ambience.clamp(0.0, 1.0) * self.sm_play_gate;
-            self.sm_ambience += SM * (target_amb - self.sm_ambience);
-            let (amb_l, amb_r) = self.ambience_dsp.process(self.sm_ambience, sr);
-
             let target_atten = (0.35 + 0.65 * self.signal_strength).clamp(0.35, 1.0);
             self.sm_signal_atten += SM * (target_atten - self.sm_signal_atten);
-            mix_l = mix_l * self.sm_signal_atten + st_l + amb_l;
-            mix_r = mix_r * self.sm_signal_atten + st_r + amb_r;
+            mix_l = mix_l * self.sm_signal_atten + st_l;
+            mix_r = mix_r * self.sm_signal_atten + st_r;
 
             let (dc_l, dc_r) = self.dc_blocker.process(mix_l, mix_r);
             let drive = self.master_fx.drive.clamp(0.0, 1.0);
@@ -2331,6 +3032,11 @@ impl SessionState {
         let section_name = super::generator::section_for_bar(self.bar_counter, self.evolution_seed)
             .label()
             .to_string();
+        let active_overlay_count = self
+            .tracks
+            .iter()
+            .filter(|t| !t.mute && t.auto_layer_target > 0.5)
+            .count();
         RadioSnapshot {
             endless_mode: self.endless_mode,
             frequency_mhz: self.frequency_mhz,
@@ -2346,6 +3052,12 @@ impl SessionState {
             bar_counter: self.bar_counter,
             morph_bars_remaining: self.morph_bars_remaining,
             ambience: self.ambience,
+            vinyl_overlay: self.vinyl_overlay,
+            night_overlay: self.night_overlay,
+            overlay_density: self.overlay_density,
+            active_overlay_count,
+            mood_macro: self.mood_macro,
+            space_macro: self.space_macro,
             section_name,
             meter_l: self.meter_l,
             meter_r: self.meter_r,
@@ -2555,11 +3267,24 @@ impl LiveEngine {
         };
         let removed_uid = guard.tracks.remove(idx).uid;
         guard.voices.retain(|v| v.track_uid != removed_uid);
+        for ks in &mut guard.karplus_pool {
+            if ks.track_uid == removed_uid {
+                ks.active = false;
+            }
+        }
         // Re-index remaining voices after track removal
         let uids: Vec<u64> = guard.tracks.iter().map(|t| t.uid).collect();
         for v in &mut guard.voices {
             if let Some(new_idx) = uids.iter().position(|&uid| uid == v.track_uid) {
                 v.track_idx = new_idx;
+            }
+        }
+        for ks in &mut guard.karplus_pool {
+            if ks.active
+                && ks.track_idx != usize::MAX
+                && let Some(new_idx) = uids.iter().position(|&uid| uid == ks.track_uid)
+            {
+                ks.track_idx = new_idx;
             }
         }
         Ok(())
@@ -2915,7 +3640,13 @@ impl LiveEngine {
                 guard.bpm = f32::from(safe.bpm);
             }
         } else {
+            let key_changed = guard.key != safe.key;
             guard.key = safe.key.clone();
+            if key_changed {
+                // Immediately regenerate clips in the new modal scale so the shift is audible now
+                guard.evolution_seed = guard.evolution_seed.wrapping_add(13);
+                guard.on_bar_boundary();
+            }
         }
 
         guard.current_genre = new_genre;
@@ -2928,6 +3659,20 @@ impl LiveEngine {
         guard.energy = safe.energy;
         guard.mutation_rate = safe.mutation_rate;
         guard.master_fx.filter_mode = FilterMode::parse(&safe.filter_mode);
+
+        // Derive faceplate MOOD / SPACE / LAYERS macros & organic overlays from the directive
+        // so both LLM directives and faceplate encoders stay cohesively in sync.
+        let mood = ((safe.filter_cutoff.clamp(300.0, 16_500.0) / 300.0).ln()
+            / (16_500.0_f32 / 300.0).ln())
+        .clamp(0.0, 1.0);
+        let space = ((safe.reverb_mix * 0.7 + safe.delay_mix * 0.3) / 0.72).clamp(0.0, 1.0);
+        guard.mood_macro = mood;
+        guard.space_macro = space;
+        guard.overlay_density = (0.30 + safe.energy * 0.65).clamp(0.15, 1.0);
+        guard.ambience = (space * 0.45).clamp(0.0, 0.55);
+        guard.vinyl_overlay = (0.04 + safe.tape_wear * 0.65).clamp(0.0, 0.42);
+        guard.night_overlay = (0.05 + (1.0 - mood) * 0.25).clamp(0.0, 0.35);
+        guard.update_overlay_layer_targets();
 
         // Apply muted roles cleanly
         for track in &mut guard.tracks {
@@ -3003,27 +3748,219 @@ impl LiveEngine {
         Ok(guard.radio_snapshot())
     }
 
-    /// Update continuous post-apocalyptic bunker rain & wasteland wind ambience bed (`0.0..=1.0`).
-    pub fn set_ambience(&self, ambience: f32) -> Result<RadioSnapshot> {
+    /// Update continuous post-apocalyptic overlay soundscapes (rain/wind, vinyl/hearth, night hum).
+    pub fn set_overlays(
+        &self,
+        rain: Option<f32>,
+        vinyl: Option<f32>,
+        night: Option<f32>,
+    ) -> Result<RadioSnapshot> {
         let mut guard = self
             .state
             .lock()
             .map_err(|_| anyhow!("session state mutex poisoned"))?;
-        if ambience.is_finite() {
-            guard.ambience = ambience.clamp(0.0, 1.0);
+        if let Some(r) = rain
+            && r.is_finite()
+        {
+            guard.ambience = r.clamp(0.0, 1.0);
+        }
+        if let Some(v) = vinyl
+            && v.is_finite()
+        {
+            guard.vinyl_overlay = v.clamp(0.0, 1.0);
+        }
+        if let Some(n) = night
+            && n.is_finite()
+        {
+            guard.night_overlay = n.clamp(0.0, 1.0);
         }
         Ok(guard.radio_snapshot())
     }
 
-    /// Immediately advance the generative seed and evolve all active tracks for fresh variation.
+    /// Control how many musical & atmospheric overlay layers fade in/out within the current genre (`0.0..=1.0`).
+    pub fn set_overlay_density(&self, density: f32) -> Result<RadioSnapshot> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        if density.is_finite() {
+            guard.overlay_density = density.clamp(0.0, 1.0);
+            guard.update_overlay_layer_targets();
+        }
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Dramatic MOOD macro (`0.0` dark underwater bunker ↔ `1.0` bright sunlit IDM/ambient):
+    /// simultaneously sweeps master SVF cutoff, resonance, harmonic energy, and track tone.
+    pub fn set_mood_macro(&self, mood: f32) -> Result<RadioSnapshot> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        if mood.is_finite() {
+            let m = mood.clamp(0.0, 1.0);
+            guard.mood_macro = m;
+            // Exponential filter sweep: 300 Hz (deep dark) -> 16.5 kHz (crystal bright)
+            guard.master_fx.filter_cutoff = 300.0 * (16_500.0_f32 / 300.0).powf(m);
+            guard.master_fx.filter_resonance = (0.28 - m * 0.22).clamp(0.05, 0.30);
+            guard.energy = (0.28 + m * 0.56).clamp(0.20, 0.90);
+            // Gently open/darken non-drum track filters for cohesive tonal transformation
+            for track in &mut guard.tracks {
+                if !matches!(track.patch, SynthPatch::Drums | SynthPatch::SubDrone) {
+                    track.filter_cutoff =
+                        (650.0 * (14_000.0_f32 / 650.0).powf(m)).clamp(500.0, 16_000.0);
+                }
+            }
+        }
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Dramatic SPACE macro (`0.0` tight dry punchy headphone groove ↔ `1.0` vast rain-soaked shimmer cathedral):
+    /// simultaneously sweeps Dattorro plate/shimmer reverb, dub delay, rain/wind, and vinyl warmth.
+    pub fn set_space_macro(&self, space: f32) -> Result<RadioSnapshot> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        if space.is_finite() {
+            let s = space.clamp(0.0, 1.0);
+            guard.space_macro = s;
+            guard.master_fx.reverb_mix = (0.04 + s * 0.64).clamp(0.0, 0.72);
+            guard.master_fx.reverb_decay = (0.45 + s * 0.40).clamp(0.35, 0.86);
+            guard.master_fx.delay_mix = (0.04 + s * 0.42).clamp(0.0, 0.52);
+            guard.ambience = (s * 0.52).clamp(0.0, 0.60);
+            guard.vinyl_overlay = (0.04 + s * 0.28).clamp(0.0, 0.40);
+            guard.tape_wear = (0.03 + s * 0.22).clamp(0.0, 0.30);
+        }
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Immediately advance the generative seed and evolve ALL active tracks for fresh variation.
     pub fn mutate_now(&self) -> Result<RadioSnapshot> {
         let mut guard = self
             .state
             .lock()
             .map_err(|_| anyhow!("session state mutex poisoned"))?;
         guard.evolution_seed = guard.evolution_seed.wrapping_add(0x9E37_79B9);
-        guard.on_bar_boundary();
+        let genre = guard.current_genre;
+        let key = guard.key.clone();
+        let bar_idx = guard.bar_counter.saturating_add(1);
+        let energy = guard.energy;
+        let mutation_rate = guard.mutation_rate.max(0.60);
+        let seed = guard.evolution_seed;
+        let default_bars = guard.bars.clamp(2, 4);
+        for (idx, track) in guard.tracks.iter_mut().enumerate() {
+            if let Some(active_id) = track.active_clip.clone() {
+                let mut evolved = evolve_track_clip(
+                    genre,
+                    track.role,
+                    &key,
+                    bar_idx,
+                    default_bars,
+                    energy,
+                    mutation_rate,
+                    seed.wrapping_add((idx as u64 + 1) * 131),
+                );
+                evolved.id = active_id.clone();
+                track.clips.insert(active_id, evolved);
+            }
+        }
+        guard.update_overlay_layer_targets();
         Ok(guard.radio_snapshot())
+    }
+
+    /// Change the active musical mode (`minor`, `dorian`, `lydian`, `phrygian`, `pentatonic`, `major`)
+    /// keeping the current root note, and regenerate clips immediately so the modal color is heard now.
+    pub fn set_key_mode(&self, mode: &str) -> Result<RadioSnapshot> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        let root = guard
+            .key
+            .split_whitespace()
+            .next()
+            .unwrap_or("F")
+            .to_string();
+        guard.key = format!("{root} {}", mode.trim());
+        drop(guard);
+        self.mutate_now()
+    }
+
+    /// Hot-swap a live track's synth or acoustic studio sample by track id or role (`chords`, `arp`, `lead`, `pad`, `bass`).
+    pub fn swap_track_instrument(
+        &self,
+        role_or_id: &str,
+        instrument: &str,
+    ) -> Result<(String, SynthPatch)> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+
+        let key = instrument.trim().to_lowercase();
+        let resolved_patch = match key.as_str() {
+            "acoustic_pluck" | "karplus" | "guitar" | "pluck" => SynthPatch::AcousticPluck,
+            "lofi_keys" | "felt_piano" => SynthPatch::LoFiKeys,
+            "tape_pad" => SynthPatch::TapePad,
+            "glass_pluck" => SynthPatch::GlassPluck,
+            "sub_drone" | "drone" => SynthPatch::SubDrone,
+            "warm_pad" | "pad" => SynthPatch::WarmPad,
+            "electric_piano" => SynthPatch::ElectricPiano,
+            "fm_bell" | "bell" => SynthPatch::FmBell,
+            "supersaw" => SynthPatch::SuperSaw,
+            "acid_bass" => SynthPatch::AcidBass,
+            _ => {
+                let sample_name = match key.as_str() {
+                    "piano" => "upright-piano",
+                    "rhodes" | "epiano" => "fm-rhodes",
+                    "harp" => "concert-harp",
+                    "kalimba" => "kenya-kalimba",
+                    "sax" | "saxophone" => "tenor-sax",
+                    "organ" => "pipe-organ-pad",
+                    "flute" | "recorder" => "baroque-flute",
+                    "chimes" => "hand-chimes",
+                    "glass" | "glasses" => "wine-glasses",
+                    other => other,
+                };
+                let sample = guard.sample_bank.get(sample_name).ok_or_else(|| {
+                    anyhow!(
+                        "unknown instrument or sample '{instrument}' (use list_samples to inspect loaded acoustic WAVs)"
+                    )
+                })?;
+                SynthPatch::Sampler {
+                    sample_name: sample.name.clone(),
+                    pitched: true,
+                    root_pitch: sample.root_pitch,
+                }
+            }
+        };
+
+        let target_lower = role_or_id.trim().to_lowercase();
+        let idx = guard
+            .tracks
+            .iter()
+            .position(|t| t.id.eq_ignore_ascii_case(&target_lower))
+            .or_else(|| {
+                guard
+                    .tracks
+                    .iter()
+                    .position(|t| t.role.as_str() == target_lower)
+            })
+            .or_else(|| {
+                guard.tracks.iter().position(|t| {
+                    matches!(
+                        t.role,
+                        TrackRole::Lead | TrackRole::Arp | TrackRole::Chords | TrackRole::Pad
+                    )
+                })
+            })
+            .ok_or_else(|| anyhow!("no matching track found for '{role_or_id}'"))?;
+
+        guard.tracks[idx].patch = resolved_patch.clone();
+        guard.tracks[idx].mute = false;
+        let track_id = guard.tracks[idx].id.clone();
+        Ok((track_id, resolved_patch))
     }
 }
 
@@ -3040,11 +3977,11 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
     let channels = default_cfg.channels() as usize;
     let state = Arc::new(Mutex::new(SessionState::new(sample_rate)));
 
-    // Prefer low-latency 512-frame buffer (~10.6ms at 48kHz — zero underruns on PipeWire/ALSA),
+    // Prefer a rock-solid 1024-frame buffer (~21.3ms at 48kHz — zero underruns on PipeWire/ALSA),
     // falling back cleanly to device default if fixed size is unsupported.
     let base_config: cpal::StreamConfig = default_cfg.clone().into();
     let mut low_lat_config = base_config.clone();
-    low_lat_config.buffer_size = cpal::BufferSize::Fixed(512);
+    low_lat_config.buffer_size = cpal::BufferSize::Fixed(1024);
 
     let stream = build_stream_with_config(
         &device,
@@ -3378,5 +4315,21 @@ mod tests {
             max_abs < 0.12,
             "expected smooth radio static without harsh clicks, got max_abs={max_abs}"
         );
+    }
+
+    #[test]
+    fn dattorro_plate_and_karplus_strong_render_clean_bounded_audio() {
+        let mut ks = KarplusString::default();
+        let mut rev = StereoReverb::new(44_100);
+        let mut seed = 0x1234_5678u32;
+        ks.pluck(0, 1, 60, 0.85, 0.0, 44_100.0, &mut seed);
+        let mut peak = 0.0f32;
+        for _ in 0..8_192 {
+            let (kl, kr) = ks.render_sample(44_100.0);
+            let (rl, rr) = rev.process(kl, kr, 0.78);
+            assert!(kl.is_finite() && kr.is_finite() && rl.is_finite() && rr.is_finite());
+            peak = peak.max(kl.abs()).max(kr.abs()).max(rl.abs()).max(rr.abs());
+        }
+        assert!(peak > 0.05 && peak <= 1.5, "unexpected peak={peak}");
     }
 }

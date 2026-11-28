@@ -466,6 +466,263 @@ pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective
     .clamped()
 }
 
+/// Prompt-aware offline DJ directive builder so natural-language requests immediately steer
+/// genre, modal scale (`dorian`, `lydian`, `phrygian`, `pentatonic`), mood/filter, space/reverb,
+/// tape warmth, tempo, and muted stems even when `llama-server` is not running.
+pub fn directive_from_prompt(prompt: &str, seed: u64, current_mhz: f32) -> DjDirective {
+    let lower = prompt.trim().to_lowercase();
+    if lower.is_empty() || lower.starts_with("autonomous 8-bar") {
+        return autonomous_fallback_directive(seed, current_mhz);
+    }
+
+    // 1. Choose genre/station from prompt, or keep the currently tuned station
+    let explicit_genre = if lower.contains("ambient")
+        || lower.contains("drone")
+        || lower.contains("sleep")
+    {
+        Some(crate::engine::generator::LiveGenre::Ambient)
+    } else if lower.contains("lofi")
+        || lower.contains("lo-fi")
+        || lower.contains("hip")
+        || lower.contains("chill")
+    {
+        Some(crate::engine::generator::LiveGenre::LofiHiphop)
+    } else if lower.contains("jazz") || lower.contains("bossa") || lower.contains("sax") {
+        Some(crate::engine::generator::LiveGenre::Jazz)
+    } else if lower.contains("dubstep") {
+        Some(crate::engine::generator::LiveGenre::Dubstep)
+    } else if lower.contains("dub") {
+        Some(crate::engine::generator::LiveGenre::DubTechno)
+    } else if lower.contains("classic")
+        || lower.contains("baroque")
+        || lower.contains("chamber")
+        || lower.contains("harp")
+    {
+        Some(crate::engine::generator::LiveGenre::Classical)
+    } else if lower.contains("melodic") {
+        Some(crate::engine::generator::LiveGenre::MelodicTechno)
+    } else if lower.contains("synthwave") || lower.contains("retro") || lower.contains("80s") {
+        Some(crate::engine::generator::LiveGenre::Synthwave)
+    } else if lower.contains("acid") {
+        Some(crate::engine::generator::LiveGenre::AcidHouse)
+    } else if lower.contains("house") {
+        Some(crate::engine::generator::LiveGenre::House)
+    } else if lower.contains("dnb") || lower.contains("drum and bass") || lower.contains("jungle") {
+        Some(crate::engine::generator::LiveGenre::DrumAndBass)
+    } else if lower.contains("trap") {
+        Some(crate::engine::generator::LiveGenre::Trap)
+    } else if lower.contains("rock") || lower.contains("indie") {
+        Some(crate::engine::generator::LiveGenre::Rock)
+    } else if lower.contains("techno") {
+        Some(crate::engine::generator::LiveGenre::BerlinTechno)
+    } else {
+        None
+    };
+
+    let (current_genre, _, _) = crate::engine::generator::station_for_frequency(current_mhz);
+    let genre = explicit_genre.unwrap_or(current_genre);
+    let st = crate::engine::generator::station_info_for_genre(genre);
+
+    // 2. Mood / brightness
+    let dark = lower.contains("dark")
+        || lower.contains("deep")
+        || lower.contains("muffled")
+        || lower.contains("underwater")
+        || lower.contains("bunker")
+        || lower.contains("noir")
+        || lower.contains("melanchol");
+    let bright = lower.contains("bright")
+        || lower.contains("sunny")
+        || lower.contains("shimmer")
+        || lower.contains("crystal")
+        || lower.contains("open")
+        || lower.contains("uplift")
+        || lower.contains("sparkl");
+
+    let mut energy: f32 = if dark {
+        0.38
+    } else if bright {
+        0.74
+    } else {
+        0.54
+    };
+    let filter_cutoff = if dark {
+        1_150.0
+    } else if bright {
+        12_500.0
+    } else {
+        4_800.0
+    };
+    let filter_resonance = if dark { 0.24 } else { 0.14 };
+
+    // 3. Space / reverb / delay / rain
+    let vast = lower.contains("vast")
+        || lower.contains("cathedral")
+        || lower.contains("space")
+        || lower.contains("reverb")
+        || lower.contains("dreamy")
+        || lower.contains("ethereal")
+        || lower.contains("rain")
+        || lower.contains("storm")
+        || lower.contains("fog");
+    let dry = lower.contains("dry")
+        || lower.contains("tight")
+        || lower.contains("punchy")
+        || lower.contains("close")
+        || lower.contains("minimal");
+
+    let reverb_mix = if vast {
+        0.68
+    } else if dry {
+        0.12
+    } else {
+        0.38
+    };
+    let delay_mix = if vast {
+        0.44
+    } else if dry {
+        0.10
+    } else {
+        0.26
+    };
+
+    // 4. Tape wear & static
+    let dusty = lower.contains("tape")
+        || lower.contains("vinyl")
+        || lower.contains("dust")
+        || lower.contains("cassette")
+        || lower.contains("warm")
+        || lower.contains("nostalg");
+    let clean = lower.contains("clean") || lower.contains("crisp") || lower.contains("hifi");
+    let tape_wear = if dusty {
+        0.38
+    } else if clean {
+        0.04
+    } else {
+        0.16
+    };
+    let radio_static = if lower.contains("static") || lower.contains("interference") {
+        0.18
+    } else {
+        0.0
+    };
+
+    // 5. Tempo feel
+    let mut bpm = i32::from(genre.default_bpm());
+    if lower.contains("slow")
+        || lower.contains("downtempo")
+        || lower.contains("sleep")
+        || lower.contains("meditat")
+    {
+        bpm -= 14;
+        energy = (energy - 0.14).max(0.20);
+    } else if lower.contains("fast")
+        || lower.contains("driving")
+        || lower.contains("energetic")
+        || lower.contains("intense")
+    {
+        bpm += 12;
+        energy = (energy + 0.18).min(0.95);
+    }
+    let bpm = bpm.clamp(55, 180) as u16;
+
+    // 6. Modal scale override if requested in prompt
+    let root = st.default_key.split_whitespace().next().unwrap_or("F");
+    let key = if lower.contains("dorian") {
+        format!("{root} dorian")
+    } else if lower.contains("phrygian") {
+        format!("{root} phrygian")
+    } else if lower.contains("lydian") {
+        format!("{root} lydian")
+    } else if lower.contains("mixolydian") {
+        format!("{root} mixolydian")
+    } else if lower.contains("pentatonic") {
+        format!("{root} minor pentatonic")
+    } else if lower.contains("major") {
+        format!("{root} major")
+    } else {
+        st.default_key.to_string()
+    };
+
+    // 7. Stem muting requests
+    let mut muted_roles = Vec::new();
+    if lower.contains("no drums")
+        || lower.contains("drop drums")
+        || lower.contains("without drums")
+        || lower.contains("beatless")
+    {
+        muted_roles.push("drums".to_string());
+    }
+    if lower.contains("no bass") || lower.contains("drop bass") {
+        muted_roles.push("bass".to_string());
+    }
+
+    let summary_prompt: String = prompt.trim().chars().take(80).collect();
+    DjDirective {
+        station_name: st.name.to_string(),
+        dj_log: format!(
+            "[LOCAL DJ] {:.1} MHz {} · {} · \"{summary_prompt}\"",
+            st.frequency_mhz, st.name, key
+        ),
+        genre: genre.as_str().to_string(),
+        frequency_mhz: st.frequency_mhz,
+        bpm,
+        key,
+        energy,
+        mutation_rate: if lower.contains("evolving")
+            || lower.contains("chaos")
+            || lower.contains("varied")
+        {
+            0.78
+        } else {
+            0.52
+        },
+        filter_mode: "low_pass".to_string(),
+        filter_cutoff,
+        filter_resonance,
+        radio_static,
+        tape_wear,
+        delay_mix,
+        reverb_mix,
+        transition_bars: 2,
+        muted_roles,
+    }
+    .clamped()
+}
+
+/// Extract an explicit instrument/sample swap hint from a natural-language prompt,
+/// returning `(target_role, instrument_or_sample_name)`.
+pub fn extract_instrument_hint(prompt: &str) -> Option<(&'static str, &'static str)> {
+    let lower = prompt.to_lowercase();
+    if lower.contains("flute") || lower.contains("recorder") {
+        Some(("lead", "baroque-flute"))
+    } else if lower.contains("marimba") {
+        Some(("arp", "marimba"))
+    } else if lower.contains("chime") {
+        Some(("arp", "hand-chimes"))
+    } else if lower.contains("glockenspiel") || lower.contains("music box") {
+        Some(("arp", "glockenspiel"))
+    } else if lower.contains("sax") {
+        Some(("lead", "tenor-sax"))
+    } else if lower.contains("harp") {
+        Some(("chords", "concert-harp"))
+    } else if lower.contains("kalimba") {
+        Some(("arp", "kenya-kalimba"))
+    } else if lower.contains("piano") {
+        Some(("chords", "upright-piano"))
+    } else if lower.contains("rhodes") || lower.contains("epiano") {
+        Some(("chords", "fm-rhodes"))
+    } else if lower.contains("organ") {
+        Some(("pad", "pipe-organ-pad"))
+    } else if lower.contains("wine glass") || lower.contains("glass") {
+        Some(("pad", "wine-glasses"))
+    } else if lower.contains("karplus") || lower.contains("guitar") || lower.contains("pluck") {
+        Some(("arp", "acoustic_pluck"))
+    } else {
+        None
+    }
+}
+
 fn is_loopback_url(url: &str) -> bool {
     url.starts_with("http://127.0.0.1")
         || url.starts_with("http://localhost")
@@ -496,5 +753,28 @@ mod tests {
             );
             assert!(d.dj_log.contains("[LOCAL HEURISTIC]"));
         }
+    }
+
+    #[test]
+    fn directive_from_prompt_steers_mood_mode_and_instruments() {
+        let d = directive_from_prompt(
+            "dark rainy D dorian lo-fi with baroque flute and no drums",
+            7,
+            95.1,
+        );
+        assert!(d.validate().is_ok());
+        assert_eq!(d.genre, "lofi-hiphop");
+        assert!(d.key.contains("dorian"));
+        assert!(d.filter_cutoff < 2_000.0);
+        assert!(d.reverb_mix >= 0.60);
+        assert!(d.muted_roles.iter().any(|r| r == "drums"));
+        assert_eq!(
+            extract_instrument_hint("add baroque flute melody"),
+            Some(("lead", "baroque-flute"))
+        );
+        assert_eq!(
+            extract_instrument_hint("warm marimba plucks"),
+            Some(("arp", "marimba"))
+        );
     }
 }

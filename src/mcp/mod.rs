@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use crate::engine::generator::{LiveGenre, TrackRole, generate_genre_session};
+use crate::engine::generator::{LiveGenre, TrackRole, frequency_for_genre, generate_genre_session};
 use crate::engine::live::{
     Clip, DelayDivision, FilterMode, LaunchQuantize, LiveEngine, SynthPatch,
 };
@@ -17,7 +17,7 @@ use crate::engine::midi_in::MidiController;
 use crate::engine::synth;
 use crate::integrations::{f13, tavily};
 use crate::llm::{self, Backend};
-use crate::schema::{MusicPattern, NoteEvent};
+use crate::schema::{DjDirective, MusicPattern, NoteEvent};
 
 pub struct McpServer {
     engine: LiveEngine,
@@ -735,6 +735,137 @@ impl McpServer {
                     "wav": wav_path.display().to_string()
                 }))
             }
+            "tune_radio" => {
+                let mhz = if let Some(f) = args.get("frequency_mhz").and_then(Value::as_f64) {
+                    f as f32
+                } else if let Some(g) = args.get("genre").and_then(Value::as_str) {
+                    frequency_for_genre(LiveGenre::parse(g))
+                } else {
+                    90.9
+                };
+                let radio = self.engine.tune_frequency(mhz)?;
+                if let Some(play) = args.get("play").and_then(Value::as_bool) {
+                    self.engine.set_playing(play)?;
+                }
+                Ok(serde_json::to_value(radio)?)
+            }
+            "set_radio_macros" => {
+                let mut radio = self.engine.snapshot()?.radio;
+                if let Some(mood) = args.get("mood").and_then(Value::as_f64) {
+                    radio = self.engine.set_mood_macro(mood as f32)?;
+                }
+                if let Some(space) = args.get("space").and_then(Value::as_f64) {
+                    radio = self.engine.set_space_macro(space as f32)?;
+                }
+                if let Some(layers) = args.get("layers").and_then(Value::as_f64) {
+                    radio = self.engine.set_overlay_density(layers as f32)?;
+                }
+                let rain = args.get("rain").and_then(Value::as_f64).map(|v| v as f32);
+                let vinyl = args.get("vinyl").and_then(Value::as_f64).map(|v| v as f32);
+                let night = args.get("night").and_then(Value::as_f64).map(|v| v as f32);
+                if rain.is_some() || vinyl.is_some() || night.is_some() {
+                    radio = self.engine.set_overlays(rain, vinyl, night)?;
+                }
+                let endless_mode = args.get("endless_mode").and_then(Value::as_bool);
+                let energy = args.get("energy").and_then(Value::as_f64).map(|v| v as f32);
+                let mutation_rate = args
+                    .get("mutation_rate")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let radio_static = args
+                    .get("radio_static")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                let tape_wear = args
+                    .get("tape_wear")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32);
+                if endless_mode.is_some()
+                    || energy.is_some()
+                    || mutation_rate.is_some()
+                    || radio_static.is_some()
+                    || tape_wear.is_some()
+                {
+                    radio = self.engine.set_endless_params(
+                        endless_mode,
+                        energy,
+                        mutation_rate,
+                        radio_static,
+                        tape_wear,
+                    )?;
+                }
+                Ok(serde_json::to_value(radio)?)
+            }
+            "direct_radio_dj" => {
+                let snap = self.engine.snapshot()?;
+                let current_mhz = snap.radio.frequency_mhz;
+                let state_summary = format!(
+                    "{:.1} MHz {}, {}, {:.0} BPM, {}, energy={:.2}, bar={}",
+                    snap.radio.frequency_mhz,
+                    snap.radio.station_name,
+                    snap.radio.current_genre.as_str(),
+                    snap.transport.bpm,
+                    snap.radio.current_key,
+                    snap.radio.energy,
+                    snap.radio.bar_counter
+                );
+                let mut swapped: Option<(String, SynthPatch)> = None;
+                let directive = if let Some(dir_val) = args.get("directive") {
+                    let parsed: DjDirective = serde_json::from_value(dir_val.clone())
+                        .context("invalid 'directive' DjDirective object")?;
+                    parsed.clamped()
+                } else {
+                    let prompt = req_str(&args, "prompt")?;
+                    let backend = args
+                        .get("backend")
+                        .and_then(Value::as_str)
+                        .unwrap_or("heuristic");
+                    let dir = match backend {
+                        "offline" => llm::dj_direct_offline(prompt, &state_summary)
+                            .await
+                            .unwrap_or_else(|_| {
+                                llm::directive_from_prompt(
+                                    prompt,
+                                    snap.radio.bar_counter.wrapping_add(17),
+                                    current_mhz,
+                                )
+                            }),
+                        "gemini" => llm::dj_direct_gemini(prompt, &state_summary).await?,
+                        _ => llm::directive_from_prompt(
+                            prompt,
+                            snap.radio.bar_counter.wrapping_add(17),
+                            current_mhz,
+                        ),
+                    };
+                    if let Some((role, inst)) = llm::extract_instrument_hint(prompt) {
+                        swapped = self.engine.swap_track_instrument(role, inst).ok();
+                    }
+                    dir
+                };
+                let radio = self.engine.apply_dj_directive(&directive)?;
+                Ok(json!({
+                    "directive": directive,
+                    "radio": radio,
+                    "swapped_instrument": swapped
+                }))
+            }
+            "swap_instrument" => {
+                let target = args
+                    .get("track_id")
+                    .or_else(|| args.get("role"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("chords");
+                let instrument = req_str(&args, "instrument")?;
+                let (track_id, patch) = self.engine.swap_track_instrument(target, instrument)?;
+                Ok(json!({
+                    "track_id": track_id,
+                    "patch": patch
+                }))
+            }
+            "mutate_radio" => {
+                let radio = self.engine.mutate_now()?;
+                Ok(serde_json::to_value(radio)?)
+            }
             _ => bail!("unknown tool '{name}'"),
         }
     }
@@ -750,8 +881,13 @@ fn parse_patch_from_args(args: &Value) -> Result<SynthPatch> {
         "acid_bass" | "bass" => Ok(SynthPatch::AcidBass),
         "supersaw" | "lead" | "arp" => Ok(SynthPatch::SuperSaw),
         "warm_pad" | "pad" => Ok(SynthPatch::WarmPad),
+        "tape_pad" => Ok(SynthPatch::TapePad),
         "electric_piano" | "chords" => Ok(SynthPatch::ElectricPiano),
+        "lofi_keys" | "felt_piano" => Ok(SynthPatch::LoFiKeys),
         "fm_bell" | "bell" => Ok(SynthPatch::FmBell),
+        "glass_pluck" => Ok(SynthPatch::GlassPluck),
+        "sub_drone" | "drone" => Ok(SynthPatch::SubDrone),
+        "acoustic_pluck" | "karplus" => Ok(SynthPatch::AcousticPluck),
         "sampler" => {
             let sample_name = args
                 .get("sample_name")
@@ -1103,6 +1239,71 @@ fn tool_definitions() -> Value {
                     "out": { "type": "string", "default": "output/live_session" }
                 }
             }
+        },
+        {
+            "name": "tune_radio",
+            "description": "Tune the NULLFUNK NF-01 FM radio dial to a frequency (87.5..108.0 MHz) or station genre (e.g. lofi-hiphop, ambient, jazz, dub-techno, classical, melodic-techno).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "frequency_mhz": { "type": "number", "minimum": 87.5, "maximum": 108.0 },
+                    "genre": { "type": "string" },
+                    "play": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "set_radio_macros",
+            "description": "Steer high-level musical & atmospheric radio macros in real time: MOOD (0=dark bunker..1=bright sunlit), SPACE (0=dry punchy..1=vast shimmer cathedral), LAYERS (0..1 overlay density), rain/vinyl/night soundscapes, energy, mutation_rate, tape_wear, radio_static, and endless_mode.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mood": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "space": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "layers": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "rain": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "vinyl": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "night": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "energy": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "mutation_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "tape_wear": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "radio_static": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "endless_mode": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "direct_radio_dj",
+            "description": "Steer the autonomous radio DJ with a natural-language prompt (supports modal scales like 'D dorian', 'F lydian', mood/space words, 'no drums', and instrument swaps like 'baroque flute' or 'marimba') OR a raw DjDirective JSON object.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "backend": { "type": "string", "enum": ["heuristic", "offline", "gemini"], "default": "heuristic" },
+                    "directive": { "type": "object", "description": "Optional canonical DjDirective JSON object" }
+                }
+            }
+        },
+        {
+            "name": "swap_instrument",
+            "description": "Hot-swap a live track's instrument by track_id or role (chords, arp, lead, pad, bass) to any loaded acoustic WAV sample (upright-piano, fm-rhodes, concert-harp, kenya-kalimba, tenor-sax, pipe-organ-pad, wine-glasses, baroque-flute, marimba, hand-chimes, glockenspiel) or organic synth (acoustic_pluck, lofi_keys, tape_pad, glass_pluck, sub_drone).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "track_id": { "type": "string" },
+                    "role": { "type": "string", "enum": ["chords", "arp", "lead", "pad", "bass"] },
+                    "instrument": { "type": "string" }
+                },
+                "required": ["instrument"]
+            }
+        },
+        {
+            "name": "mutate_radio",
+            "description": "Immediately advance the generative seed and evolve all active radio tracks (Euclidean polyrhythms, Markov harmony, voice leading) for fresh non-repeating variation.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
         }
     ])
 }
@@ -1213,5 +1414,89 @@ mod tests {
             .await
             .expect("master fx response");
         assert_eq!(master_resp["result"]["isError"], false);
+
+        // Verify high-level Radio & Mood MCP tools for LLM steering
+        let tune_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "tools/call",
+                "params": {
+                    "name": "tune_radio",
+                    "arguments": { "genre": "lofi-hiphop", "play": true }
+                }
+            }))
+            .await
+            .expect("tune_radio response");
+        assert_eq!(tune_resp["result"]["isError"], false);
+
+        let macro_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {
+                    "name": "set_radio_macros",
+                    "arguments": {
+                        "mood": 0.35,
+                        "space": 0.78,
+                        "layers": 0.65,
+                        "rain": 0.50,
+                        "vinyl": 0.30,
+                        "night": 0.20
+                    }
+                }
+            }))
+            .await
+            .expect("set_radio_macros response");
+        assert_eq!(macro_resp["result"]["isError"], false);
+
+        let dj_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "tools/call",
+                "params": {
+                    "name": "direct_radio_dj",
+                    "arguments": {
+                        "prompt": "rainy D dorian lo-fi with marimba and no drums",
+                        "backend": "heuristic"
+                    }
+                }
+            }))
+            .await
+            .expect("direct_radio_dj response");
+        assert_eq!(dj_resp["result"]["isError"], false);
+
+        let swap_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {
+                    "name": "swap_instrument",
+                    "arguments": {
+                        "role": "chords",
+                        "instrument": "baroque-flute"
+                    }
+                }
+            }))
+            .await
+            .expect("swap_instrument response");
+        assert_eq!(swap_resp["result"]["isError"], false);
+
+        let mutate_resp = server
+            .handle_request(json!({
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "tools/call",
+                "params": {
+                    "name": "mutate_radio",
+                    "arguments": {}
+                }
+            }))
+            .await
+            .expect("mutate_radio response");
+        assert_eq!(mutate_resp["result"]["isError"], false);
     }
 }

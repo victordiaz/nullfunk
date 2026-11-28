@@ -262,19 +262,37 @@ impl SampleBank {
 
 fn guess_root_pitch(stem: &str) -> u8 {
     let lower = stem.to_lowercase();
-    if lower.contains("kick") || lower.contains("bd") {
+    if lower.contains("upright-piano")
+        || lower.contains("concert-harp")
+        || lower.contains("kenya-kalimba")
+    {
+        69 // A4
+    } else if lower.contains("glockenspiel") {
+        72 // C5
+    } else if lower.contains("wine-glasses") {
+        63 // D#4
+    } else if lower.contains("pipe-organ") {
+        48 // C3
+    } else if lower.contains("fm-rhodes")
+        || lower.contains("tenor-sax")
+        || lower.contains("baroque-flute")
+        || lower.contains("marimba")
+        || lower.contains("hand-chimes")
+    {
+        60 // C4
+    } else if lower.contains("kick") || lower.contains("bd") || lower.contains("cajon-bass") {
         36
-    } else if lower.contains("rim") {
+    } else if lower.contains("rim") || lower.contains("cajon-tap") {
         37
     } else if lower.contains("snare") || lower.contains("sd") {
         38
-    } else if lower.contains("clap") || lower.contains("cp") {
+    } else if lower.contains("clap") || lower.contains("cp") || lower.contains("snap") {
         39
     } else if lower.contains("open") || lower.contains("ohh") {
         46
-    } else if lower.contains("hat") || lower.contains("hh") {
+    } else if lower.contains("hat") || lower.contains("hh") || lower.contains("shaker") {
         42
-    } else if lower.contains("ride") {
+    } else if lower.contains("ride") || lower.contains("cymbal") {
         51
     } else {
         60

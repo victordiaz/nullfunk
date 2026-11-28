@@ -232,15 +232,14 @@ impl TrackRole {
                 _ => SynthPatch::WarmPad,
             },
             Self::Arp => match genre {
-                LiveGenre::Classical => SynthPatch::ElectricPiano,
-                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::GlassPluck,
+                LiveGenre::Classical => SynthPatch::AcousticPluck,
+                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::AcousticPluck,
                 LiveGenre::Trap => SynthPatch::FmBell,
                 _ => SynthPatch::SuperSaw,
             },
             Self::Lead => match genre {
-                LiveGenre::Ambient | LiveGenre::LofiHiphop | LiveGenre::DubTechno => {
-                    SynthPatch::GlassPluck
-                }
+                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::AcousticPluck,
+                LiveGenre::DubTechno => SynthPatch::GlassPluck,
                 LiveGenre::Trap => SynthPatch::FmBell,
                 LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::LoFiKeys,
                 _ => SynthPatch::SuperSaw,
@@ -270,10 +269,10 @@ impl TrackRole {
     }
 }
 
-/// Parse a root note name + minor/major mode into `(midi_root_in_octave_2, scale_intervals)`.
+/// Parse a root note name + mode (`minor`, `major`, `dorian`, `phrygian`, `lydian`,
+/// `mixolydian`, `pentatonic`) into `(midi_root_in_octave_2, scale_intervals)`.
 pub fn parse_key(key: &str) -> (u8, &'static [u8]) {
     let lower = key.trim().to_lowercase();
-    let is_major = lower.contains("maj");
     let root_offset: u8 = if lower.starts_with("c#") || lower.starts_with("db") {
         1
     } else if lower.starts_with("d#") || lower.starts_with("eb") {
@@ -303,7 +302,56 @@ pub fn parse_key(key: &str) -> (u8, &'static [u8]) {
     };
     const MINOR: &[u8] = &[0, 2, 3, 5, 7, 8, 10];
     const MAJOR: &[u8] = &[0, 2, 4, 5, 7, 9, 11];
-    (36 + root_offset, if is_major { MAJOR } else { MINOR })
+    const DORIAN: &[u8] = &[0, 2, 3, 5, 7, 9, 10];
+    const PHRYGIAN: &[u8] = &[0, 1, 3, 5, 7, 8, 10];
+    const LYDIAN: &[u8] = &[0, 2, 4, 6, 7, 9, 11];
+    const MIXOLYDIAN: &[u8] = &[0, 2, 4, 5, 7, 9, 10];
+    const MINOR_PENTA: &[u8] = &[0, 3, 5, 7, 10];
+    const MAJOR_PENTA: &[u8] = &[0, 2, 4, 7, 9];
+
+    let scale = if lower.contains("dorian") {
+        DORIAN
+    } else if lower.contains("phrygian") {
+        PHRYGIAN
+    } else if lower.contains("lydian") {
+        LYDIAN
+    } else if lower.contains("mixolydian") {
+        MIXOLYDIAN
+    } else if lower.contains("penta") {
+        if lower.contains("maj") {
+            MAJOR_PENTA
+        } else {
+            MINOR_PENTA
+        }
+    } else if lower.contains("maj") {
+        MAJOR
+    } else {
+        MINOR
+    };
+    (36 + root_offset, scale)
+}
+
+/// Distribute `pulses` evenly across `steps` using Euclidean rhythm geometry (Toussaint/Bjorklund),
+/// rotated right by `rotation` steps. Produces organic, non-mechanical polyrhythms like
+/// E(5,16) (bossa/micro-IDM), E(3,8) (tresillo), and E(7,16) (West African bell).
+pub fn euclidean_steps(pulses: usize, steps: usize, rotation: usize) -> Vec<bool> {
+    if steps == 0 {
+        return Vec::new();
+    }
+    let k = pulses.min(steps);
+    let mut pattern = vec![false; steps];
+    if k == 0 {
+        return pattern;
+    }
+    let rot = rotation % steps;
+    for i in 0..steps {
+        let prev = (i * k) / steps;
+        let next = ((i + 1) * k) / steps;
+        if next > prev {
+            pattern[(i + rot) % steps] = true;
+        }
+    }
+    pattern
 }
 
 struct Rng(u64);
@@ -793,8 +841,54 @@ pub fn generate_role_clip(
                         });
                     }
                 }
+                LiveGenre::DubTechno | LiveGenre::MelodicTechno => {
+                    // Crisp, punchy, syncopated micro-house / IDM groove (inspired by @nubivore):
+                    // tight dry kick + delicate rim/clave/shaker micro-percussion with clean space
+                    for &k in &[0u16, 4, 8, 12] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 || k == 8 { 116 } else { 104 },
+                            duration_steps: 1,
+                        });
+                    }
+                    // Crisp offbeat rim/snap pocket
+                    for &r in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + r,
+                            pitch: 39,
+                            velocity: 92,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Syncopated woody clave / rim micro-clicks
+                    let clicks: &[u16] = if bar % 2 == 0 {
+                        &[3, 7, 10, 14]
+                    } else {
+                        &[2, 6, 11, 15]
+                    };
+                    for &c in clicks {
+                        if rng.chance(75) {
+                            notes.push(NoteEvent {
+                                step: b + c,
+                                pitch: if c % 2 == 0 { 50 } else { 37 },
+                                velocity: 64,
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                    // Tight delicate shaker & offbeat hat
+                    for h in (0..16u16).step_by(2) {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: if h % 4 == 2 { 44 } else { 42 },
+                            velocity: if h % 4 == 2 { 74 } else { 46 },
+                            duration_steps: 1,
+                        });
+                    }
+                }
                 _ => {
-                    // Four-on-the-floor club foundation (Techno / Acid / Melodic / Dub / House / Synthwave)
+                    // Four-on-the-floor club foundation (Techno / Acid / House / Synthwave)
                     for step_in_bar in 0..16u16 {
                         let s = b + step_in_bar;
                         if step_in_bar.is_multiple_of(4) {
@@ -1035,6 +1129,29 @@ pub fn generate_role_clip(
                             });
                         }
                     }
+                } else if matches!(
+                    genre,
+                    LiveGenre::DubTechno | LiveGenre::MelodicTechno | LiveGenre::LofiHiphop
+                ) && role == TrackRole::Chords
+                {
+                    // Crisp, syncopated plucked chords with breathing space (no muddy 16-step smear!)
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    let stabs: &[u16] = if bar % 2 == 0 {
+                        &[0, 6, 11]
+                    } else {
+                        &[0, 7, 14]
+                    };
+                    for (si, &hit) in stabs.iter().enumerate() {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: if si == 0 { 82 } else { 66 },
+                                duration_steps: if si == 0 { 4 } else { 2 },
+                            });
+                        }
+                    }
+                    prev_chord_pitches = voiced;
                 } else {
                     // Smooth voice-led chord voicings (preserves common tones & avoids robotic block jumps)
                     let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
@@ -1566,6 +1683,41 @@ pub fn mutate_clip_for_bar(
                     }
                 }
             }
+            // Euclidean organic micro-percussion layer (polyrhythmic shaker / rim / wood)
+            if matches!(
+                genre,
+                LiveGenre::LofiHiphop
+                    | LiveGenre::DubTechno
+                    | LiveGenre::MelodicTechno
+                    | LiveGenre::Jazz
+                    | LiveGenre::Ambient
+            ) && effective_energy > 0.28
+                && rng.chance(mut_pct.max(40))
+            {
+                let pulses = match bar_index % 4 {
+                    0 => 3,
+                    1 => 5,
+                    2 => 7,
+                    _ => 5,
+                };
+                let euclid = euclidean_steps(pulses, 16, (bar_index as usize * 3) % 16);
+                let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
+                let base = target_bar * 16;
+                for (step_idx, &hit) in euclid.iter().enumerate() {
+                    if hit && rng.chance(55) {
+                        let step = base + step_idx as u16;
+                        if step < max_steps {
+                            let pitch = if step_idx % 3 == 0 { 37 } else { 42 };
+                            clip.notes.push(NoteEvent {
+                                step,
+                                pitch,
+                                velocity: (34 + (effective_energy * 28.0) as u8).clamp(26, 74),
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                }
+            }
             // High energy adds driving 16th ghost hats
             if energy > 0.68 && rng.chance(mut_pct.max(30)) {
                 let step = ((bar_index * 3) as u16 % max_steps) | 1;
@@ -1606,8 +1758,9 @@ pub fn mutate_clip_for_bar(
             }
         }
         TrackRole::Chords | TrackRole::Pad => {
-            // Harmonic inversion shifts based on bar_index so voicings breathe over time
+            // Harmonic inversion shifts + occasional modal interchange color tone (Dorian #6 / Lydian #4)
             let inv_mode = (bar_index / 2) % 3;
+            let modal_color = bar_index.is_multiple_of(6) && rng.chance(mut_pct.max(30));
             if inv_mode > 0 && rng.chance(mut_pct.max(35)) {
                 for (i, note) in clip.notes.iter_mut().enumerate() {
                     if inv_mode == 1 && i % 3 == 0 && note.pitch <= 64 {
@@ -1615,6 +1768,14 @@ pub fn mutate_clip_for_bar(
                     } else if inv_mode == 2 && i % 3 == 2 && note.pitch >= 56 {
                         note.pitch = (note.pitch - 12).max(44);
                     }
+                }
+            }
+            if modal_color && !clip.notes.is_empty() {
+                // Borrow a warm modal upper extension (9th or 11th) on one chord voice
+                let target_idx = (bar_index as usize) % clip.notes.len();
+                if let Some(note) = clip.notes.get_mut(target_idx) {
+                    let ext_deg = if bar_index.is_multiple_of(12) { 1 } else { 3 };
+                    note.pitch = scale_note(2, ext_deg).clamp(55, 84);
                 }
             }
         }
@@ -1628,15 +1789,29 @@ pub fn mutate_clip_for_bar(
                     note.pitch = snap_to_scale(shifted, 52, 92);
                 }
             }
-            // Extra motif accent or dub echo on energetic bars
-            if energy > 0.55 && !matches!(genre, LiveGenre::Ambient) {
-                let extra_step = ((bar_index * 7 + 6) as u16) % max_steps;
-                clip.notes.push(NoteEvent {
-                    step: extra_step,
-                    pitch: scale_note(2, drift_deg),
-                    velocity: (76 + (energy * 36.0) as u8).clamp(48, 120),
-                    duration_steps: if role == TrackRole::DubStab { 2 } else { 1 },
-                });
+            // Euclidean polyrhythmic pluck accents (E(5,16) or E(3,16)) for organic variation
+            if effective_energy > 0.35 && rng.chance(mut_pct.max(35)) {
+                let pulses = if matches!(genre, LiveGenre::Ambient) {
+                    3
+                } else {
+                    5
+                };
+                let euclid = euclidean_steps(pulses, 16, (bar_index as usize * 5 + 2) % 16);
+                let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
+                let base = target_bar * 16;
+                for (idx, &hit) in euclid.iter().enumerate() {
+                    if hit && rng.chance(45) {
+                        let step = base + idx as u16;
+                        if step < max_steps {
+                            clip.notes.push(NoteEvent {
+                                step,
+                                pitch: scale_note(2, (drift_deg + idx) % scale.len()),
+                                velocity: (58 + (effective_energy * 32.0) as u8).clamp(40, 108),
+                                duration_steps: if role == TrackRole::DubStab { 2 } else { 1 },
+                            });
+                        }
+                    }
+                }
             }
         }
     }
@@ -1729,5 +1904,30 @@ mod tests {
         );
         assert_ne!(clip_bar_1.notes, clip_bar_2.notes);
         assert_ne!(clip_bar_2.notes, clip_bar_4.notes);
+    }
+
+    #[test]
+    fn euclidean_steps_and_modal_scales_behave_accurately() {
+        let e5_16 = euclidean_steps(5, 16, 0);
+        assert_eq!(e5_16.len(), 16);
+        assert_eq!(e5_16.iter().filter(|&&x| x).count(), 5);
+
+        let e3_8 = euclidean_steps(3, 8, 1);
+        assert_eq!(e3_8.len(), 8);
+        assert_eq!(e3_8.iter().filter(|&&x| x).count(), 3);
+
+        let (root_d, dorian) = parse_key("D dorian");
+        assert_eq!(root_d, 38);
+        assert_eq!(dorian, &[0, 2, 3, 5, 7, 9, 10]);
+
+        let (root_f, lydian) = parse_key("F lydian");
+        assert_eq!(root_f, 41);
+        assert_eq!(lydian, &[0, 2, 4, 6, 7, 9, 11]);
+
+        let (_, phrygian) = parse_key("E phrygian");
+        assert_eq!(phrygian, &[0, 1, 3, 5, 7, 8, 10]);
+
+        let (_, penta) = parse_key("A minor pentatonic");
+        assert_eq!(penta, &[0, 3, 5, 7, 10]);
     }
 }

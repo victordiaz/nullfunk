@@ -1,7 +1,14 @@
 CC0 1.0 Universal (Public Domain Dedication)
 
-All WAV samples in this directory (TR-909, TR-808, LinnDrum, and Cassette 808 kits)
+Drum samples (TR-909, TR-808, TR-505, LinnDrum, and Cassette 808 kits)
 are sourced from the CC0 drum sample collection in:
 https://github.com/averagenative/0x808
+
+Acoustic instrument samples (upright-piano, fm-rhodes, concert-harp,
+kenya-kalimba, tenor-sax, pipe-organ-pad, wine-glasses, cajon-bass,
+cajon-tap, real-shaker, baroque-flute, marimba, hand-chimes, glockenspiel)
+are sourced from the Versilian Community Sample Library (VCSL) CC0 Public
+Domain collection:
+https://github.com/sgossner/VCSL
 
 License: CC0 1.0 Universal — free to use, modify, and redistribute without restriction.
