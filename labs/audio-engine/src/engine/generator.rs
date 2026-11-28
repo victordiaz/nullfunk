@@ -1103,14 +1103,54 @@ pub fn generate_role_clip_with_progression(
                     }
                 }
                 LiveGenre::Jazz => {
-                    // Walking quarter-note jazz bassline
-                    let walk = [deg, deg + 2, deg + 4, deg + 5];
-                    for (beat, &d) in walk.iter().enumerate() {
+                    // Authentic walking upright jazz bass: targets root on beat 1, walks chord/scale
+                    // tones on beats 2-3, and lands on a chromatic half-step approach into next bar's root!
+                    let next_deg = prog[((bar as usize) + 1) % prog.len()];
+                    let root_p = scale_note(0, deg);
+                    let next_root_p = scale_note(0, next_deg);
+                    let third_p = scale_note(0, deg + 2);
+                    let fifth_p = scale_note(0, deg + 4);
+                    let seventh_p = scale_note(0, deg + 6);
+
+                    // Chromatic approach note (1 semitone below or above next bar's root)
+                    let approach_p = if next_root_p > root_p {
+                        next_root_p.saturating_sub(1)
+                    } else if next_root_p < root_p {
+                        next_root_p.saturating_add(1).min(55)
+                    } else if rng.chance(50) {
+                        next_root_p.saturating_sub(1)
+                    } else {
+                        next_root_p.saturating_add(1).min(55)
+                    };
+
+                    let contour = (bar as usize + (seed as usize)) % 4;
+                    let walk_pitches = match contour {
+                        0 => [root_p, third_p, fifth_p, approach_p],
+                        1 => [root_p, fifth_p, third_p, approach_p],
+                        2 => [
+                            root_p,
+                            third_p,
+                            seventh_p.saturating_sub(12).max(34),
+                            approach_p,
+                        ],
+                        _ => [root_p, scale_note(0, deg + 1), third_p, approach_p],
+                    };
+                    let walk_vels = [96u8, 80, 88, 84];
+                    for beat in 0..4usize {
                         notes.push(NoteEvent {
                             step: b + (beat as u16) * 4,
-                            pitch: scale_note(0, d),
-                            velocity: 92,
+                            pitch: walk_pitches[beat],
+                            velocity: walk_vels[beat],
                             duration_steps: 3,
+                        });
+                    }
+                    // Occasional swung ghost skip-note on the "and" of beat 4
+                    if rng.chance(38) {
+                        notes.push(NoteEvent {
+                            step: b + 14,
+                            pitch: approach_p,
+                            velocity: 62,
+                            duration_steps: 2,
                         });
                     }
                 }
@@ -1238,14 +1278,28 @@ pub fn generate_role_clip_with_progression(
                     _ => &[deg, deg + 2, deg + 4],
                 };
                 if genre == LiveGenre::Jazz && role == TrackRole::Chords {
-                    // Syncopated jazz piano comping
-                    for &hit in &[0u16, 6, 12] {
-                        for &d in chord_degs {
+                    // Bill Evans rootless Type A (3-5-7-9) / Type B (7-9-3-5) voicings + varied Charleston comping
+                    let rootless: [usize; 4] = if bar % 2 == 0 {
+                        [deg + 2, deg + 4, deg + 6, deg + 8] // Type A: 3-5-7-9
+                    } else {
+                        [deg + 6, deg + 8, deg + 9, deg + 11] // Type B: 7-9-3-5
+                    };
+                    let comp_patterns: &[&[(u16, u16, u8)]] = &[
+                        &[(0, 4, 76), (6, 3, 64)],               // Classic Charleston
+                        &[(0, 3, 72), (6, 2, 62), (12, 3, 68)],  // Syncopated 3-hit
+                        &[(2, 4, 68), (10, 4, 64)],              // Anticipated off-beat
+                        &[(0, 6, 74), (10, 2, 58), (14, 2, 62)], // Sparse late-night push
+                    ];
+                    let pat = comp_patterns[(bar as usize + (seed as usize)) % comp_patterns.len()];
+                    let voiced = voice_lead_chord(&prev_chord_pitches, &rootless, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    for &(hit, dur, vel) in pat {
+                        for &p in &voiced {
                             notes.push(NoteEvent {
                                 step: b + hit,
-                                pitch: scale_note(1, d),
-                                velocity: 74,
-                                duration_steps: 3,
+                                pitch: p,
+                                velocity: vel,
+                                duration_steps: dur,
                             });
                         }
                     }
@@ -2027,7 +2081,8 @@ pub fn mutate_clip_for_bar(
                                 echoes.push(NoteEvent {
                                     step: (note.step + 2) % max_steps,
                                     pitch: echo_pitch.clamp(52, 92),
-                                    velocity: (note.velocity * 3 / 5).clamp(32, 96),
+                                    velocity: ((u16::from(note.velocity) * 3) / 5).clamp(32, 96)
+                                        as u8,
                                     duration_steps: 1,
                                 });
                             }
@@ -2052,7 +2107,8 @@ pub fn mutate_clip_for_bar(
                                 ornaments.push(NoteEvent {
                                     step: note.step.saturating_sub(1),
                                     pitch: shift_diatonic(note.pitch, dir, 52, 92),
-                                    velocity: (note.velocity * 2 / 3).clamp(30, 88),
+                                    velocity: ((u16::from(note.velocity) * 2) / 3).clamp(30, 88)
+                                        as u8,
                                     duration_steps: 1,
                                 });
                             }
@@ -2249,5 +2305,37 @@ mod tests {
 
         let (_, penta) = parse_key("A minor pentatonic");
         assert_eq!(penta, &[0, 3, 5, 7, 10]);
+    }
+
+    #[test]
+    fn long_horizon_bar_evolution_never_overflows_across_all_genres_and_roles() {
+        let roles = [
+            TrackRole::Drums,
+            TrackRole::Bass,
+            TrackRole::Chords,
+            TrackRole::Pad,
+            TrackRole::Arp,
+            TrackRole::Lead,
+            TrackRole::DubStab,
+        ];
+        for &genre in LiveGenre::ALL {
+            let prog = generate_chord_progression(genre, 8, 42);
+            for &role in &roles {
+                for bar in 0..48u64 {
+                    let clip = evolve_track_clip_with_progression(
+                        genre,
+                        role,
+                        "F minor",
+                        bar,
+                        4,
+                        0.95,
+                        0.95,
+                        bar.wrapping_mul(131),
+                        &prog,
+                    );
+                    assert!(clip.notes.iter().all(|n| n.pitch <= 127 && n.velocity >= 1));
+                }
+            }
+        }
     }
 }
