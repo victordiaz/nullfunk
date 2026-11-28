@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/nullfunk-logo.svg" alt="NULLFUNK NF-01 Logo" width="560" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/nullfunk-logo.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/nullfunk-logo-light.svg" />
+    <img src="assets/nullfunk-logo.svg" alt="nullfunk NF-01" width="380" />
+  </picture>
 </p>
 
 # NULLFUNK NF-01 — Autonomous Post-Apocalyptic Offline Radio-Synth
