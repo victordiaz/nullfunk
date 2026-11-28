@@ -4,7 +4,7 @@
 //! of MCP tool calls (`apply_dj_directive`, `set_radio_macros`, and optional `swap_instrument`)
 //! to steer `labs/audio-engine` cleanly over stdio JSON-RPC 2.0.
 
-use crate::schedule::find_station_by_freq;
+use crate::schedule::find_channel_by_genre;
 use crate::schema::DjDirective;
 use crate::world::WorldState;
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,7 @@ const ACOUSTIC_INSTRUMENT_KEYWORDS: &[(&str, &str, &str)] = &[
     ("glockenspiel", "arp", "glockenspiel"),
 ];
 
-/// Detect if the survivor prompt or the tuned relic station persona requests an acoustic instrument.
+/// Detect if the survivor prompt or the active broadcast channel requests an acoustic instrument.
 pub fn detect_acoustic_instrument_swap(
     directive: &DjDirective,
     user_prompt: Option<&str>,
@@ -52,15 +52,15 @@ pub fn detect_acoustic_instrument_swap(
             }
         }
     }
-    let station = find_station_by_freq(directive.frequency_mhz);
-    station.signature_instrument
+    let channel = find_channel_by_genre(&directive.genre);
+    channel.signature_instrument
 }
 
 /// Translate `(DjDirective, WorldState)` into an ordered, deterministic list of MCP tool calls:
-/// 1. `apply_dj_directive` — full validated & clamped 17-field `DjDirective` payload.
+/// 1. `apply_dj_directive` — full validated & clamped 16-field v2 `DjDirective` payload.
 /// 2. `set_radio_macros` — blends wasteland `WorldState` (`rain`, `night`, ionosphere `radio_static`,
 ///    battery-sag `tape_wear`, `energy`, `mutation_rate`, `endless_mode: true`).
-/// 3. Optional `swap_instrument` — when the prompt or relic station persona asks for an acoustic instrument.
+/// 3. Optional `swap_instrument` — when the prompt or broadcast channel requests an acoustic instrument.
 pub fn translate_directive(
     directive: &DjDirective,
     world: &WorldState,
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(calls[0].tool, "apply_dj_directive");
         assert_eq!(calls[1].tool, "set_radio_macros");
 
-        // Verify apply_dj_directive payload deserializes back into a valid DjDirective.
+        // Verify apply_dj_directive payload deserializes back into a valid v2 DjDirective.
         let roundtrip: DjDirective = serde_json::from_value(
             calls[0]
                 .arguments
@@ -144,6 +144,7 @@ mod tests {
         )
         .expect("valid DjDirective JSON");
         assert!(roundtrip.validate().is_ok());
+        assert_eq!(roundtrip.frequency_mhz, None);
 
         // Verify set_radio_macros syncs rain, night, and elevated ionosphere radio_static.
         let macros = &calls[1].arguments;

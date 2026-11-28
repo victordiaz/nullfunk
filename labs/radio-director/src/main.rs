@@ -19,7 +19,7 @@ use fallback::{CurrentStationState, generate_directive};
 use llm::{SlmClient, format_slm_user_prompt};
 use mcp_client::McpAudioClient;
 use memory::DialMemory;
-use schedule::{GHOST_STATIONS, RELIC_STATIONS, ShowScheduler, find_station_by_freq};
+use schedule::{BROADCAST_CHANNELS, ShowScheduler, find_channel_by_genre};
 use schema::DjDirective;
 use translator::translate_directive;
 use world::{Weather, WorldState};
@@ -28,7 +28,7 @@ use world::{Weather, WorldState};
 #[command(
     name = "nullfunk-director",
     version,
-    about = "NULLFUNK NF-01 — Autonomous wasteland station-brain & MCP Radio Director (Team techno-oligarchs)"
+    about = "NULLFUNK NF-01 v2 — Autonomous 28-genre mood/atmosphere station-brain & MCP Radio Director (Team techno-oligarchs)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -48,9 +48,9 @@ enum Commands {
         /// Skip local llama-server HTTP calls and use the deterministic offline heuristic director
         #[arg(long, default_value_t = false)]
         offline_only: bool,
-        /// Initial FM frequency in MHz (87.5..=108.0)
-        #[arg(long, default_value_t = 94.2)]
-        freq: f32,
+        /// Initial broadcast genre slug (one of the 28 canonical genres)
+        #[arg(long, default_value = "lofi-hiphop")]
+        genre: String,
         /// Seconds between autonomous world-clock & show-arc ticks
         #[arg(long, default_value_t = 12)]
         tick_secs: u64,
@@ -60,7 +60,7 @@ enum Commands {
     },
     /// Run a single directive cycle (prints SLM prompt, validated DjDirective, and MCP tool calls)
     Direct {
-        /// Survivor field log or tactical DJ prompt
+        /// Survivor field log, mood/synesthetic request, or tactical DJ prompt
         #[arg(long)]
         prompt: String,
         /// Skip local llama-server HTTP calls and use the deterministic offline heuristic director
@@ -75,14 +75,14 @@ enum Commands {
         /// Pass --no-audio to audio-engine when not using --dry-run
         #[arg(long, default_value_t = false)]
         no_audio: bool,
-        /// Current FM frequency context (87.5..=108.0)
-        #[arg(long, default_value_t = 94.2)]
-        freq: f32,
+        /// Current broadcast genre context (one of the 28 canonical genres)
+        #[arg(long, default_value = "lofi-hiphop")]
+        genre: String,
         /// Optional weather override: clear, ashrain, dustwind, ionospherestorm
         #[arg(long)]
         weather: Option<String>,
     },
-    /// Print the current wasteland WorldState and the 14 Relic Stations + 2 Ghost Frequencies
+    /// Print the current wasteland WorldState and all 28 Mood/Atmosphere Broadcast Channels
     Status {
         /// Optional number of ticks to advance the wasteland simulation before printing
         #[arg(long, default_value_t = 0)]
@@ -98,7 +98,6 @@ async fn resolve_directive(
     slm: Option<&SlmClient>,
 ) -> (String, DjDirective, &'static str) {
     let slm_prompt = format_slm_user_prompt(
-        current.frequency_mhz,
         &current.genre,
         current.bpm,
         &current.key,
@@ -140,7 +139,7 @@ async fn main() -> Result<()> {
             dry_run,
             engine_bin,
             no_audio,
-            freq,
+            genre,
             weather,
         } => {
             let mut world = WorldState::default();
@@ -149,14 +148,8 @@ async fn main() -> Result<()> {
             {
                 world.weather = w;
             }
-            let station = find_station_by_freq(freq);
-            let current = CurrentStationState {
-                frequency_mhz: station.frequency_mhz,
-                genre: station.genre.to_string(),
-                bpm: station.default_bpm,
-                key: station.default_key.to_string(),
-                energy: station.base_energy,
-            };
+            let channel = find_channel_by_genre(&genre);
+            let current = CurrentStationState::from_channel(channel);
             let memory = DialMemory::default();
             let slm = if offline_only {
                 None
@@ -168,7 +161,7 @@ async fn main() -> Result<()> {
                 resolve_directive(&prompt, &current, &world, &memory, slm.as_ref()).await;
             let mcp_calls = translate_directive(&directive, &world, Some(&prompt));
 
-            println!("=== NULLFUNK NF-01 DIRECTOR ({source}) ===");
+            println!("=== NULLFUNK NF-01 DIRECTOR v2 ({source}) ===");
             println!(
                 "World: Day {} | {} | Battery {}%",
                 world.day_count,
@@ -199,7 +192,7 @@ async fn main() -> Result<()> {
             engine_bin,
             no_audio,
             offline_only,
-            freq,
+            genre,
             tick_secs,
             bars_per_tick,
         } => {
@@ -207,7 +200,7 @@ async fn main() -> Result<()> {
                 engine_bin,
                 no_audio,
                 offline_only,
-                freq,
+                genre,
                 tick_secs.max(1),
                 bars_per_tick.max(1),
             )
@@ -222,7 +215,7 @@ async fn run_broadcast_loop(
     engine_bin: PathBuf,
     no_audio: bool,
     offline_only: bool,
-    initial_freq: f32,
+    initial_genre: String,
     tick_secs: u64,
     bars_per_tick: u32,
 ) -> Result<()> {
@@ -235,27 +228,31 @@ async fn run_broadcast_loop(
         SlmClient::from_env().ok()
     };
 
-    let init_station = find_station_by_freq(initial_freq);
-    let mut current = CurrentStationState {
-        frequency_mhz: init_station.frequency_mhz,
-        genre: init_station.genre.to_string(),
-        bpm: init_station.default_bpm,
-        key: init_station.default_key.to_string(),
-        energy: init_station.base_energy,
-    };
+    let init_channel = find_channel_by_genre(&initial_genre);
+    let mut current = CurrentStationState::from_channel(init_channel);
 
     let mut mcp = McpAudioClient::spawn(&engine_bin, no_audio).await?;
-    let _ = mcp.tune_radio(current.frequency_mhz, Some(true)).await?;
+    let init_directive = generate_directive(init_channel.genre, &current, &world, &memory);
+    apply_and_log(
+        &mut mcp,
+        &init_directive,
+        &world,
+        None,
+        &mut current,
+        &mut memory,
+        "boot",
+    )
+    .await;
     let _ = mcp.get_radio_state().await;
 
     println!(
-        "NULLFUNK NF-01 DIRECTOR ONLINE | Day {} | {} | Locked {:.1} MHz ({})",
+        "NULLFUNK NF-01 DIRECTOR v2 ONLINE | Day {} | {} | Channel: {} ({})",
         world.day_count,
         world.summary_tag(),
-        current.frequency_mhz,
-        init_station.callsign
+        current.genre,
+        init_channel.callsign
     );
-    println!("Type a survivor field log and press Enter (or Ctrl+C to shut down):");
+    println!("Type a mood, synesthetic vibe, or survivor field log and press Enter (or Ctrl+C):");
 
     let stdin = tokio::io::stdin();
     let mut stdin_lines = BufReader::new(stdin).lines();
@@ -274,7 +271,6 @@ async fn run_broadcast_loop(
                     let shift_prompt = scheduler.build_shift_prompt(
                         &cue,
                         &world,
-                        current.frequency_mhz,
                         &current.genre,
                         current.bpm,
                         &current.key,
@@ -340,9 +336,8 @@ async fn apply_and_log(
     *current = CurrentStationState::from_directive(directive);
     memory.record(directive, &world.summary_tag());
     println!(
-        "[{source} | {}] {:.1} MHz {} ({}, {} BPM, {}) -> \"{}\"",
+        "[{source} | {}] {} ({}, {} BPM, {}) -> \"{}\"",
         world.summary_tag(),
-        directive.frequency_mhz,
         directive.station_name,
         directive.genre,
         directive.bpm,
@@ -353,26 +348,28 @@ async fn apply_and_log(
 
 fn print_status(world: &WorldState) {
     let (rain, night, static_floor, tape_creep) = world.dsp_modulation();
-    println!("=== NULLFUNK NF-01 — WASTELAND WORLD STATE ===");
+    println!("=== NULLFUNK NF-01 v2 — WASTELAND WORLD STATE ===");
     println!("Day {} | {}", world.day_count, world.summary_tag());
     println!(
         "Solar Battery: {}% | DSP Floor: rain={:.2}, night={:.2}, static={:.2}, tape_creep={:.2}",
         world.battery_pct, rain, night, static_floor, tape_creep
     );
 
-    println!("\n--- 14 Unified Relic Stations (88.1–107.7 MHz) ---");
-    for s in RELIC_STATIONS {
+    println!(
+        "\n--- {} Mood/Atmosphere Broadcast Channels (Neighborhood Ring) ---",
+        BROADCAST_CHANNELS.len()
+    );
+    for (idx, ch) in BROADCAST_CHANNELS.iter().enumerate() {
+        let tags = ch.mood_tags.join(", ");
         println!(
-            "  {:5.1} MHz | {:<14} | {:>3} BPM | {:<8} | {}",
-            s.frequency_mhz, s.genre, s.default_bpm, s.default_key, s.callsign
-        );
-    }
-
-    println!("\n--- 2 Secret Ghost Frequencies ---");
-    for g in GHOST_STATIONS {
-        println!(
-            "  {:5.1} MHz | {:<14} | {:>3} BPM | {:<8} | {} [GHOST]",
-            g.frequency_mhz, g.genre, g.default_bpm, g.default_key, g.callsign
+            "  {:>2}. {:<15} | {:>3} BPM | {:<8} | E={:.2} | {:<32} | [{}]",
+            idx + 1,
+            ch.genre,
+            ch.default_bpm,
+            ch.default_key,
+            ch.base_energy,
+            ch.callsign,
+            tags
         );
     }
 }

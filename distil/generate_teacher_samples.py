@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-NULLFUNK NF-01 — Distil Labs Teacher Sample Generator & Strict Validator.
+NULLFUNK NF-01 v2 — Distil Labs Teacher Sample Generator & Strict Validator.
 
 Generates Distil Labs fine-tuning JSONL pairs (`{"input": "...", "output": "<raw JSON>"}`)
-aligned verbatim with `distil/job_description.json` and `labs/audio-engine/src/schema.rs`.
+aligned verbatim with `distil/job_description.json` and `labs/audio-engine/src/schema.rs`
+(28 canonical genres, 16-field frequency-free DjDirective contract).
 
 Supports 3 providers (zero external Python dependencies — stdlib only):
   1. --provider local-synth   : 100% offline persona-crafted generator (instant, deterministic)
@@ -12,7 +13,7 @@ Supports 3 providers (zero external Python dependencies — stdlib only):
                                 via TEACHER_API_URL, TEACHER_API_KEY, TEACHER_MODEL
 
 Examples:
-  python3 distil/generate_teacher_samples.py --provider local-synth --count 120 --out distil/teacher_samples.jsonl
+  python3 distil/generate_teacher_samples.py --provider local-synth --count 200 --out distil/teacher_samples.jsonl
   python3 distil/generate_teacher_samples.py --provider gemini --count 200 --out distil/teacher_samples.jsonl
   python3 distil/generate_teacher_samples.py --validate-only distil/dj_train.jsonl
 """
@@ -38,48 +39,94 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 JOB_DESC_PATH = REPO_ROOT / "distil" / "job_description.json"
 SEED_PATH = REPO_ROOT / "distil" / "dj_train.jsonl"
 
-# Canonical 14-station NULLFUNK NF-01 band map (matches generator.rs & job_description.json 1:1)
+# Canonical 28-genre NULLFUNK NF-01 v2 catalog (matches schema.rs & generator.rs 1:1, frequency-free)
 STATIONS: list[dict[str, Any]] = [
     {
-        "freq": 88.1,
-        "name": "DRIFTWOOD 88 // ASH AMBIENT",
+        "name": "DRIFTWOOD // ASH AMBIENT",
         "genre": "ambient",
-        "bpm_range": (62, 82),
+        "bpm_range": (60, 80),
         "keys": ["F lydian", "C major", "D dorian", "A minor", "Eb major"],
-        "energy_range": (0.12, 0.36),
+        "energy_range": (0.12, 0.34),
         "cutoff_range": (900.0, 3400.0),
         "delay_range": (0.35, 0.68),
-        "reverb_range": (0.62, 0.92),
+        "reverb_range": (0.64, 0.92),
         "default_mutes": ["drums"],
         "logs": [
-            "Fog sitting low over the dry canal. Leaving the rhythm off until the wind shifts.",
+            "Fog sitting low over the dry canal. Leaving the drums off until the wind shifts.",
             "Solar bank steady at fifty-eight percent. Just letting the antenna hum through the rain.",
             "Quiet watch on the east roof. Nothing moving on the horizon tonight.",
             "Ash drifting past the glass like snow. Keeping the signal soft till first light.",
-            "Long night on the relay tower. Stay where it is warm; the dial is still awake.",
         ],
     },
     {
-        "freq": 89.7,
-        "name": "CONSERVATORY RUIN // CHAMBER FM",
+        "name": "SUB-LEVEL 09 // BLACK VAULT",
+        "genre": "dark-ambient",
+        "bpm_range": (56, 72),
+        "keys": ["E phrygian", "D minor", "F minor", "C minor"],
+        "energy_range": (0.12, 0.30),
+        "cutoff_range": (600.0, 2100.0),
+        "delay_range": (0.42, 0.72),
+        "reverb_range": (0.72, 0.95),
+        "default_mutes": ["drums", "arp"],
+        "logs": [
+            "Condensation ticking down the blast door. Nothing moves down here except the draft.",
+            "Emergency bulkhead sealed for the night. Listening to the hollow stairwell breathe.",
+            "Cold concrete three stories underground. Keeping one amber bulb burning by the console.",
+            "Sub-level air feels heavy tonight. Letting the shadows hang in the corridor.",
+        ],
+    },
+    {
+        "name": "TURBINE HALL // STEADY COIL",
+        "genre": "drone",
+        "bpm_range": (55, 68),
+        "keys": ["D minor", "A minor", "E phrygian", "F minor"],
+        "energy_range": (0.10, 0.26),
+        "cutoff_range": (480.0, 1600.0),
+        "delay_range": (0.36, 0.66),
+        "reverb_range": (0.76, 0.96),
+        "default_mutes": ["drums", "arp", "lead"],
+        "logs": [
+            "Boiler holding fifty degrees by the wall. Letting the low hum carry us through the freeze.",
+            "Transformer coil singing softly behind the grate. Steady warmth against the frost.",
+            "No wind tonight, just the distant power relay holding a single long note.",
+            "Wrapped a blanket around the battery bank. Still humming along till sunrise.",
+        ],
+    },
+    {
+        "name": "CONSERVATORY RUIN // CHAMBER",
         "genre": "classical",
-        "bpm_range": (68, 106),
+        "bpm_range": (68, 104),
         "keys": ["D minor", "C major", "A minor", "Eb major", "F lydian"],
         "energy_range": (0.20, 0.48),
         "cutoff_range": (1600.0, 5200.0),
-        "delay_range": (0.15, 0.38),
+        "delay_range": (0.15, 0.36),
         "reverb_range": (0.52, 0.84),
         "default_mutes": ["drums"],
         "logs": [
             "Found another dry tape reel in the conservatory cellar. Still holds a tune.",
             "Cold dawn over the broken skylight. Dust motes hanging in the morning beam.",
             "Rain tapping the auditorium roof. Playing the last undamaged side of the archive.",
-            "Quiet morning across the plaza. Remembering how the hall sounded when it was full.",
             "Wound the backup spring by hand. A little flutter left in the keys, still standing.",
         ],
     },
     {
-        "freq": 91.3,
+        "name": "WINTER ARCHIVE // FELT KEYS",
+        "genre": "neo-classical",
+        "bpm_range": (70, 96),
+        "keys": ["F lydian", "D minor", "Eb major", "A minor", "C major"],
+        "energy_range": (0.22, 0.44),
+        "cutoff_range": (2000.0, 5800.0),
+        "delay_range": (0.22, 0.42),
+        "reverb_range": (0.62, 0.88),
+        "default_mutes": ["drums", "dub-stab"],
+        "logs": [
+            "Rime ice on the skylight panes. Found an old upright tape that still rings clear in the cold.",
+            "Felt hammers softened with age. Playing something fragile while the snow settles.",
+            "Morning light across the library steps. Turning the pages slow today.",
+            "Glass chimes swaying on the balcony wire. Quiet enough to hear the rain stop.",
+        ],
+    },
+    {
         "name": "RUSTY TAPE // LO-FI SHELTER",
         "genre": "lofi-hiphop",
         "bpm_range": (72, 88),
@@ -93,31 +140,112 @@ STATIONS: list[dict[str, Any]] = [
             "Ash rain on the corrugated roof. Kettle is warm and the shelter lamp is holding.",
             "Still awake at three in the morning. Keeping the porch light on across the static.",
             "Cleaned the cassette heads with ration alcohol. Warm enough to wait out the drizzle.",
-            "Night watch is quiet in Sector Two. Let the rain do the talking for a while.",
             "Battery trickle-charge holding steady. Pulling a worn tape out of the tin box.",
         ],
     },
     {
-        "freq": 92.8,
         "name": "VELVET BUNKER // SMOKE JAZZ",
         "genre": "jazz",
         "bpm_range": (88, 122),
-        "keys": ["D dorian", "C mixolydian", "Eb major", "G minor", "A minor"],
+        "keys": ["D dorian", "C mixolydian", "Eb major", "G minor", "F lydian"],
         "energy_range": (0.36, 0.62),
         "cutoff_range": (2400.0, 6200.0),
         "delay_range": (0.18, 0.38),
         "reverb_range": (0.35, 0.62),
-        "default_mutes": [],
+        "default_mutes": ["arp", "dub-stab"],
         "logs": [
             "Late shift at the old hotel repeater. Neon sign is dead, vacuum tubes still glow.",
             "Dusk settling over the avenue. Pouring the last cup of chicory coffee on air.",
-            "Warm tube hum in the stairwell. Someone left this reel spinning back in thirty-four.",
             "Rain streaks on the lobby window. Keeping the midnight lounge open for one listener.",
             "Easy night down in the velvet bunker. No rush anywhere left in the city.",
         ],
     },
     {
-        "freq": 94.2,
+        "name": "VERANDA RELAY // SOUTH COAST",
+        "genre": "bossa-nova",
+        "bpm_range": (108, 126),
+        "keys": ["C major", "F lydian", "Eb major", "D dorian"],
+        "energy_range": (0.36, 0.56),
+        "cutoff_range": (3400.0, 7800.0),
+        "delay_range": (0.16, 0.34),
+        "reverb_range": (0.34, 0.54),
+        "default_mutes": ["arp", "dub-stab"],
+        "logs": [
+            "Warm drizzle off the corrugated awning. Letting the nylon strings sway until the cistern fills.",
+            "Salt breeze drifting up from the quiet bay. Afternoon shade under the solar canopy.",
+            "Found a sun-bleached reel from Rio in the harbor locker. Still swings easy.",
+            "Potted herbs thriving on the fire escape. Soft rain and warm timber on air.",
+        ],
+    },
+    {
+        "name": "COPPER GROOVE // ROOFTOP DECK",
+        "genre": "soul-funk",
+        "bpm_range": (96, 114),
+        "keys": ["C mixolydian", "D dorian", "A minor pentatonic", "G minor"],
+        "energy_range": (0.58, 0.80),
+        "cutoff_range": (4200.0, 10200.0),
+        "delay_range": (0.16, 0.32),
+        "reverb_range": (0.24, 0.44),
+        "default_mutes": ["pad", "dub-stab"],
+        "logs": [
+            "Charge controller blinking green across the board. Shaking the dust off the bass amp.",
+            "Warm sun on the rooftop pavers. Good pocket groove for sorting the salvage crates.",
+            "Found a mint forty-five under the counter. Dusting the needle for a brighter stretch.",
+            "Brass horn echoing off the water tower. Spirits are up across Sector Four today.",
+        ],
+    },
+    {
+        "name": "HARBOR KING // SPRING ECHO",
+        "genre": "reggae-dub",
+        "bpm_range": (68, 84),
+        "keys": ["A minor", "D minor", "G minor", "E minor"],
+        "energy_range": (0.38, 0.58),
+        "cutoff_range": (1400.0, 4200.0),
+        "delay_range": (0.60, 0.88),
+        "reverb_range": (0.54, 0.82),
+        "default_mutes": ["arp"],
+        "logs": [
+            "Salt mist blowing over the breakwater wall. Letting the spring tank wash across the empty pier.",
+            "Tide rolling slow under the rusted pilings. Heavy bassline bouncing off the sea wall.",
+            "Lantern swaying from the boathouse beam. Easy skank to outlast the harbor fog.",
+            "Warm tube preamp smelling like cedar and sea salt. Echoes trailing out past the buoy.",
+        ],
+    },
+    {
+        "name": "TIMBERLINE // MIST RELAY",
+        "genre": "downtempo",
+        "bpm_range": (82, 102),
+        "keys": ["D dorian", "A minor", "F minor", "Eb major"],
+        "energy_range": (0.32, 0.54),
+        "cutoff_range": (2000.0, 5200.0),
+        "delay_range": (0.34, 0.58),
+        "reverb_range": (0.46, 0.72),
+        "default_mutes": ["lead"],
+        "logs": [
+            "Needles wet with morning fog along the ridge. Taking the trail slow while the batteries warm up.",
+            "Low clouds tangled in the radio mast. Unhurried rhythm for a grey afternoon.",
+            "Smoke curling straight up from the stove pipe. Quiet mile markers out toward the pines.",
+            "Wet gravel crunching outside the cabin. Keeping the relay warm and unhurried.",
+        ],
+    },
+    {
+        "name": "RED DUST // COURTYARD PULSE",
+        "genre": "afrobeat",
+        "bpm_range": (106, 122),
+        "keys": ["C mixolydian", "D dorian", "G minor", "F lydian"],
+        "energy_range": (0.64, 0.84),
+        "cutoff_range": (4400.0, 10500.0),
+        "delay_range": (0.20, 0.38),
+        "reverb_range": (0.26, 0.46),
+        "default_mutes": ["pad", "dub-stab"],
+        "logs": [
+            "Sunset catching the rusted awnings. Plenty of hands on deck tonight, keeping the yard moving.",
+            "Red dust swirling past the generator shed. Warm horns and hand drums keeping everybody awake.",
+            "Trading batteries down by the market arch. Lively pulse rolling across the square.",
+            "Heat fading off the concrete walls. Good rhythm for hauling supplies before dark.",
+        ],
+    },
+    {
         "name": "BUNKER 04 // BERLIN DUST",
         "genre": "berlin-techno",
         "bpm_range": (128, 140),
@@ -132,11 +260,26 @@ STATIONS: list[dict[str, Any]] = [
             "Dust storm clearing over the east viaduct. Headlamps on, moving fast before curfew.",
             "Sub-basement power bank hit ninety percent. Berlin never really stopped knocking.",
             "Cold iron corridor beneath the S-Bahn. Steady pulse to keep your boots moving.",
-            "Wind howling through the ventilation shaft. Locking the bulkhead and riding out the night.",
         ],
     },
     {
-        "freq": 95.6,
+        "name": "CLEAN ROOM // SECTOR 07",
+        "genre": "minimal-techno",
+        "bpm_range": (122, 130),
+        "keys": ["A minor", "F minor", "D minor", "C minor"],
+        "energy_range": (0.48, 0.68),
+        "cutoff_range": (2400.0, 6800.0),
+        "delay_range": (0.30, 0.52),
+        "reverb_range": (0.22, 0.42),
+        "default_mutes": ["pad", "lead"],
+        "logs": [
+            "Magnifier lamp clipped to the bench. Stripping the clutter away so your hands stay steady.",
+            "Precision clicks echoing down the tiled hallway. Clean signal, zero wasted motion.",
+            "Calibrating the relay clock by candlelight. Spare, hypnotic, and locked to the grid.",
+            "Cool air in the server vault. Just enough pulse to keep your eyes on the solder joints.",
+        ],
+    },
+    {
         "name": "SUB-BASEMENT // DUB ECHO",
         "genre": "dub-techno",
         "bpm_range": (114, 124),
@@ -149,13 +292,11 @@ STATIONS: list[dict[str, Any]] = [
         "logs": [
             "Water dripping somewhere deep in the flood tunnel. Echoes travel three blocks down here.",
             "Fog rolling off the river into the sub-basement. Letting the shadows stretch out.",
-            "Generator humming low behind the blast door. Good frequency for night scavenging.",
+            "Generator humming low behind the blast door. Good company for night scavenging.",
             "Heavy mist over the concrete docks. Signal bouncing off empty grain silos.",
-            "Stepping down from the main floor to the cellar relay. Deep, dry, and sheltered.",
         ],
     },
     {
-        "freq": 97.1,
         "name": "ACID REACTOR // 303 SECTOR",
         "genre": "acid-house",
         "bpm_range": (122, 132),
@@ -170,12 +311,10 @@ STATIONS: list[dict[str, Any]] = [
             "Static sparks off the copper busbar. Turning the warehouse floor lamps back on.",
             "Found a dry crate of batteries behind the substation. Time to wake the basement up.",
             "Ozone smell after the lightning pass. The old silver sequencer refuses to die.",
-            "Pressure gauges in the green. Pushing the relay hot while the cells have charge.",
         ],
     },
     {
-        "freq": 98.5,
-        "name": "SOLAR ROOFTOP // WAREHOUSE FM",
+        "name": "SOLAR ROOFTOP // WAREHOUSE",
         "genre": "house",
         "bpm_range": (118, 128),
         "keys": ["C major", "C mixolydian", "D dorian", "F lydian", "A minor"],
@@ -183,18 +322,33 @@ STATIONS: list[dict[str, Any]] = [
         "cutoff_range": (4200.0, 11500.0),
         "delay_range": (0.22, 0.42),
         "reverb_range": (0.26, 0.48),
-        "default_mutes": [],
+        "default_mutes": ["dub-stab"],
         "logs": [
             "Sun broke through the haze over the rooftop panels. Batteries charging fast today.",
             "Clear sky for the first time all week. Airing out the blankets on the fire escape.",
             "Warm breeze coming off the empty stadium. Good afternoon to fix the water filter.",
             "Gold light across the rusted cranes. Still plenty of daylight left to get things done.",
-            "Panels humming at full tilt. Sending a bright signal across the quiet rooftops.",
         ],
     },
     {
-        "freq": 100.1,
-        "name": "HORIZON RELAY // MELODIC PULSE",
+        "name": "VELVET CELLAR // DEEP RELAY",
+        "genre": "deep-house",
+        "bpm_range": (116, 124),
+        "keys": ["D dorian", "A minor", "F minor", "Eb major"],
+        "energy_range": (0.50, 0.72),
+        "cutoff_range": (2400.0, 6600.0),
+        "delay_range": (0.28, 0.48),
+        "reverb_range": (0.36, 0.60),
+        "default_mutes": ["dub-stab"],
+        "logs": [
+            "Lanterns lit along the old courtyard. Stepping up from the tape deck into a warm midnight stride.",
+            "Warm cellar air after the rain. Soft chords glowing behind the basement grille.",
+            "Late shift feels lighter tonight. Keeping the floorboards moving nice and smooth.",
+            "Amber indicator lamp steady on the rack. Deep groove for the long stretch past midnight.",
+        ],
+    },
+    {
+        "name": "HORIZON RELAY // VIOLET BAND",
         "genre": "melodic-techno",
         "bpm_range": (120, 128),
         "keys": ["A minor", "F minor", "D minor", "G minor", "C minor"],
@@ -207,12 +361,10 @@ STATIONS: list[dict[str, Any]] = [
             "Watching the orange dusk fade past the ridge relay. Long road ahead tomorrow.",
             "Stars showing through the northern break in the clouds. Signal carrying far tonight.",
             "Climbing the watchtower stairs at sundown. Everything looks peaceful from up here.",
-            "Beacon blinking steady on the high mast. Keeping a line open toward the coast.",
             "Twilight wind across the empty ring road. Moving forward, one mile at a time.",
         ],
     },
     {
-        "freq": 101.7,
         "name": "NEON WASTELAND // OUTRUN 84",
         "genre": "synthwave",
         "bpm_range": (100, 118),
@@ -221,17 +373,66 @@ STATIONS: list[dict[str, Any]] = [
         "cutoff_range": (4500.0, 12500.0),
         "delay_range": (0.32, 0.54),
         "reverb_range": (0.38, 0.64),
-        "default_mutes": [],
+        "default_mutes": ["dub-stab"],
         "logs": [
             "Found a dusty arcade cabinet still humming off a car battery. Pink sky at dusk.",
             "Empty highway stretching out past the tollbooth. Dashboard lights glowing amber.",
             "Magenta sunset reflecting off cracked solar glass. Feels like nineteen-eighty-four.",
-            "Cruising the perimeter fence on the old e-bike. Warm static on the handlebars.",
             "Neon tubes flickering in the shuttered mall. Nostalgia travels well on shortwave.",
         ],
     },
     {
-        "freq": 103.2,
+        "name": "PLAZA ATRIUM // VHS DREAM",
+        "genre": "vaporwave",
+        "bpm_range": (72, 92),
+        "keys": ["Eb major", "F lydian", "C major", "D dorian"],
+        "energy_range": (0.24, 0.44),
+        "cutoff_range": (1400.0, 3400.0),
+        "delay_range": (0.42, 0.66),
+        "reverb_range": (0.62, 0.86),
+        "default_mutes": ["arp", "dub-stab"],
+        "logs": [
+            "Fountain's been dry for twenty years, still hears the escalators humming through the warped tape.",
+            "Sun-faded palm mural in the empty food court. Playing a melted lobby cassette on slow speed.",
+            "Pastel light through cracked atrium glass. Everything sounds half remembered and half dreamed.",
+            "Old VCR tracking lines flickering in the corner. Soft haze drifting down the arcade.",
+        ],
+    },
+    {
+        "name": "CLOUD DECK // HAZE WALL",
+        "genre": "shoegaze",
+        "bpm_range": (98, 122),
+        "keys": ["F lydian", "D dorian", "A minor", "E minor"],
+        "energy_range": (0.52, 0.74),
+        "cutoff_range": (2200.0, 6200.0),
+        "delay_range": (0.44, 0.68),
+        "reverb_range": (0.72, 0.94),
+        "default_mutes": ["arp", "dub-stab"],
+        "logs": [
+            "Purple dusk bleeding through the skylight dust. Letting the guitars blur into one warm cloud.",
+            "Headphones pressed tight against the wind. Swimming through a wall of rose-tinted static.",
+            "Rain misting across the observation deck. Soft distortion wrapping around the horizon.",
+            "Pedalboard glowing amber in the dim loft. Everything melting together at sundown.",
+        ],
+    },
+    {
+        "name": "WATCHTOWER // WIDE HORIZON",
+        "genre": "post-rock",
+        "bpm_range": (86, 112),
+        "keys": ["D minor", "F lydian", "C major", "A minor"],
+        "energy_range": (0.42, 0.72),
+        "cutoff_range": (3200.0, 9200.0),
+        "delay_range": (0.42, 0.66),
+        "reverb_range": (0.58, 0.84),
+        "default_mutes": ["dub-stab"],
+        "logs": [
+            "Cloud bank splitting open above the dry valley. Giving the skyline room to breathe and swell.",
+            "Long shadows moving across the rail bridge. Slow build toward the last gold ridge.",
+            "Wind singing through the guy-wires on the tower. Wide open sky after three days of ash.",
+            "Standing on the high catwalk watching the storm retreat east. Quiet courage on the wire.",
+        ],
+    },
+    {
         "name": "IRON BRIDGE // GRIT ROCK",
         "genre": "rock",
         "bpm_range": (108, 136),
@@ -240,17 +441,15 @@ STATIONS: list[dict[str, Any]] = [
         "cutoff_range": (4800.0, 12800.0),
         "delay_range": (0.14, 0.30),
         "reverb_range": (0.20, 0.40),
-        "default_mutes": [],
+        "default_mutes": ["pad", "arp", "dub-stab"],
         "logs": [
             "Wind rattling the cables on the iron bridge. Turning the amp up to drown out the gale.",
             "Hauling scrap steel back before dark. Need something loud to keep the shoulders warm.",
             "Rust and grit in the speakers, still kicks like a mule. Standing ground on the overpass.",
-            "Storm clouds stacking behind the rail yard. Cranking the garage transmitter wide open.",
             "Sparks from the angle grinder in the workshop. Loud enough to wake the empty street.",
         ],
     },
     {
-        "freq": 104.8,
         "name": "CONCRETE SUB // 808 TRAP",
         "genre": "trap",
         "bpm_range": (132, 148),
@@ -259,36 +458,32 @@ STATIONS: list[dict[str, Any]] = [
         "cutoff_range": (3200.0, 9600.0),
         "delay_range": (0.24, 0.44),
         "reverb_range": (0.28, 0.52),
-        "default_mutes": [],
+        "default_mutes": ["chords", "dub-stab"],
         "logs": [
             "Low rumble echoing through the parking deck. Checking the perimeter locks at midnight.",
             "Flooded underpass reflecting the flare light. Heavy steps through the dark concrete.",
-            "Cold air rolling through the subway concourse. Keeping eyes sharp on the shadow line.",
             "Tunnels stay dry when the ash rain hits. Sub-floor speakers rattling the rebar.",
             "Night patrol around the depot fence. Steady nerves and a full lantern battery.",
         ],
     },
     {
-        "freq": 106.3,
         "name": "FAULTLINE // WOBBLE DUB",
         "genre": "dubstep",
         "bpm_range": (138, 144),
-        "keys": ["F minor", "E phrygian", "G minor", "D minor", "C minor"],
+        "keys": ["F minor", "E phrygian", "G minor", "A minor pentatonic", "C minor"],
         "energy_range": (0.72, 0.92),
         "cutoff_range": (1400.0, 6800.0),
         "delay_range": (0.34, 0.56),
         "reverb_range": (0.36, 0.62),
-        "default_mutes": [],
+        "default_mutes": ["chords"],
         "logs": [
             "Seismic tremor rattled the shelves in Block Six. Heavy air before the storm breaks.",
-            "Ionosphere crackling across the upper dial. Holding onto the railing till it passes.",
             "Thunderheads stacked over the quarry. Deep pressure drop in the bunker barometer.",
             "Transformers groaning down by the faultline. Brace the antenna guy-wires.",
             "Dark sky at noon over the industrial ring. Something heavy rolling in from the west.",
         ],
     },
     {
-        "freq": 107.7,
         "name": "SOLAR FLARE // BREAKCORE DNB",
         "genre": "drum-and-bass",
         "bpm_range": (168, 178),
@@ -302,8 +497,24 @@ STATIONS: list[dict[str, Any]] = [
             "Solar flare spiking the rooftop dish! Sprinting back to the hatch before the static peaks.",
             "Geomagnetic aurora lighting up the whole sky. Every needle on the console is pinned.",
             "Flash storm hit the northern ridge. Running flat out with the pack strapped tight.",
-            "Antenna arcing blue in the dry wind. Riding the surge before the breaker trips.",
             "Red sky over the relay mast. Heart racing, boots flying down the stairwell.",
+        ],
+    },
+    {
+        "name": "OVERPASS // LIQUID RELAY",
+        "genre": "liquid-dnb",
+        "bpm_range": (166, 174),
+        "keys": ["F lydian", "D dorian", "Eb major", "A minor", "C major"],
+        "energy_range": (0.64, 0.82),
+        "cutoff_range": (4800.0, 11800.0),
+        "delay_range": (0.32, 0.54),
+        "reverb_range": (0.44, 0.68),
+        "default_mutes": ["dub-stab"],
+        "logs": [
+            "Storm eased into a silver mist over the runway. Keeping the momentum rolling, soft and weightless.",
+            "Headlights gliding over wet tarmac at dawn. Fast pulse, calm breath, clear road ahead.",
+            "Rainbows catching the spray above the weir. Flowing fast without a hard edge in sight.",
+            "Early breeze across the overpass. Smooth breaks carrying us toward the coast.",
         ],
     },
 ]
@@ -315,7 +526,6 @@ REQUIRED_FIELDS = {
     "station_name",
     "dj_log",
     "genre",
-    "frequency_mhz",
     "bpm",
     "key",
     "energy",
@@ -337,7 +547,7 @@ DSP_JARGON_RE = re.compile(
     re.IGNORECASE,
 )
 
-WEATHERS = ["Clear", "AshRain", "DustWind", "IonosphereStorm"]
+WEATHERS = ["Clear", "AshRain", "DustWind", "IonosphereStorm", "ColdFog", "AmberDusk"]
 
 
 def load_dotenv(path: Path) -> None:
@@ -403,7 +613,6 @@ def validate_directive(obj: Any, *, strict_no_jargon: bool = True) -> list[str]:
         if not isinstance(v, int) or isinstance(v, bool) or not (lo <= v <= hi):
             errors.append(f"{field}={v!r} must be int in [{lo}, {hi}]")
 
-    check_float("frequency_mhz", 87.5, 108.0)
     check_int("bpm", 55, 180)
     if not isinstance(obj["key"], str) or not obj["key"].strip():
         errors.append("key must be non-empty string")
@@ -426,6 +635,10 @@ def validate_input_format(inp: str) -> list[str]:
     errs: list[str] = []
     if not isinstance(inp, str) or not inp.startswith("State: ") or "\nRequest: " not in inp:
         errs.append("input must match 'State: ...\\nRequest: ...'")
+    else:
+        state_line = inp.splitlines()[0]
+        if "MHz" in state_line:
+            errs.append(f"v2 State line must be frequency-free (found MHz): {state_line!r}")
     return errs
 
 
@@ -433,77 +646,85 @@ def format_state(station: dict[str, Any], rng: random.Random, weather: str) -> s
     bpm = rng.randint(*station["bpm_range"])
     key = rng.choice(station["keys"])
     energy = round(rng.uniform(*station["energy_range"]), 2)
-    return f"State: {station['freq']:.1f} MHz | {station['genre']} | {bpm} BPM | {key} | energy={energy:.2f} | weather={weather}"
+    return f"State: {station['genre']} | {bpm} BPM | {key} | energy={energy:.2f} | weather={weather}"
 
 
 def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, Any], str]]:
-    """Build diverse (input_prompt, target_station, scenario_kind) tuples."""
+    """Build diverse (input_prompt, target_station, scenario_kind) tuples across all 28 genres."""
     rng = random.Random(seed)
 
     emotional_requests = [
         ("It's 3 AM and I can't sleep — keep me company while the ash rain falls", "lofi-hiphop"),
         ("Just stay quiet with me while this storm passes over the shelter", "ambient"),
-        ("Remind me of a warm afternoon before the airwaves died", "house"),
+        ("Sealed the blast door for the night, something shadowy and cavernous", "dark-ambient"),
+        ("The generator hum is the only thing keeping the frost back", "drone"),
         ("I'm alone in the observatory watching the rain — something fragile and human", "classical"),
+        ("Morning frost on the skylight, delicate felt piano and strings", "neo-classical"),
         ("Late night, pouring the last cup of coffee by lantern light", "jazz"),
-        ("Need steady focus to repair the water purifier down in the bunker", "dub-techno"),
+        ("Warm rain off the veranda awning, gentle nylon sway", "bossa-nova"),
+        ("Solar panels hit full charge, give me a warm pocket groove", "soul-funk"),
+        ("Salt mist on the harbor pier, cavernous spring echo and bass", "reggae-dub"),
+        ("Grey fog through the pines, unhurried dusty groove", "downtempo"),
+        ("Hauling supply crates before sundown, warm polyrhythmic pulse", "afrobeat"),
         ("Headlamps on, moving fast through the ruins before curfew", "berlin-techno"),
-        ("Solar flare just lit up the sky, sprinting back to the hatch!", "drum-and-bass"),
+        ("Need razor-clean focus to solder the radio board", "minimal-techno"),
+        ("Need steady focus to repair the water purifier down in the bunker", "dub-techno"),
+        ("Found fresh batteries in the substation, wake up the acid basement", "acid-house"),
+        ("Remind me of a warm afternoon before the airwaves died", "house"),
+        ("Lanterns along the courtyard, warm late-night groove", "deep-house"),
+        ("Watching the stars clear above the ridge relay, hopeful and wide", "melodic-techno"),
         ("Pink sunset over the cracked highway, feeling nostalgic for the eighties", "synthwave"),
+        ("Wandering an abandoned mall atrium with a melted cassette", "vaporwave"),
+        ("Purple dusk through dusty glass, swimming in hazy guitars", "shoegaze"),
+        ("Watching the horizon clear from the watchtower roof, slow swell", "post-rock"),
         ("Hauling scrap metal across the iron bridge in the wind, give me grit", "rock"),
         ("Flooded parking deck patrol at midnight, heavy low end", "trap"),
         ("Barometer just dropped, something heavy rolling in over the quarry", "dubstep"),
-        ("Found fresh batteries in the substation, wake up the acid basement", "acid-house"),
-        ("Watching the stars clear above the ridge relay, hopeful and wide", "melodic-techno"),
-        ("Feeling worn out after a long scavenge, warm tape and gentle keys", "lofi-hiphop"),
-        ("The silence outside is too loud tonight, fill the room softly", "ambient"),
-        ("Something hopeful and sunlit — the panels are finally charging", "house"),
-        ("Smoky late-night corner booth energy, let the tape warble a bit", "jazz"),
-        ("Need driving momentum to keep moving through the dust storm", "berlin-techno"),
-        ("Deep foggy tunnel acoustics, lots of echo and sub warmth", "dub-techno"),
+        ("Solar flare just lit up the sky, sprinting back to the hatch!", "drum-and-bass"),
+        ("Storm eased into silver rain on wet tarmac, fast and weightless", "liquid-dnb"),
     ]
 
     tactical_requests = [
         "Drop the drums and leave just the haze for a tense breakdown",
-        "Stay on this station, mute bass and drums, let the space bloom",
+        "Stay on this genre, mute bass and drums, let the space bloom",
         "Bring all instruments back in and lift the energy steadily",
-        "Keep this frequency, darken the tone and add heavy cassette wear",
-        "Storm interference is spiking on the antenna — ride out the static without changing stations",
+        "Keep this mood, darken the tone and add heavy cassette wear",
+        "Storm interference is spiking on the antenna — ride out the static without changing channels",
         "Strip out the lead and arp so I can think while repairing the radio",
         "Keep the groove here, make it more restless and evolving",
-        "Pull the energy way down on this station for late-night watch",
+        "Pull the energy way down here for late-night watch",
     ]
 
-    # Synesthetic / sensory 2–4 word quality prompts (colors, flavors, textures, places, vibes)
+    # Synesthetic / sensory 2–4 word quality prompts covering all 28 genres
     synesthetic_curated = [
-        ("salty green", "dub-techno"),
+        ("salty green", "reggae-dub"),
         ("spicy berlin", "berlin-techno"),
         ("fresh and nice", "house"),
         ("velvet rust", "jazz"),
         ("burnt honey", "lofi-hiphop"),
         ("cold copper", "ambient"),
-        ("acid lemon", "acid-house"),
-        ("neon peach", "synthwave"),
-        ("wet asphalt", "berlin-techno"),
-        ("bitter espresso", "jazz"),
-        ("crisp mint", "house"),
-        ("electric indigo", "melodic-techno"),
-        ("warm wool", "lofi-hiphop"),
-        ("frozen glass", "classical"),
-        ("smoky amber", "dub-techno"),
-        ("metallic static", "drum-and-bass"),
-        ("heavy obsidian", "dubstep"),
-        ("gritty iron", "rock"),
-        ("midnight velvet", "trap"),
-        ("sunburnt terracotta", "synthwave"),
-        ("sour chrome", "acid-house"),
-        ("foggy pine", "ambient"),
+        ("black iron vault", "dark-ambient"),
+        ("hollow turbine hum", "drone"),
+        ("frozen glass", "neo-classical"),
         ("dusty rose", "classical"),
-        ("sharp ginger", "drum-and-bass"),
-        ("sweet rainwater", "lofi-hiphop"),
-        ("dark cardamom", "dub-techno"),
-        ("bright citrus", "house"),
-        ("raw concrete", "berlin-techno"),
+        ("sweet rainwater", "bossa-nova"),
+        ("warm brass honey", "soul-funk"),
+        ("foggy pine", "downtempo"),
+        ("red clay rhythm", "afrobeat"),
+        ("clean steel click", "minimal-techno"),
+        ("smoky amber echo", "dub-techno"),
+        ("acid lemon", "acid-house"),
+        ("midnight velvet glow", "deep-house"),
+        ("electric indigo", "melodic-techno"),
+        ("neon peach", "synthwave"),
+        ("faded mall neon", "vaporwave"),
+        ("lavender static", "shoegaze"),
+        ("wide grey horizon", "post-rock"),
+        ("gritty iron", "rock"),
+        ("dark concrete sub", "trap"),
+        ("heavy obsidian", "dubstep"),
+        ("metallic static", "drum-and-bass"),
+        ("silver rain tarmac", "liquid-dnb"),
     ]
 
     synesthetic_adjs = [
@@ -512,24 +733,34 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
         "metallic", "soft", "sharp", "burnt", "silky", "heavy", "bright", "foggy",
     ]
     synesthetic_nouns = [
-        ("green", "dub-techno"),
+        ("green", "reggae-dub"),
         ("berlin", "berlin-techno"),
         ("amber", "lofi-hiphop"),
         ("copper", "ambient"),
+        ("vault", "dark-ambient"),
+        ("coil", "drone"),
         ("citrus", "house"),
+        ("cellar", "deep-house"),
         ("neon", "synthwave"),
+        ("vhs", "vaporwave"),
         ("espresso", "jazz"),
-        ("glass", "classical"),
+        ("rainwater", "bossa-nova"),
+        ("brass", "soul-funk"),
+        ("pine", "downtempo"),
+        ("clay", "afrobeat"),
+        ("glass", "neo-classical"),
+        ("ivory", "classical"),
         ("chrome", "acid-house"),
-        ("concrete", "berlin-techno"),
+        ("steel", "minimal-techno"),
+        ("echo", "dub-techno"),
         ("indigo", "melodic-techno"),
+        ("lavender", "shoegaze"),
+        ("skyline", "post-rock"),
         ("iron", "rock"),
         ("obsidian", "dubstep"),
         ("static", "drum-and-bass"),
-        ("honey", "lofi-hiphop"),
-        ("rain", "ambient"),
+        ("tarmac", "liquid-dnb"),
         ("sub", "trap"),
-        ("mint", "house"),
     ]
 
     station_by_genre = {s["genre"]: s for s in STATIONS}
@@ -543,8 +774,8 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
 
         if roll in (0, 1):
             # Synesthetic / sensory qualities (25% of dataset)
-            if rng.random() < 0.45:
-                req, target_genre = rng.choice(synesthetic_curated)
+            if rng.random() < 0.50:
+                req, target_genre = synesthetic_curated[i % len(synesthetic_curated)]
             else:
                 adj = rng.choice(synesthetic_adjs)
                 noun, target_genre = rng.choice(synesthetic_nouns)
@@ -557,7 +788,7 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
             scenarios.append((f"{state_line}\nRequest: {req}", target, "synesthetic"))
         elif roll in (2, 3):
             # Emotional / scene survivor request (25%)
-            req_text, target_genre = rng.choice(emotional_requests)
+            req_text, target_genre = emotional_requests[i % len(emotional_requests)]
             target = station_by_genre[target_genre]
             suffixes = [
                 "",
@@ -569,11 +800,11 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
             req = req_text + rng.choice(suffixes)
             scenarios.append((f"{state_line}\nRequest: {req}", target, "emotional"))
         elif roll == 4:
-            # Tactical single-station edit (preserves current freq & genre)
+            # Tactical single-channel edit (preserves current genre)
             req = rng.choice(tactical_requests)
             scenarios.append((f"{state_line}\nRequest: {req}", cur, "tactical"))
         elif roll in (5, 6):
-            # Smooth AUTO-DJ SHIFT to a neighboring/compatible station (25%)
+            # Smooth AUTO-DJ SHIFT to a neighboring/compatible genre (25%)
             cur_idx = STATIONS.index(cur)
             step = rng.choice([-2, -1, 1, 2])
             nxt_idx = max(0, min(len(STATIONS) - 1, cur_idx + step))
@@ -584,24 +815,24 @@ def build_prompt_scenarios(count: int, seed: int) -> list[tuple[str, dict[str, A
                 [
                     "late-night cooldown toward shelter warmth",
                     "gradual dawn energy lift as solar cells charge",
-                    "smooth groove evolution into neighboring frequency",
+                    "smooth groove evolution into a neighboring mood",
                     "storm-front drift into deeper, echoing airwaves",
                 ]
             )
             req = (
-                f"AUTO-DJ SHIFT from {cur['freq']:.1f} MHz ({cur['genre']}) "
-                f"-> smooth transition for {phase_hint}"
+                f"AUTO-DJ SHIFT from {cur['genre']} "
+                f"-> smooth transition into {target['genre']} for {phase_hint}"
             )
             scenarios.append((f"{state_line}\nRequest: {req}", target, "auto_dj"))
         else:
-            # Direct modal / atmospheric / station scan across all 14 stations
+            # Direct modal / atmospheric / genre scan across all 28 genres
             target = STATIONS[i % len(STATIONS)]
             modal_key = rng.choice(target["keys"])
             req = rng.choice(
                 [
-                    f"Tune to {target['freq']:.1f} MHz in {modal_key}, match the {weather} outside",
+                    f"Shift to {target['genre']} in {modal_key}, match the {weather} outside",
                     f"Give me {target['genre']} colored in {modal_key} with worn tape character",
-                    f"Scan toward {target['freq']:.1f} MHz — {weather} is hitting the rooftop dish",
+                    f"Drift into {target['genre']} ({modal_key}) — {weather} is hitting the rooftop dish",
                 ]
             )
             scenarios.append((f"{state_line}\nRequest: {req}", target, "modal_station"))
@@ -628,30 +859,43 @@ def synthesize_local_directive(
     mutation_rate = round(rng.uniform(0.22, 0.72), 2)
     filter_mode = "low_pass"
     filter_cutoff = round(rng.uniform(*target["cutoff_range"]), 1)
-    filter_resonance = round(rng.uniform(0.10, 0.45), 2)
-    radio_static = round(rng.uniform(0.08, 0.24), 2)
-    tape_wear = round(rng.uniform(0.18, 0.48), 2)
+    filter_resonance = round(rng.uniform(0.10, 0.42), 2)
+    radio_static = round(rng.uniform(0.06, 0.24), 2)
+    tape_wear = round(rng.uniform(0.16, 0.48), 2)
     delay_mix = round(rng.uniform(*target["delay_range"]), 2)
     reverb_mix = round(rng.uniform(*target["reverb_range"]), 2)
     transition_bars = rng.choice([2, 4, 4, 6, 8])
     muted_roles = list(target["default_mutes"])
     dj_log = rng.choice(target["logs"])
 
-    # Weather & tactical adjustments
+    # Weather & genre-specific sonic character
     if weather_storm:
         radio_static = round(min(0.88, radio_static + rng.uniform(0.28, 0.48)), 2)
         filter_mode = rng.choice(["band_pass", "notch", "low_pass"])
     elif weather_rain:
-        reverb_mix = round(min(0.92, reverb_mix + 0.12), 2)
-        tape_wear = round(min(0.85, tape_wear + 0.14), 2)
+        reverb_mix = round(min(0.94, reverb_mix + 0.10), 2)
+        tape_wear = round(min(0.86, tape_wear + 0.14), 2)
     elif weather_dust:
         radio_static = round(min(0.65, radio_static + 0.15), 2)
 
-    if target["genre"] == "acid-house":
+    genre = target["genre"]
+    if genre == "acid-house":
+        filter_mode = rng.choice(["band_pass", "low_pass"])
         filter_resonance = round(rng.uniform(0.58, 0.80), 2)
-    elif target["genre"] == "dubstep":
+    elif genre == "dubstep":
         filter_mode = rng.choice(["notch", "band_pass", "low_pass"])
         filter_resonance = round(rng.uniform(0.45, 0.72), 2)
+    elif genre == "vaporwave":
+        tape_wear = round(rng.uniform(0.68, 0.90), 2)
+    elif genre == "shoegaze":
+        filter_mode = rng.choice(["band_pass", "low_pass"])
+        reverb_mix = round(rng.uniform(0.76, 0.94), 2)
+    elif genre == "reggae-dub":
+        filter_mode = rng.choice(["band_pass", "low_pass"])
+    elif genre in ("minimal-techno", "rock", "afrobeat"):
+        filter_mode = rng.choice(["high_pass", "low_pass"])
+        if filter_mode == "high_pass":
+            filter_cutoff = round(rng.uniform(140.0, 280.0), 1)
 
     if kind == "tactical":
         transition_bars = rng.choice([1, 2, 4])
@@ -676,11 +920,11 @@ def synthesize_local_directive(
             filter_mode = "low_pass"
             filter_cutoff = round(rng.uniform(650.0, 1450.0), 1)
             tape_wear = round(rng.uniform(0.68, 0.90), 2)
-            dj_log = "Tape capstan running warm and slow. Settling into the dusty corner of the dial."
+            dj_log = "Tape capstan running warm and slow. Settling into the dusty corner of the relay."
         elif "interference is spiking" in lower:
             radio_static = round(rng.uniform(0.55, 0.82), 2)
             filter_mode = "band_pass"
-            dj_log = "Geomagnetic squall over the mast. Holding this frequency through the crackle."
+            dj_log = "Geomagnetic squall over the mast. Holding this channel through the crackle."
         elif "strip out the lead and arp" in lower:
             muted_roles = ["lead", "arp"]
             energy = round(max(0.25, energy * 0.72), 2)
@@ -697,8 +941,7 @@ def synthesize_local_directive(
     return {
         "station_name": target["name"],
         "dj_log": dj_log,
-        "genre": target["genre"],
-        "frequency_mhz": target["freq"],
+        "genre": genre,
         "bpm": bpm,
         "key": key,
         "energy": energy,
@@ -822,7 +1065,7 @@ def validate_jsonl_file(path: Path) -> int:
             print(f"Line {idx}: PARSE ERROR -> {exc}", file=sys.stderr)
 
     print(f"Validated {path}: {total - bad}/{total} valid ({bad} errors)")
-    print(f"  Genres covered ({len(genres)}/14): {dict(sorted(genres.items()))}")
+    print(f"  Genres covered ({len(genres)}/28): {dict(sorted(genres.items()))}")
     print(f"  Filter modes ({len(filters)}/4): {dict(sorted(filters.items()))}")
     return 0 if bad == 0 else 1
 
@@ -831,7 +1074,7 @@ def main() -> int:
     load_dotenv(REPO_ROOT / ".env")
 
     parser = argparse.ArgumentParser(
-        description="Generate and validate NULLFUNK NF-01 Distil Labs teacher samples."
+        description="Generate and validate NULLFUNK NF-01 v2 Distil Labs teacher samples."
     )
     parser.add_argument(
         "--provider",
@@ -839,7 +1082,7 @@ def main() -> int:
         default="local-synth",
         help="Teacher generation backend (default: local-synth).",
     )
-    parser.add_argument("--count", type=int, default=120, help="Number of samples to generate.")
+    parser.add_argument("--count", type=int, default=200, help="Number of samples to generate.")
     parser.add_argument("--seed", type=int, default=20261128, help="Deterministic RNG seed.")
     parser.add_argument(
         "--include-seeds",
@@ -912,7 +1155,7 @@ def main() -> int:
                 rows.append({"input": row["input"], "output": row["output"]})
 
     needed = max(0, args.count - len(rows))
-    scenarios = build_prompt_scenarios(max(needed * 2, 100), args.seed)
+    scenarios = build_prompt_scenarios(max(needed * 2, 120), args.seed)
     pending: list[tuple[str, dict[str, Any], str]] = []
     queued_inputs = set(seen_inputs)
     for item in scenarios:
@@ -930,7 +1173,6 @@ def main() -> int:
         return 1
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    # Write initial seed/resumed rows first so incremental appends are crash-safe
     with args.out.open("w", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")

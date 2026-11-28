@@ -39,8 +39,9 @@ fn runtime_entropy_seed() -> u64 {
 }
 
 use super::generator::{
-    LiveGenre, TrackRole, evolve_track_clip_with_progression, generate_chord_progression,
-    generate_genre_session, generate_role_clip, station_for_frequency, station_info_for_genre,
+    LiveGenre, TrackRole, evolve_track_clip_with_progression, frequency_for_genre,
+    generate_chord_progression, generate_genre_session, generate_role_clip, station_for_frequency,
+    station_info_for_genre,
 };
 use super::sampler::{SampleBank, SampleData, SampleInfo};
 use super::sf2::Sf2Engine;
@@ -172,6 +173,7 @@ impl FilterMode {
         }
     }
 
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
     pub fn label(self) -> &'static str {
         match self {
             Self::LowPass => "LP",
@@ -459,6 +461,12 @@ impl LiveTrack {
                 || s.contains("lo-fi")
                 || s.contains("jazz")
                 || s.contains("ambient")
+                || s.contains("drone")
+                || s.contains("classic")
+                || s.contains("bossa")
+                || s.contains("reggae")
+                || s.contains("downtempo")
+                || s.contains("afro")
             {
                 drum_kit.insert(35, "cajon-bass".to_string());
                 drum_kit.insert(36, "kick-lofi".to_string());
@@ -470,7 +478,14 @@ impl LiveTrack {
                 drum_kit.insert(44, "real-shaker".to_string());
                 drum_kit.insert(46, "hat-open".to_string());
                 drum_kit.insert(51, "ride-909".to_string());
-            } else if s.contains("synth") || s.contains("wave") || s.contains("rock") {
+            } else if s.contains("synth")
+                || s.contains("wave")
+                || s.contains("vapor")
+                || s.contains("rock")
+                || s.contains("gaze")
+                || s.contains("soul")
+                || s.contains("funk")
+            {
                 drum_kit.insert(35, "kick-linn".to_string());
                 drum_kit.insert(36, "kick-linn".to_string());
                 drum_kit.insert(37, "rimshot".to_string());
@@ -483,6 +498,7 @@ impl LiveTrack {
                 drum_kit.insert(51, "ride-909".to_string());
             } else if s.contains("dnb")
                 || s.contains("drum")
+                || s.contains("liquid")
                 || s.contains("dubstep")
                 || s.contains("trap")
             {
@@ -2693,7 +2709,7 @@ impl SessionState {
                     fallback
                 }
             };
-            // Multi-sampled SoundFont2 + CC0 acoustic instruments for studio-grade organic tone
+            // Multi-sampled SoundFont2 + CC0 acoustic instruments + VA synths across all 28 genres
             let patch = match genre {
                 LiveGenre::LofiHiphop => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
@@ -2726,6 +2742,29 @@ impl SessionState {
                         }
                     }
                 },
+                LiveGenre::DarkAmbient => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Pad | Instrument::Chords => {
+                        sf2_or(19, sampler_or("pipe-organ-pad", 48, SynthPatch::TapePad)) // Pipe Organ
+                    }
+                    Instrument::Lead | Instrument::Arp => {
+                        if low.contains("echo") || low.contains("sub") {
+                            sampler_or("wine-glasses", 63, SynthPatch::GlassPluck)
+                        } else {
+                            sampler_or("hand-chimes", 72, SynthPatch::FmBell)
+                        }
+                    }
+                },
+                LiveGenre::Drone => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Pad => SynthPatch::TapePad,
+                    Instrument::Chords => sampler_or("wine-glasses", 63, SynthPatch::WarmPad),
+                    Instrument::Lead | Instrument::Arp => {
+                        sampler_or("hand-chimes", 72, SynthPatch::GlassPluck)
+                    }
+                },
                 LiveGenre::Jazz => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
                     // Studio multi-sampled Acoustic Upright Bass (GM 32)
@@ -2737,6 +2776,63 @@ impl SessionState {
                     // Studio multi-sampled Jazz Vibraphone (GM 11) — warm, mellow, zero flute!
                     Instrument::Lead | Instrument::Arp => {
                         sf2_or(11, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano))
+                    }
+                },
+                LiveGenre::BossaNova => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(32, SynthPatch::AcousticPluck), // Acoustic Bass
+                    Instrument::Chords => {
+                        sf2_or(
+                            24,
+                            sampler_or("concert-harp", 69, SynthPatch::AcousticPluck),
+                        ) // Nylon Acoustic Guitar
+                    }
+                    Instrument::Pad | Instrument::Lead | Instrument::Arp => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)) // Warm Rhodes
+                    }
+                },
+                LiveGenre::SoulFunk => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(36, sf2_or(33, SynthPatch::AcidBass)), // Slap / Finger Bass
+                    Instrument::Chords => {
+                        sf2_or(7, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)) // Clavinet
+                    }
+                    Instrument::Pad => sf2_or(4, SynthPatch::WarmPad), // Rhodes
+                    Instrument::Lead | Instrument::Arp => {
+                        sf2_or(61, SynthPatch::SuperSaw) // Brass Section stabs
+                    }
+                },
+                LiveGenre::ReggaeDub => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => {
+                        sf2_or(16, sf2_or(27, SynthPatch::ElectricPiano)) // Drawbar Organ / Clean Guitar skank
+                    }
+                    Instrument::Pad => sf2_or(16, SynthPatch::TapePad),
+                    Instrument::Lead | Instrument::Arp => {
+                        sf2_or(61, sampler_or("dub-chord-stab", 60, SynthPatch::GlassPluck)) // Dub Brass / Stab
+                    }
+                },
+                LiveGenre::Downtempo => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys)) // Rhodes
+                    }
+                    Instrument::Pad => sf2_or(48, SynthPatch::TapePad), // String Ensemble
+                    Instrument::Lead | Instrument::Arp => {
+                        sampler_or("upright-piano", 69, SynthPatch::AcousticPluck)
+                    }
+                },
+                LiveGenre::Afrobeat => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(33, SynthPatch::AcidBass), // Electric Finger Bass
+                    Instrument::Chords => {
+                        sf2_or(12, sampler_or("marimba", 60, SynthPatch::ElectricPiano))
+                    } // Marimba / Organ
+                    Instrument::Pad => sf2_or(16, SynthPatch::WarmPad),
+                    Instrument::Lead | Instrument::Arp => {
+                        sf2_or(61, SynthPatch::SuperSaw) // Afrobeat Brass Section
                     }
                 },
                 LiveGenre::Classical => match t.instrument {
@@ -2755,17 +2851,82 @@ impl SessionState {
                         sf2_or(0, sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)) // Acoustic Grand Piano
                     }
                 },
+                LiveGenre::NeoClassical => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => {
+                        sf2_or(42, sampler_or("pipe-organ-pad", 48, SynthPatch::SubDrone)) // Solo Cello
+                    }
+                    Instrument::Chords => {
+                        sampler_or("upright-piano", 69, sf2_or(0, SynthPatch::LoFiKeys)) // Intimate felt upright piano
+                    }
+                    Instrument::Arp => {
+                        sampler_or("upright-piano", 69, sf2_or(0, SynthPatch::AcousticPluck))
+                    }
+                    Instrument::Pad => sf2_or(48, SynthPatch::TapePad),
+                    Instrument::Lead => {
+                        sf2_or(40, sampler_or("upright-piano", 69, SynthPatch::LoFiKeys)) // Violin / Felt Piano
+                    }
+                },
                 LiveGenre::Rock => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
                     Instrument::Bass => sf2_or(33, SynthPatch::AcidBass), // Electric Finger Bass
                     Instrument::Chords | Instrument::Lead => sf2_or(29, SynthPatch::SuperSaw), // Overdriven Guitar
                     _ => SynthPatch::from_instrument(t.instrument),
                 },
+                LiveGenre::Shoegaze => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(33, SynthPatch::AcidBass), // Electric Bass
+                    Instrument::Chords => sf2_or(29, SynthPatch::SuperSaw), // Overdriven Wall-of-Sound Guitar
+                    Instrument::Pad => SynthPatch::TapePad,
+                    Instrument::Lead | Instrument::Arp => SynthPatch::SuperSaw,
+                },
+                LiveGenre::PostRock => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => sf2_or(33, SynthPatch::SubDrone), // Electric Bass
+                    Instrument::Arp | Instrument::Lead => {
+                        sf2_or(25, SynthPatch::AcousticPluck) // Steel Acoustic Guitar / Clean Pluck
+                    }
+                    Instrument::Pad | Instrument::Chords => sf2_or(48, SynthPatch::TapePad), // Soaring String Ensemble
+                },
+                LiveGenre::MinimalTechno => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Arp => SynthPatch::GlassPluck,
+                    Instrument::Pad => SynthPatch::TapePad,
+                    _ => sampler_or("dub-chord-stab", 60, SynthPatch::GlassPluck),
+                },
                 LiveGenre::DubTechno => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
                     Instrument::Bass => SynthPatch::SubDrone,
                     Instrument::Pad => sampler_or("pipe-organ-pad", 48, SynthPatch::TapePad),
                     _ => sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys),
+                },
+                LiveGenre::DeepHouse => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)) // Warm Rhodes 9ths
+                    }
+                    Instrument::Pad => SynthPatch::WarmPad,
+                    _ => SynthPatch::ElectricPiano,
+                },
+                LiveGenre::Vaporwave => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::LoFiKeys)) // Tape-worn Rhodes
+                    }
+                    Instrument::Pad => SynthPatch::WarmPad,
+                    Instrument::Lead | Instrument::Arp => SynthPatch::FmBell, // Shimmering DX7 Bells
+                },
+                LiveGenre::LiquidDnb => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::SubDrone,
+                    Instrument::Chords => {
+                        sf2_or(4, sampler_or("fm-rhodes", 60, SynthPatch::ElectricPiano)) // Lush Liquid Rhodes
+                    }
+                    Instrument::Pad => SynthPatch::WarmPad,
+                    _ => SynthPatch::ElectricPiano,
                 },
                 _ => {
                     if low.contains("dub-stab") || low.contains("dub-echo") {
@@ -2807,16 +2968,83 @@ impl SessionState {
                     }
                 }
             };
-            // Genre-specific headroom balance so Ambient & Jazz match Lo-Fi/Techno loudness
+            // Genre-specific headroom balance & signature FX sends across all 28 genres
             match genre {
                 LiveGenre::Ambient => {
-                    track.volume = (track.volume * 1.48).clamp(0.45, 1.38);
+                    track.volume = (track.volume * 1.72).clamp(0.65, 1.50);
+                    track.reverb_send = track.reverb_send.max(0.58);
+                    track.delay_send = track.delay_send.max(0.34);
+                }
+                LiveGenre::DarkAmbient | LiveGenre::Drone => {
+                    track.volume = (track.volume * 1.48).clamp(0.55, 1.38);
+                    track.reverb_send = track.reverb_send.max(0.56);
+                    track.delay_send = track.delay_send.max(0.32);
+                    if genre == LiveGenre::Drone {
+                        track.chorus = track.chorus.max(0.45);
+                    }
+                }
+                LiveGenre::Classical | LiveGenre::NeoClassical => {
+                    track.volume = (track.volume * 1.45).clamp(0.75, 1.45);
+                    track.reverb_send = track.reverb_send.max(0.54);
                 }
                 LiveGenre::Jazz => {
                     if track.role == TrackRole::Bass {
-                        track.volume = 0.42;
+                        track.volume = 0.78;
                     } else if matches!(track.role, TrackRole::Chords | TrackRole::Lead) {
-                        track.volume = 1.04;
+                        track.volume = 1.24;
+                    }
+                }
+                LiveGenre::BossaNova | LiveGenre::SoulFunk | LiveGenre::Afrobeat => {
+                    if track.role == TrackRole::Bass {
+                        track.volume = 0.56;
+                    } else if matches!(
+                        track.role,
+                        TrackRole::Chords | TrackRole::Lead | TrackRole::DubStab
+                    ) {
+                        track.volume = 0.94;
+                    }
+                }
+                LiveGenre::ReggaeDub => {
+                    if track.role == TrackRole::Bass {
+                        track.volume = 0.62;
+                    } else if matches!(track.role, TrackRole::Chords | TrackRole::DubStab) {
+                        track.delay_send = 0.68;
+                        track.reverb_send = 0.44;
+                    }
+                }
+                LiveGenre::DeepHouse => {
+                    if matches!(track.role, TrackRole::Chords | TrackRole::Pad) {
+                        track.chorus = 0.62;
+                        track.reverb_send = 0.42;
+                    }
+                }
+                LiveGenre::Vaporwave => {
+                    track.volume = (track.volume * 1.24).clamp(0.65, 1.35);
+                    if track.role != TrackRole::Drums {
+                        track.chorus = 0.72;
+                        track.reverb_send = 0.65;
+                        track.delay_send = 0.36;
+                    }
+                }
+                LiveGenre::Shoegaze => {
+                    if matches!(track.role, TrackRole::Chords | TrackRole::Pad) {
+                        track.reverb_send = 0.68;
+                        track.chorus = 0.58;
+                        track.volume = (track.volume * 1.12).clamp(0.50, 1.18);
+                    }
+                }
+                LiveGenre::PostRock => {
+                    if matches!(track.role, TrackRole::Arp | TrackRole::Pad) {
+                        track.reverb_send = 0.60;
+                        track.delay_send = 0.44;
+                    }
+                }
+                LiveGenre::Downtempo | LiveGenre::LiquidDnb => {
+                    if track.role == TrackRole::Bass {
+                        track.volume = 0.54;
+                    } else if matches!(track.role, TrackRole::Chords | TrackRole::Pad) {
+                        track.reverb_send = 0.44;
+                        track.delay_send = 0.36;
                     }
                 }
                 LiveGenre::LofiHiphop | LiveGenre::DubTechno if track.role == TrackRole::Bass => {
@@ -3377,16 +3605,24 @@ impl SessionState {
                                 ((f32::from(velocity) * metric_scale).round() as u8).clamp(20, 127);
                         }
                         match (genre, note.pitch) {
-                            // Laid-back J Dilla Lo-Fi snare/clap pocket (+14..22 ms)
-                            (LiveGenre::LofiHiphop, 38 | 39) => 0.014 + rand_01 * 0.008,
-                            // Loose swinging Jazz ride & hat pocket (4..16 ms)
-                            (LiveGenre::Jazz, 42 | 51) => 0.004 + rand_01 * 0.012,
+                            // Laid-back J Dilla Lo-Fi / Downtempo / Vaporwave snare pocket (+14..22 ms)
+                            (
+                                LiveGenre::LofiHiphop | LiveGenre::Downtempo | LiveGenre::Vaporwave,
+                                38 | 39,
+                            ) => 0.014 + rand_01 * 0.008,
+                            // Loose swinging Jazz / Bossa / Reggae ride & hat pocket (4..16 ms)
+                            (
+                                LiveGenre::Jazz | LiveGenre::BossaNova | LiveGenre::ReggaeDub,
+                                42 | 44 | 51,
+                            ) => 0.004 + rand_01 * 0.012,
                             // Tight anchored kick
                             (_, 36) => 0.0,
                             // Subtle non-repeating human drummer jitter on hats & percussion
                             _ => rand_01 * 0.007,
                         }
-                    } else if track.role == TrackRole::Bass && genre == LiveGenre::DubTechno {
+                    } else if track.role == TrackRole::Bass
+                        && matches!(genre, LiveGenre::DubTechno | LiveGenre::ReggaeDub)
+                    {
                         // Behind-the-beat Dub bass pocket (+5..9 ms)
                         0.005 + rand_01 * 0.004
                     } else {
@@ -3467,25 +3703,41 @@ impl SessionState {
                 && matches!(
                     genre,
                     LiveGenre::Ambient
+                        | LiveGenre::DarkAmbient
+                        | LiveGenre::Drone
                         | LiveGenre::LofiHiphop
                         | LiveGenre::Jazz
+                        | LiveGenre::BossaNova
+                        | LiveGenre::Downtempo
+                        | LiveGenre::Afrobeat
                         | LiveGenre::Classical
+                        | LiveGenre::NeoClassical
                         | LiveGenre::DubTechno
+                        | LiveGenre::Vaporwave
+                        | LiveGenre::PostRock
                 )
             {
                 let palette: &[&str] = match genre {
-                    LiveGenre::Jazz => &["fm-rhodes", "upright-piano", "marimba"],
-                    LiveGenre::LofiHiphop => {
+                    LiveGenre::Jazz | LiveGenre::BossaNova => {
+                        &["fm-rhodes", "upright-piano", "marimba"]
+                    }
+                    LiveGenre::LofiHiphop | LiveGenre::Downtempo => {
                         &["fm-rhodes", "upright-piano", "kenya-kalimba", "marimba"]
                     }
-                    LiveGenre::Ambient => &[
+                    LiveGenre::Ambient | LiveGenre::DarkAmbient | LiveGenre::Drone => &[
                         "wine-glasses",
                         "concert-harp",
                         "kenya-kalimba",
                         "hand-chimes",
                     ],
-                    LiveGenre::Classical => &["upright-piano", "concert-harp", "marimba"],
-                    LiveGenre::DubTechno => &["fm-rhodes", "marimba", "kenya-kalimba"],
+                    LiveGenre::Classical | LiveGenre::NeoClassical => {
+                        &["upright-piano", "concert-harp", "marimba"]
+                    }
+                    LiveGenre::Afrobeat => &["marimba", "kenya-kalimba", "fm-rhodes"],
+                    LiveGenre::DubTechno | LiveGenre::Vaporwave => {
+                        &["fm-rhodes", "marimba", "kenya-kalimba"]
+                    }
+                    LiveGenre::PostRock => &["concert-harp", "upright-piano", "hand-chimes"],
                     _ => &["fm-rhodes", "upright-piano"],
                 };
                 let pick = palette[((bar_idx / 8).wrapping_add(seed) as usize) % palette.len()];
@@ -3507,24 +3759,44 @@ impl SessionState {
             if bar_idx > 0 && bar_idx.is_multiple_of(12) {
                 let drift_hash = seed.wrapping_add(bar_idx.wrapping_mul(0x517C_C1B7));
                 let related_keys: &[&str] = match genre {
-                    LiveGenre::Jazz => &[
+                    LiveGenre::Jazz | LiveGenre::BossaNova => &[
                         "D dorian",
                         "G mixolydian",
                         "Eb major",
                         "F major",
                         "A dorian",
                     ],
-                    LiveGenre::LofiHiphop => {
+                    LiveGenre::LofiHiphop | LiveGenre::Downtempo | LiveGenre::Vaporwave => {
                         &["D dorian", "C major", "A minor", "F lydian", "G minor"]
                     }
-                    LiveGenre::Ambient => {
+                    LiveGenre::Ambient | LiveGenre::Drone => {
                         &["F lydian", "C major", "Eb major", "D dorian", "A minor"]
                     }
-                    LiveGenre::Classical => {
+                    LiveGenre::DarkAmbient => &[
+                        "C phrygian",
+                        "F phrygian",
+                        "D minor",
+                        "G phrygian",
+                        "Bb minor",
+                    ],
+                    LiveGenre::Classical | LiveGenre::NeoClassical => {
                         &["D minor", "F major", "A minor", "C major", "G minor"]
                     }
-                    LiveGenre::House => {
+                    LiveGenre::SoulFunk | LiveGenre::Afrobeat => &[
+                        "E dorian",
+                        "G mixolydian",
+                        "A dorian",
+                        "D mixolydian",
+                        "C dorian",
+                    ],
+                    LiveGenre::ReggaeDub => {
+                        &["G minor", "C minor", "D minor", "A minor", "F minor"]
+                    }
+                    LiveGenre::House | LiveGenre::DeepHouse | LiveGenre::LiquidDnb => {
                         &["C major", "D dorian", "A minor", "F lydian", "G mixolydian"]
+                    }
+                    LiveGenre::Shoegaze | LiveGenre::PostRock => {
+                        &["D major", "G major", "E minor", "A major", "B minor"]
                     }
                     _ => &["F minor", "C minor", "G minor", "E phrygian", "A minor"],
                 };
@@ -3630,7 +3902,13 @@ impl SessionState {
         let mute_alpha = (1.0 - (-1.0 / (0.005 * sr)).exp()).clamp(0.001, 0.5);
         let use_eighth_swing = matches!(
             self.current_genre,
-            LiveGenre::Jazz | LiveGenre::LofiHiphop | LiveGenre::DubTechno
+            LiveGenre::Jazz
+                | LiveGenre::LofiHiphop
+                | LiveGenre::DubTechno
+                | LiveGenre::BossaNova
+                | LiveGenre::ReggaeDub
+                | LiveGenre::Downtempo
+                | LiveGenre::SoulFunk
         );
 
         // Pre-render SoundFont2 in 64-frame native blocks (64x faster than 1-frame calls)
@@ -3690,10 +3968,16 @@ impl SessionState {
                 let ambient_friendly = matches!(
                     self.current_genre,
                     LiveGenre::Ambient
+                        | LiveGenre::DarkAmbient
+                        | LiveGenre::Drone
                         | LiveGenre::LofiHiphop
                         | LiveGenre::DubTechno
                         | LiveGenre::Classical
+                        | LiveGenre::NeoClassical
                         | LiveGenre::Jazz
+                        | LiveGenre::Downtempo
+                        | LiveGenre::Vaporwave
+                        | LiveGenre::PostRock
                 ) || matches!(
                     super::generator::section_for_bar(self.bar_counter, self.evolution_seed),
                     super::generator::SectionPhase::Drift
@@ -3863,14 +4147,14 @@ impl SessionState {
             // Mix multi-sampled SoundFont2 acoustic instruments straight into our Radio DSP + studio FX
             if has_sf2_tracks {
                 let idx64 = frame & 63;
-                let sl = sf2_buf_l[idx64] * 1.15;
-                let sr_s = sf2_buf_r[idx64] * 1.15;
+                let sl = sf2_buf_l[idx64] * 1.95;
+                let sr_s = sf2_buf_r[idx64] * 1.95;
                 master_l += sl;
                 master_r += sr_s;
-                delay_in_l += sl * 0.14;
-                delay_in_r += sr_s * 0.14;
-                rev_in_l += sl * 0.28;
-                rev_in_r += sr_s * 0.28;
+                delay_in_l += sl * 0.16;
+                delay_in_r += sr_s * 0.16;
+                rev_in_l += sl * 0.34;
+                rev_in_r += sr_s * 0.34;
             }
 
             // Eno super-slow organic macro breathing LFO (~28 second cycle)
@@ -4641,17 +4925,32 @@ impl LiveEngine {
             guard.evolution_seed = seed;
             // Pick a fresh, genre-appropriate modal key & organic BPM pocket on every tune/launch
             let key_pool: &[&str] = match genre {
-                LiveGenre::Jazz => &[
+                LiveGenre::Jazz | LiveGenre::BossaNova => &[
                     "D dorian",
                     "G mixolydian",
                     "Eb major",
                     "F major",
                     "A dorian",
                 ],
-                LiveGenre::LofiHiphop => &["D dorian", "C major", "A minor", "F lydian", "G minor"],
-                LiveGenre::Ambient => &["F lydian", "C major", "Eb major", "D dorian"],
-                LiveGenre::Classical => &["D minor", "A minor", "C major", "F major"],
-                LiveGenre::House => &["C major", "D dorian", "A minor", "F lydian"],
+                LiveGenre::LofiHiphop | LiveGenre::Downtempo | LiveGenre::Vaporwave => {
+                    &["D dorian", "C major", "A minor", "F lydian", "G minor"]
+                }
+                LiveGenre::Ambient | LiveGenre::Drone => {
+                    &["F lydian", "C major", "Eb major", "D dorian"]
+                }
+                LiveGenre::DarkAmbient => &["C phrygian", "F phrygian", "D minor", "G phrygian"],
+                LiveGenre::Classical | LiveGenre::NeoClassical => {
+                    &["D minor", "A minor", "C major", "F major"]
+                }
+                LiveGenre::SoulFunk | LiveGenre::Afrobeat => {
+                    &["E dorian", "G mixolydian", "A dorian", "D mixolydian"]
+                }
+                LiveGenre::House | LiveGenre::DeepHouse | LiveGenre::LiquidDnb => {
+                    &["C major", "D dorian", "A minor", "F lydian"]
+                }
+                LiveGenre::Shoegaze | LiveGenre::PostRock => {
+                    &["D major", "G major", "E minor", "A major"]
+                }
                 _ => &[
                     st_info.default_key,
                     "F minor",
@@ -4679,12 +4978,16 @@ impl LiveEngine {
         Ok(guard.radio_snapshot())
     }
 
-    /// Apply a validated/clamped Autonomous Radio `DjDirective`, smoothly morphing BPM, filter,
-    /// static, tape wear, delay, and reverb over `transition_bars`.
+    /// Apply a validated/clamped Autonomous Radio `DjDirective`, steering purely by `genre` +
+    /// musical/DSP parameters and smoothly morphing BPM, filter, static, tape wear, delay, and
+    /// reverb over `transition_bars`.
     pub fn apply_dj_directive(&self, directive: &DjDirective) -> Result<RadioSnapshot> {
         let safe = directive.clone().clamped();
         let new_genre = LiveGenre::parse(&safe.genre);
-        let (_, _, signal_strength) = station_for_frequency(safe.frequency_mhz);
+        let target_mhz = safe
+            .frequency_mhz
+            .unwrap_or_else(|| frequency_for_genre(new_genre));
+        let (_, _, signal_strength) = station_for_frequency(target_mhz);
 
         let mut guard = self
             .state
@@ -4723,7 +5026,7 @@ impl LiveEngine {
         guard.station_name = safe.station_name.clone();
         guard.title = format!("NF-01 · {}", safe.station_name);
         guard.dj_log = safe.dj_log.clone();
-        guard.frequency_mhz = safe.frequency_mhz;
+        guard.frequency_mhz = target_mhz;
         guard.signal_strength = signal_strength.max(0.85);
         guard.energy = safe.energy;
         guard.mutation_rate = safe.mutation_rate;
@@ -5301,7 +5604,7 @@ mod tests {
             station_name: "ACID REACTOR // 303 SECTOR".to_string(),
             dj_log: "Geiger counter ticking in 303 time.".to_string(),
             genre: "acid-house".to_string(),
-            frequency_mhz: 97.1,
+            frequency_mhz: Some(97.1),
             bpm: 128,
             key: "A minor".to_string(),
             energy: 0.85,
@@ -5560,6 +5863,80 @@ mod tests {
             max_out = max_out.max(l.abs()).max(r.abs());
         }
         assert!(max_out <= 1.0, "limiter exceeded 1.0: {max_out}");
+    }
+
+    #[test]
+    fn eval_all_28_genres_audio_quality() {
+        assert_eq!(LiveGenre::ALL.len(), 28);
+        let sr = SAMPLE_RATE as usize;
+        let total_frames = sr * 2;
+        println!(
+            "{:<18} | {:>10} | {:>8} | {:>11}",
+            "genre", "rms_dbfs", "peak", "stereo_diff"
+        );
+        println!("{:-<18}-+-{:-<10}-+-{:-<8}-+-{:-<11}", "", "", "", "");
+
+        for (i, &genre) in LiveGenre::ALL.iter().enumerate() {
+            let engine = LiveEngine::start(false);
+            let st = station_info_for_genre(genre);
+            let pattern = generate_genre_session(genre, st.default_key, 1000 + i as u64);
+            engine.load_pattern(&pattern, true).expect("load genre");
+
+            let mut block = vec![0.0f32; 1024 * 2];
+            let mut sum_sq = 0.0f64;
+            let mut peak = 0.0f32;
+            let mut diff_sum = 0.0f64;
+            let mut rendered = 0usize;
+
+            while rendered < total_frames {
+                let n = (total_frames - rendered).min(1024);
+                let slice = &mut block[..n * 2];
+                {
+                    let mut guard = engine.state.lock().expect("lock");
+                    guard.process_stereo_buffer(slice);
+                }
+                for frame in slice.as_chunks::<2>().0 {
+                    let l = frame[0];
+                    let r = frame[1];
+                    assert!(
+                        l.is_finite() && r.is_finite(),
+                        "genre {} produced NaN/Inf",
+                        genre.as_slug()
+                    );
+                    peak = peak.max(l.abs()).max(r.abs());
+                    sum_sq += f64::from(l) * f64::from(l) + f64::from(r) * f64::from(r);
+                    diff_sum += f64::from((l - r).abs());
+                }
+                rendered += n;
+            }
+
+            let rms = (sum_sq / (total_frames * 2) as f64).sqrt() as f32;
+            let rms_dbfs = if rms > 1e-9 {
+                20.0 * rms.log10()
+            } else {
+                -120.0
+            };
+            let stereo_diff = (diff_sum / total_frames as f64) as f32;
+
+            println!(
+                "{:<18} | {:>7.2} dB | {:>8.4} | {:>11.5}",
+                genre.as_slug(),
+                rms_dbfs,
+                peak,
+                stereo_diff
+            );
+
+            assert!(
+                peak <= 1.0,
+                "genre {} clipped: peak={peak}",
+                genre.as_slug()
+            );
+            assert!(
+                rms > 0.008,
+                "genre {} too quiet: rms={rms} ({rms_dbfs:.2} dBFS)",
+                genre.as_slug()
+            );
+        }
     }
 
     #[test]

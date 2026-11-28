@@ -1,24 +1,42 @@
-//! Canonical 17-field `DjDirective` JSON contract shared between the Distil Labs SLM
+//! Canonical 16-field v2 `DjDirective` JSON contract shared between the Distil Labs SLM
 //! (`distil/job_description.json`, `distil/dj_train.jsonl`), `labs/audio-engine`, and `labs/radio-director`.
+//!
+//! `frequency_mhz` is optional (`Option<f32>`) for backward compatibility with legacy 17-field directives,
+//! and omitted from serialized JSON when `None`.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const VALID_DJ_GENRES: &[&str] = &[
-    "berlin-techno",
-    "acid-house",
-    "melodic-techno",
-    "dub-techno",
-    "house",
-    "lofi-hiphop",
-    "dubstep",
-    "trap",
-    "drum-and-bass",
-    "synthwave",
-    "rock",
-    "jazz",
-    "classical",
+/// All 28 canonical mood/atmosphere genre slugs for NULLFUNK NF-01 v2.
+pub const VALID_GENRES: &[&str] = &[
     "ambient",
+    "dark-ambient",
+    "drone",
+    "classical",
+    "neo-classical",
+    "lofi-hiphop",
+    "jazz",
+    "bossa-nova",
+    "soul-funk",
+    "reggae-dub",
+    "downtempo",
+    "afrobeat",
+    "berlin-techno",
+    "minimal-techno",
+    "dub-techno",
+    "acid-house",
+    "house",
+    "deep-house",
+    "melodic-techno",
+    "synthwave",
+    "vaporwave",
+    "shoegaze",
+    "post-rock",
+    "rock",
+    "trap",
+    "dubstep",
+    "drum-and-bass",
+    "liquid-dnb",
 ];
 
 pub const VALID_FILTER_MODES: &[&str] = &["low_pass", "high_pass", "band_pass", "notch"];
@@ -53,7 +71,7 @@ impl fmt::Display for SchemaError {
                 write!(f, "station_name must be non-empty and <= 64 chars")
             }
             Self::InvalidDjLog => write!(f, "dj_log must be non-empty and <= 200 chars"),
-            Self::InvalidDjGenre(g) => write!(f, "genre '{g}' is not a valid LiveGenre slug"),
+            Self::InvalidDjGenre(g) => write!(f, "genre '{g}' is not one of the 28 valid slugs"),
             Self::InvalidFrequency(v) => {
                 write!(f, "frequency_mhz {v} out of valid FM range 87.5..=108.0")
             }
@@ -98,25 +116,26 @@ impl From<serde_json::Error> for SchemaError {
     }
 }
 
-/// Canonical Autonomous Radio DJ directive contract (17 required fields).
+/// Canonical Autonomous Radio DJ directive contract (16 v2 fields + optional legacy `frequency_mhz`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DjDirective {
-    pub station_name: String,  // non-empty, <= 64 chars
-    pub dj_log: String,        // non-empty, <= 200 chars
-    pub genre: String,         // one of the 14 LiveGenre kebab-case slugs
-    pub frequency_mhz: f32,    // 87.5..=108.0
-    pub bpm: u16,              // 55..=180
-    pub key: String,           // non-empty musical key e.g. "F minor"
-    pub energy: f32,           // 0.0..=1.0
-    pub mutation_rate: f32,    // 0.0..=1.0
-    pub filter_mode: String,   // "low_pass" | "high_pass" | "band_pass" | "notch"
-    pub filter_cutoff: f32,    // 80.0..=18000.0
+    pub station_name: String, // non-empty, <= 64 chars
+    pub dj_log: String,       // non-empty, <= 200 chars
+    pub genre: String,        // one of the 28 canonical kebab-case slugs
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency_mhz: Option<f32>, // optional legacy FM field (87.5..=108.0 when present)
+    pub bpm: u16,             // 55..=180
+    pub key: String,          // non-empty musical key e.g. "F minor"
+    pub energy: f32,          // 0.0..=1.0
+    pub mutation_rate: f32,   // 0.0..=1.0
+    pub filter_mode: String,  // "low_pass" | "high_pass" | "band_pass" | "notch"
+    pub filter_cutoff: f32,   // 80.0..=18000.0
     pub filter_resonance: f32, // 0.0..=0.85
-    pub radio_static: f32,     // 0.0..=1.0
-    pub tape_wear: f32,        // 0.0..=1.0
-    pub delay_mix: f32,        // 0.0..=1.0
-    pub reverb_mix: f32,       // 0.0..=1.0
-    pub transition_bars: u8,   // 1..=8
+    pub radio_static: f32,    // 0.0..=1.0
+    pub tape_wear: f32,       // 0.0..=1.0
+    pub delay_mix: f32,       // 0.0..=1.0
+    pub reverb_mix: f32,      // 0.0..=1.0
+    pub transition_bars: u8,  // 1..=8
     #[serde(default)]
     pub muted_roles: Vec<String>,
 }
@@ -162,11 +181,13 @@ impl DjDirective {
         if log.is_empty() || log.chars().count() > 200 {
             return Err(SchemaError::InvalidDjLog);
         }
-        if !VALID_DJ_GENRES.contains(&self.genre.as_str()) {
+        if !VALID_GENRES.contains(&self.genre.as_str()) {
             return Err(SchemaError::InvalidDjGenre(self.genre.clone()));
         }
-        if !self.frequency_mhz.is_finite() || !(87.5..=108.0).contains(&self.frequency_mhz) {
-            return Err(SchemaError::InvalidFrequency(self.frequency_mhz));
+        if let Some(freq) = self.frequency_mhz
+            && (!freq.is_finite() || !(87.5..=108.0).contains(&freq))
+        {
+            return Err(SchemaError::InvalidFrequency(freq));
         }
         if !(55..=180).contains(&self.bpm) {
             return Err(SchemaError::InvalidDjBpm(self.bpm));
@@ -219,15 +240,17 @@ impl DjDirective {
         } else {
             trimmed_log.chars().take(200).collect()
         };
-        if !VALID_DJ_GENRES.contains(&self.genre.as_str()) {
-            self.genre = "berlin-techno".to_string();
+        if !VALID_GENRES.contains(&self.genre.as_str()) {
+            self.genre = "lofi-hiphop".to_string();
         }
-        self.frequency_mhz = clamp_finite(self.frequency_mhz, 87.5, 108.0, 94.2);
+        self.frequency_mhz = self
+            .frequency_mhz
+            .map(|f| clamp_finite(f, 87.5, 108.0, 94.2));
         self.bpm = self.bpm.clamp(55, 180);
         if self.key.trim().is_empty() {
-            self.key = "F minor".to_string();
+            self.key = "C major".to_string();
         }
-        self.energy = clamp_finite(self.energy, 0.0, 1.0, 0.65);
+        self.energy = clamp_finite(self.energy, 0.0, 1.0, 0.55);
         self.mutation_rate = clamp_finite(self.mutation_rate, 0.0, 1.0, 0.45);
         if !VALID_FILTER_MODES.contains(&self.filter_mode.as_str()) {
             self.filter_mode = "low_pass".to_string();
@@ -250,7 +273,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_valid_directive_and_rejects_out_of_bounds() {
+    fn has_28_canonical_genres() {
+        assert_eq!(VALID_GENRES.len(), 28);
+    }
+
+    #[test]
+    fn parses_v2_16_field_directive_without_frequency_and_omits_on_serialize() {
+        let raw = r#"{
+            "station_name": "FOGGY PINE // HAZE GAZE",
+            "dj_log": "Pine mist hanging low over the north ridge. Letting washed guitars drift across the valley.",
+            "genre": "shoegaze",
+            "bpm": 106,
+            "key": "E major",
+            "energy": 0.56,
+            "mutation_rate": 0.40,
+            "filter_mode": "low_pass",
+            "filter_cutoff": 3800.0,
+            "filter_resonance": 0.22,
+            "radio_static": 0.14,
+            "tape_wear": 0.32,
+            "delay_mix": 0.52,
+            "reverb_mix": 0.78,
+            "transition_bars": 4,
+            "muted_roles": []
+        }"#;
+        let parsed = DjDirective::parse_and_validate(raw).expect("valid v2 directive");
+        assert_eq!(parsed.genre, "shoegaze");
+        assert_eq!(parsed.frequency_mhz, None);
+
+        let serialized = serde_json::to_string(&parsed).expect("serialize");
+        assert!(
+            !serialized.contains("frequency_mhz"),
+            "v2 JSON should omit None frequency_mhz: {serialized}"
+        );
+    }
+
+    #[test]
+    fn accepts_legacy_frequency_and_rejects_out_of_bounds() {
         let raw = r#"{
             "station_name": "BUNKER 04 // BERLIN DUST",
             "dj_log": "Dust storm clearing over Sector 4. Locking steady pulse across the ruins.",
@@ -270,15 +329,19 @@ mod tests {
             "transition_bars": 4,
             "muted_roles": []
         }"#;
-        let parsed = DjDirective::parse_and_validate(raw).expect("valid directive");
-        assert_eq!(parsed.bpm, 132);
+        let parsed = DjDirective::parse_and_validate(raw).expect("valid legacy directive");
+        assert_eq!(parsed.frequency_mhz, Some(94.2));
 
         let mut bad = parsed.clone();
         bad.filter_resonance = 0.99;
         assert!(bad.validate().is_err());
 
+        bad.frequency_mhz = Some(250.0);
+        assert!(bad.validate().is_err());
+
         let sanitized = bad.clamped();
         assert!(sanitized.validate().is_ok());
         assert!((sanitized.filter_resonance - 0.85).abs() < 1e-6);
+        assert_eq!(sanitized.frequency_mhz, Some(108.0));
     }
 }

@@ -235,20 +235,34 @@ fn strip_code_fences(raw: &str) -> &str {
 }
 
 pub const VALID_DJ_GENRES: &[&str] = &[
-    "berlin-techno",
-    "acid-house",
-    "melodic-techno",
-    "dub-techno",
-    "house",
-    "lofi-hiphop",
-    "dubstep",
-    "trap",
-    "drum-and-bass",
-    "synthwave",
-    "rock",
-    "jazz",
-    "classical",
     "ambient",
+    "dark-ambient",
+    "drone",
+    "classical",
+    "neo-classical",
+    "lofi-hiphop",
+    "jazz",
+    "bossa-nova",
+    "soul-funk",
+    "reggae-dub",
+    "downtempo",
+    "afrobeat",
+    "berlin-techno",
+    "minimal-techno",
+    "dub-techno",
+    "acid-house",
+    "house",
+    "deep-house",
+    "melodic-techno",
+    "synthwave",
+    "vaporwave",
+    "shoegaze",
+    "post-rock",
+    "rock",
+    "trap",
+    "dubstep",
+    "drum-and-bass",
+    "liquid-dnb",
 ];
 
 pub const VALID_FILTER_MODES: &[&str] = &["low_pass", "high_pass", "band_pass", "notch"];
@@ -260,22 +274,23 @@ pub const VALID_TRACK_ROLES: &[&str] =
 /// (`distil/job_description.json`, `distil/dj_train.jsonl`) and the NULLFUNK NF-01 Rust audio engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DjDirective {
-    pub station_name: String,  // non-empty, <= 64 chars
-    pub dj_log: String,        // non-empty, <= 200 chars (short post-apocalyptic DJ broadcast line)
-    pub genre: String,         // one of the 14 LiveGenre kebab-case slugs
-    pub frequency_mhz: f32,    // 87.5..=108.0
-    pub bpm: u16,              // 55..=180
-    pub key: String,           // non-empty musical key e.g. "F minor"
-    pub energy: f32,           // 0.0..=1.0
-    pub mutation_rate: f32,    // 0.0..=1.0
-    pub filter_mode: String,   // "low_pass" | "high_pass" | "band_pass" | "notch"
-    pub filter_cutoff: f32,    // 80.0..=18000.0
+    pub station_name: String, // non-empty, <= 64 chars
+    pub dj_log: String,       // non-empty, <= 200 chars (short post-apocalyptic DJ broadcast line)
+    pub genre: String,        // one of the 28 LiveGenre kebab-case slugs
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency_mhz: Option<f32>, // optional legacy FM field (87.5..=108.0); omitted in v2
+    pub bpm: u16,             // 55..=180
+    pub key: String,          // non-empty musical key e.g. "F minor"
+    pub energy: f32,          // 0.0..=1.0
+    pub mutation_rate: f32,   // 0.0..=1.0
+    pub filter_mode: String,  // "low_pass" | "high_pass" | "band_pass" | "notch"
+    pub filter_cutoff: f32,   // 80.0..=18000.0
     pub filter_resonance: f32, // 0.0..=0.85
-    pub radio_static: f32,     // 0.0..=1.0
-    pub tape_wear: f32,        // 0.0..=1.0
-    pub delay_mix: f32,        // 0.0..=1.0
-    pub reverb_mix: f32,       // 0.0..=1.0
-    pub transition_bars: u8,   // 1..=8
+    pub radio_static: f32,    // 0.0..=1.0
+    pub tape_wear: f32,       // 0.0..=1.0
+    pub delay_mix: f32,       // 0.0..=1.0
+    pub reverb_mix: f32,      // 0.0..=1.0
+    pub transition_bars: u8,  // 1..=8
     #[serde(default)]
     pub muted_roles: Vec<String>, // subset of "drums","bass","chords","pad","arp","lead","dub-stab"
 }
@@ -314,8 +329,10 @@ impl DjDirective {
         if !VALID_DJ_GENRES.contains(&self.genre.as_str()) {
             return Err(SchemaError::InvalidDjGenre(self.genre.clone()));
         }
-        if !self.frequency_mhz.is_finite() || !(87.5..=108.0).contains(&self.frequency_mhz) {
-            return Err(SchemaError::InvalidFrequency(self.frequency_mhz));
+        if let Some(freq) = self.frequency_mhz
+            && (!freq.is_finite() || !(87.5..=108.0).contains(&freq))
+        {
+            return Err(SchemaError::InvalidFrequency(freq));
         }
         if !(55..=180).contains(&self.bpm) {
             return Err(SchemaError::InvalidDjBpm(self.bpm));
@@ -371,7 +388,9 @@ impl DjDirective {
         if !VALID_DJ_GENRES.contains(&self.genre.as_str()) {
             self.genre = "berlin-techno".to_string();
         }
-        self.frequency_mhz = clamp_finite(self.frequency_mhz, 87.5, 108.0, 95.1);
+        self.frequency_mhz = self
+            .frequency_mhz
+            .map(|f| clamp_finite(f, 87.5, 108.0, 95.1));
         self.bpm = self.bpm.clamp(55, 180);
         if self.key.trim().is_empty() {
             self.key = "F minor".to_string();
@@ -795,7 +814,7 @@ mod tests {
             station_name: "BUNKER 04 TECHNO".to_string(),
             dj_log: "Sub-level repeater locked. Dust storm rising over Alexanderplatz.".to_string(),
             genre: "berlin-techno".to_string(),
-            frequency_mhz: 95.1,
+            frequency_mhz: None,
             bpm: 134,
             key: "F minor".to_string(),
             energy: 0.78,
@@ -815,9 +834,24 @@ mod tests {
     #[test]
     fn dj_directive_parses_and_validates_with_fences() {
         let d = sample_dj_directive();
-        let raw = format!("```json\n{}\n```", serde_json::to_string(&d).expect("json"));
+        let serialized = serde_json::to_string(&d).expect("json");
+        assert!(
+            !serialized.contains("frequency_mhz"),
+            "v2 directive with frequency_mhz=None should omit frequency_mhz when serialized"
+        );
+        let raw = format!("```json\n{serialized}\n```");
         let parsed = DjDirective::parse_and_validate(&raw).expect("valid directive");
         assert_eq!(parsed, d);
+    }
+
+    #[test]
+    fn dj_directive_accepts_optional_legacy_frequency() {
+        let mut d = sample_dj_directive();
+        d.frequency_mhz = Some(94.2);
+        let raw = serde_json::to_string(&d).expect("json");
+        assert!(raw.contains("frequency_mhz"));
+        let parsed = DjDirective::parse_and_validate(&raw).expect("legacy frequency parses");
+        assert_eq!(parsed.frequency_mhz, Some(94.2));
     }
 
     #[test]
@@ -827,7 +861,7 @@ mod tests {
         assert!(matches!(d.validate(), Err(SchemaError::InvalidDjGenre(_))));
 
         let mut d = sample_dj_directive();
-        d.frequency_mhz = 112.0;
+        d.frequency_mhz = Some(112.0);
         assert!(matches!(
             d.validate(),
             Err(SchemaError::InvalidFrequency(_))
@@ -854,7 +888,7 @@ mod tests {
             station_name: "".to_string(),
             dj_log: "a".repeat(250),
             genre: "unknown".to_string(),
-            frequency_mhz: f32::NAN,
+            frequency_mhz: Some(f32::NAN),
             bpm: 999,
             key: "   ".to_string(),
             energy: 2.5,
@@ -874,6 +908,7 @@ mod tests {
         assert_eq!(safe.bpm, 180);
         assert_eq!(safe.transition_bars, 1);
         assert_eq!(safe.muted_roles, vec!["drums".to_string()]);
+        assert!(safe.frequency_mhz.is_some());
     }
 
     #[test]
@@ -886,6 +921,7 @@ mod tests {
         let content =
             std::fs::read_to_string(&train_path).expect("distil/dj_train.jsonl must exist");
         let mut count = 0usize;
+        let mut covered_genres = std::collections::HashSet::new();
         for (idx, line) in content.lines().enumerate() {
             if line.trim().is_empty() {
                 continue;
@@ -901,18 +937,36 @@ mod tests {
                 "line {} input must follow 'State: ...\\nRequest: ...' format, got: {input}",
                 idx + 1
             );
+            let state_line = input.lines().next().unwrap_or("");
+            assert!(
+                !state_line.contains("MHz"),
+                "line {} State line must be frequency-free in v2, got: {state_line}",
+                idx + 1
+            );
             let output = row
                 .get("output")
                 .and_then(|v| v.as_str())
                 .unwrap_or_else(|| panic!("line {} missing string 'output'", idx + 1));
-            DjDirective::parse_and_validate(output).unwrap_or_else(|e| {
+            let parsed = DjDirective::parse_and_validate(output).unwrap_or_else(|e| {
                 panic!("line {} output failed DjDirective validation: {e}", idx + 1)
             });
+            assert!(
+                parsed.frequency_mhz.is_none(),
+                "line {} v2 seed output must omit frequency_mhz",
+                idx + 1
+            );
+            covered_genres.insert(parsed.genre);
             count += 1;
         }
         assert!(
-            count >= 20,
-            "expected at least 20 seed examples in distil/dj_train.jsonl, found {count}"
+            count >= 30,
+            "expected at least 30 seed examples in distil/dj_train.jsonl, found {count}"
         );
+        for &genre in VALID_DJ_GENRES {
+            assert!(
+                covered_genres.contains(genre),
+                "distil/dj_train.jsonl missing required v2 genre '{genre}'"
+            );
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! Instant offline genre-based live session & on-the-fly single-track generator.
-//! Supports 14 distinct genres (electronic, hip-hop, rock, jazz, classical, ambient)
+//! Supports 28 distinct genres (electronic, hip-hop, jazz, bossa, funk, dub, afrobeat,
+//! shoegaze, post-rock, rock, classical, neo-classical, ambient, dark-ambient, drone)
 //! producing musically coherent, scale-locked multi-track jams or individual tracks
 //! ready to launch quantized on the next bar.
 
@@ -10,82 +11,185 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LiveGenre {
-    BerlinTechno,
-    AcidHouse,
-    MelodicTechno,
-    DubTechno,
-    House,
-    LofiHiphop,
-    Dubstep,
-    Trap,
-    DrumAndBass,
-    Synthwave,
-    Rock,
-    Jazz,
-    Classical,
     Ambient,
+    DarkAmbient,
+    Drone,
+    Classical,
+    NeoClassical,
+    LofiHiphop,
+    Jazz,
+    BossaNova,
+    SoulFunk,
+    ReggaeDub,
+    Downtempo,
+    Afrobeat,
+    BerlinTechno,
+    MinimalTechno,
+    DubTechno,
+    AcidHouse,
+    House,
+    DeepHouse,
+    MelodicTechno,
+    Synthwave,
+    Vaporwave,
+    Shoegaze,
+    PostRock,
+    Rock,
+    Trap,
+    Dubstep,
+    DrumAndBass,
+    LiquidDnb,
 }
 
 impl LiveGenre {
     #[allow(dead_code)]
     pub const ALL: &'static [LiveGenre] = &[
-        LiveGenre::BerlinTechno,
-        LiveGenre::AcidHouse,
-        LiveGenre::MelodicTechno,
-        LiveGenre::DubTechno,
-        LiveGenre::House,
-        LiveGenre::LofiHiphop,
-        LiveGenre::Dubstep,
-        LiveGenre::Trap,
-        LiveGenre::DrumAndBass,
-        LiveGenre::Synthwave,
-        LiveGenre::Rock,
-        LiveGenre::Jazz,
-        LiveGenre::Classical,
         LiveGenre::Ambient,
+        LiveGenre::DarkAmbient,
+        LiveGenre::Drone,
+        LiveGenre::Classical,
+        LiveGenre::NeoClassical,
+        LiveGenre::LofiHiphop,
+        LiveGenre::Jazz,
+        LiveGenre::BossaNova,
+        LiveGenre::SoulFunk,
+        LiveGenre::ReggaeDub,
+        LiveGenre::Downtempo,
+        LiveGenre::Afrobeat,
+        LiveGenre::BerlinTechno,
+        LiveGenre::MinimalTechno,
+        LiveGenre::DubTechno,
+        LiveGenre::AcidHouse,
+        LiveGenre::House,
+        LiveGenre::DeepHouse,
+        LiveGenre::MelodicTechno,
+        LiveGenre::Synthwave,
+        LiveGenre::Vaporwave,
+        LiveGenre::Shoegaze,
+        LiveGenre::PostRock,
+        LiveGenre::Rock,
+        LiveGenre::Trap,
+        LiveGenre::Dubstep,
+        LiveGenre::DrumAndBass,
+        LiveGenre::LiquidDnb,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::BerlinTechno => "berlin-techno",
-            Self::AcidHouse => "acid-house",
-            Self::MelodicTechno => "melodic-techno",
-            Self::DubTechno => "dub-techno",
-            Self::House => "house",
-            Self::LofiHiphop => "lofi-hiphop",
-            Self::Dubstep => "dubstep",
-            Self::Trap => "trap",
-            Self::DrumAndBass => "drum-and-bass",
-            Self::Synthwave => "synthwave",
-            Self::Rock => "rock",
-            Self::Jazz => "jazz",
-            Self::Classical => "classical",
             Self::Ambient => "ambient",
+            Self::DarkAmbient => "dark-ambient",
+            Self::Drone => "drone",
+            Self::Classical => "classical",
+            Self::NeoClassical => "neo-classical",
+            Self::LofiHiphop => "lofi-hiphop",
+            Self::Jazz => "jazz",
+            Self::BossaNova => "bossa-nova",
+            Self::SoulFunk => "soul-funk",
+            Self::ReggaeDub => "reggae-dub",
+            Self::Downtempo => "downtempo",
+            Self::Afrobeat => "afrobeat",
+            Self::BerlinTechno => "berlin-techno",
+            Self::MinimalTechno => "minimal-techno",
+            Self::DubTechno => "dub-techno",
+            Self::AcidHouse => "acid-house",
+            Self::House => "house",
+            Self::DeepHouse => "deep-house",
+            Self::MelodicTechno => "melodic-techno",
+            Self::Synthwave => "synthwave",
+            Self::Vaporwave => "vaporwave",
+            Self::Shoegaze => "shoegaze",
+            Self::PostRock => "post-rock",
+            Self::Rock => "rock",
+            Self::Trap => "trap",
+            Self::Dubstep => "dubstep",
+            Self::DrumAndBass => "drum-and-bass",
+            Self::LiquidDnb => "liquid-dnb",
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn as_slug(self) -> &'static str {
+        self.as_str()
     }
 
     pub fn display_name(self) -> &'static str {
         match self {
-            Self::BerlinTechno => "Berlin Techno",
-            Self::AcidHouse => "Acid House",
-            Self::MelodicTechno => "Melodic Techno",
-            Self::DubTechno => "Dub Techno",
-            Self::House => "Deep House",
-            Self::LofiHiphop => "Lo-Fi Hip-Hop",
-            Self::Dubstep => "Dubstep",
-            Self::Trap => "Trap",
-            Self::DrumAndBass => "Drum & Bass",
-            Self::Synthwave => "Synthwave",
-            Self::Rock => "Rock",
-            Self::Jazz => "Jazz",
-            Self::Classical => "Classical",
             Self::Ambient => "Ambient",
+            Self::DarkAmbient => "Dark Ambient",
+            Self::Drone => "Drone",
+            Self::Classical => "Classical",
+            Self::NeoClassical => "Neo-Classical",
+            Self::LofiHiphop => "Lo-Fi Hip-Hop",
+            Self::Jazz => "Jazz",
+            Self::BossaNova => "Bossa Nova",
+            Self::SoulFunk => "Soul Funk",
+            Self::ReggaeDub => "Reggae Dub",
+            Self::Downtempo => "Downtempo",
+            Self::Afrobeat => "Afrobeat",
+            Self::BerlinTechno => "Berlin Techno",
+            Self::MinimalTechno => "Minimal Techno",
+            Self::DubTechno => "Dub Techno",
+            Self::AcidHouse => "Acid House",
+            Self::House => "House",
+            Self::DeepHouse => "Deep House",
+            Self::MelodicTechno => "Melodic Techno",
+            Self::Synthwave => "Synthwave",
+            Self::Vaporwave => "Vaporwave",
+            Self::Shoegaze => "Shoegaze",
+            Self::PostRock => "Post-Rock",
+            Self::Rock => "Rock",
+            Self::Trap => "Trap",
+            Self::Dubstep => "Dubstep",
+            Self::DrumAndBass => "Drum & Bass",
+            Self::LiquidDnb => "Liquid DnB",
         }
     }
 
     pub fn parse(s: &str) -> Self {
         let lower = s.trim().to_lowercase();
-        if lower.contains("dubstep") {
+        if lower.contains("dark-ambient") || (lower.contains("dark") && lower.contains("ambient")) {
+            Self::DarkAmbient
+        } else if lower.contains("drone") {
+            Self::Drone
+        } else if lower.contains("neo-classic")
+            || lower.contains("neoclassic")
+            || (lower.contains("neo") && lower.contains("classic"))
+        {
+            Self::NeoClassical
+        } else if lower.contains("bossa") || lower.contains("samba") {
+            Self::BossaNova
+        } else if lower.contains("soul") || lower.contains("funk") {
+            Self::SoulFunk
+        } else if lower.contains("reggae") || lower.contains("roots-dub") {
+            Self::ReggaeDub
+        } else if lower.contains("downtempo")
+            || lower.contains("trip-hop")
+            || lower.contains("triphop")
+        {
+            Self::Downtempo
+        } else if lower.contains("afro") {
+            Self::Afrobeat
+        } else if lower.contains("minimal") {
+            Self::MinimalTechno
+        } else if lower.contains("deep-house")
+            || (lower.contains("deep") && lower.contains("house"))
+        {
+            Self::DeepHouse
+        } else if lower.contains("vapor") {
+            Self::Vaporwave
+        } else if lower.contains("shoegaze")
+            || lower.contains("gaze")
+            || lower.contains("dream-pop")
+        {
+            Self::Shoegaze
+        } else if lower.contains("post-rock")
+            || lower.contains("postrock")
+            || (lower.contains("post") && lower.contains("rock"))
+        {
+            Self::PostRock
+        } else if lower.contains("liquid") {
+            Self::LiquidDnb
+        } else if lower.contains("dubstep") {
             Self::Dubstep
         } else if lower.contains("acid") {
             Self::AcidHouse
@@ -103,14 +207,14 @@ impl LiveGenre {
             Self::DrumAndBass
         } else if lower.contains("rock") || lower.contains("metal") || lower.contains("indie") {
             Self::Rock
-        } else if lower.contains("jazz") || lower.contains("bossa") {
+        } else if lower.contains("jazz") {
             Self::Jazz
         } else if lower.contains("classic")
             || lower.contains("orchestr")
             || lower.contains("baroque")
         {
             Self::Classical
-        } else if lower.contains("ambient") || lower.contains("chill") || lower.contains("drone") {
+        } else if lower.contains("ambient") || lower.contains("chill") {
             Self::Ambient
         } else if lower.contains("house") {
             Self::House
@@ -121,20 +225,34 @@ impl LiveGenre {
 
     pub fn default_bpm(self) -> u16 {
         match self {
-            Self::BerlinTechno => 134,
-            Self::AcidHouse => 126,
-            Self::MelodicTechno => 125,
-            Self::DubTechno => 122,
-            Self::House => 124,
-            Self::LofiHiphop => 82,
-            Self::Dubstep => 140,
-            Self::Trap => 142,
-            Self::DrumAndBass => 172,
-            Self::Synthwave => 110,
-            Self::Rock => 124,
-            Self::Jazz => 116,
-            Self::Classical => 96,
             Self::Ambient => 76,
+            Self::DarkAmbient => 64,
+            Self::Drone => 60,
+            Self::Classical => 96,
+            Self::NeoClassical => 76,
+            Self::LofiHiphop => 82,
+            Self::Jazz => 116,
+            Self::BossaNova => 122,
+            Self::SoulFunk => 108,
+            Self::ReggaeDub => 76,
+            Self::Downtempo => 90,
+            Self::Afrobeat => 116,
+            Self::BerlinTechno => 134,
+            Self::MinimalTechno => 128,
+            Self::DubTechno => 122,
+            Self::AcidHouse => 126,
+            Self::House => 124,
+            Self::DeepHouse => 121,
+            Self::MelodicTechno => 125,
+            Self::Synthwave => 110,
+            Self::Vaporwave => 80,
+            Self::Shoegaze => 122,
+            Self::PostRock => 108,
+            Self::Rock => 124,
+            Self::Trap => 142,
+            Self::Dubstep => 140,
+            Self::DrumAndBass => 172,
+            Self::LiquidDnb => 174,
         }
     }
 
@@ -142,16 +260,32 @@ impl LiveGenre {
         match self {
             Self::Jazz => 0.34,
             Self::LofiHiphop => 0.24,
+            Self::ReggaeDub => 0.18,
+            Self::SoulFunk | Self::Downtempo | Self::DeepHouse => 0.16,
             Self::House | Self::AcidHouse | Self::DubTechno => 0.14,
+            Self::Afrobeat => 0.12,
+            Self::BossaNova | Self::MinimalTechno => 0.08,
+            Self::Vaporwave => 0.06,
             Self::BerlinTechno | Self::MelodicTechno => 0.04,
             Self::Dubstep
             | Self::Trap
             | Self::DrumAndBass
+            | Self::LiquidDnb
             | Self::Synthwave
+            | Self::Shoegaze
+            | Self::PostRock
             | Self::Rock
             | Self::Classical
-            | Self::Ambient => 0.0,
+            | Self::NeoClassical
+            | Self::Ambient
+            | Self::DarkAmbient
+            | Self::Drone => 0.0,
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn default_key(self) -> &'static str {
+        station_info_for_genre(self).default_key
     }
 
     /// Whether kick-triggered club sidechain ducking suits this genre.
@@ -159,13 +293,16 @@ impl LiveGenre {
         matches!(
             self,
             Self::BerlinTechno
+                | Self::MinimalTechno
                 | Self::AcidHouse
                 | Self::MelodicTechno
                 | Self::DubTechno
                 | Self::House
+                | Self::DeepHouse
                 | Self::Dubstep
                 | Self::Synthwave
                 | Self::DrumAndBass
+                | Self::LiquidDnb
         )
     }
 }
@@ -211,44 +348,91 @@ impl TrackRole {
         match self {
             Self::Drums => SynthPatch::Drums,
             Self::Bass => match genre {
-                LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::ElectricPiano,
-                LiveGenre::Ambient | LiveGenre::LofiHiphop | LiveGenre::DubTechno => {
-                    SynthPatch::SubDrone
+                LiveGenre::Jazz | LiveGenre::Classical | LiveGenre::NeoClassical => {
+                    SynthPatch::ElectricPiano
                 }
+                LiveGenre::Ambient
+                | LiveGenre::DarkAmbient
+                | LiveGenre::Drone
+                | LiveGenre::LofiHiphop
+                | LiveGenre::DubTechno
+                | LiveGenre::ReggaeDub
+                | LiveGenre::Downtempo
+                | LiveGenre::DeepHouse
+                | LiveGenre::MinimalTechno
+                | LiveGenre::LiquidDnb => SynthPatch::SubDrone,
                 _ => SynthPatch::AcidBass,
             },
             Self::Chords => match genre {
-                LiveGenre::LofiHiphop | LiveGenre::Jazz => SynthPatch::LoFiKeys,
-                LiveGenre::House | LiveGenre::Classical => SynthPatch::ElectricPiano,
-                LiveGenre::Ambient | LiveGenre::DubTechno => SynthPatch::TapePad,
-                LiveGenre::Rock => SynthPatch::SuperSaw,
+                LiveGenre::LofiHiphop
+                | LiveGenre::Jazz
+                | LiveGenre::BossaNova
+                | LiveGenre::Downtempo
+                | LiveGenre::Vaporwave => SynthPatch::LoFiKeys,
+                LiveGenre::House
+                | LiveGenre::DeepHouse
+                | LiveGenre::SoulFunk
+                | LiveGenre::ReggaeDub
+                | LiveGenre::Afrobeat
+                | LiveGenre::Classical
+                | LiveGenre::NeoClassical
+                | LiveGenre::LiquidDnb => SynthPatch::ElectricPiano,
+                LiveGenre::Ambient
+                | LiveGenre::DarkAmbient
+                | LiveGenre::Drone
+                | LiveGenre::DubTechno => SynthPatch::TapePad,
+                LiveGenre::Rock | LiveGenre::Shoegaze => SynthPatch::SuperSaw,
                 _ => SynthPatch::WarmPad,
             },
             Self::Pad => match genre {
                 LiveGenre::Ambient
+                | LiveGenre::DarkAmbient
+                | LiveGenre::Drone
                 | LiveGenre::LofiHiphop
                 | LiveGenre::DubTechno
-                | LiveGenre::MelodicTechno => SynthPatch::TapePad,
+                | LiveGenre::MelodicTechno
+                | LiveGenre::Shoegaze
+                | LiveGenre::PostRock
+                | LiveGenre::Downtempo => SynthPatch::TapePad,
                 _ => SynthPatch::WarmPad,
             },
             Self::Arp => match genre {
-                LiveGenre::Classical => SynthPatch::AcousticPluck,
-                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::AcousticPluck,
-                LiveGenre::Trap => SynthPatch::FmBell,
+                LiveGenre::Classical
+                | LiveGenre::NeoClassical
+                | LiveGenre::Ambient
+                | LiveGenre::LofiHiphop
+                | LiveGenre::PostRock
+                | LiveGenre::BossaNova => SynthPatch::AcousticPluck,
+                LiveGenre::Trap | LiveGenre::Vaporwave | LiveGenre::DarkAmbient => {
+                    SynthPatch::FmBell
+                }
+                LiveGenre::MinimalTechno => SynthPatch::GlassPluck,
                 _ => SynthPatch::SuperSaw,
             },
             Self::Lead => match genre {
-                LiveGenre::Ambient | LiveGenre::LofiHiphop => SynthPatch::AcousticPluck,
-                LiveGenre::DubTechno => SynthPatch::GlassPluck,
-                LiveGenre::Trap => SynthPatch::FmBell,
-                LiveGenre::Jazz | LiveGenre::Classical => SynthPatch::LoFiKeys,
+                LiveGenre::Ambient
+                | LiveGenre::LofiHiphop
+                | LiveGenre::BossaNova
+                | LiveGenre::PostRock => SynthPatch::AcousticPluck,
+                LiveGenre::DubTechno | LiveGenre::MinimalTechno | LiveGenre::Drone => {
+                    SynthPatch::GlassPluck
+                }
+                LiveGenre::Trap | LiveGenre::Vaporwave | LiveGenre::DarkAmbient => {
+                    SynthPatch::FmBell
+                }
+                LiveGenre::Jazz
+                | LiveGenre::Classical
+                | LiveGenre::NeoClassical
+                | LiveGenre::Downtempo => SynthPatch::LoFiKeys,
                 _ => SynthPatch::SuperSaw,
             },
             Self::DubStab => SynthPatch::Sampler {
                 sample_name: match genre {
                     LiveGenre::AcidHouse | LiveGenre::Dubstep => "acid-stab".to_string(),
-                    LiveGenre::Ambient => "bunker-chord-wash".to_string(),
-                    LiveGenre::LofiHiphop => "kalimba-pluck".to_string(),
+                    LiveGenre::Ambient | LiveGenre::DarkAmbient | LiveGenre::Drone => {
+                        "bunker-chord-wash".to_string()
+                    }
+                    LiveGenre::LofiHiphop | LiveGenre::Afrobeat => "kalimba-pluck".to_string(),
                     _ => "dub-chord-stab".to_string(),
                 },
                 pitched: true,
@@ -430,7 +614,11 @@ pub fn section_for_bar(bar_index: u64, seed: u64) -> SectionPhase {
 fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
     let idx = (phrase_idx % 6) as usize;
     match genre {
-        LiveGenre::LofiHiphop | LiveGenre::Jazz => [
+        LiveGenre::LofiHiphop
+        | LiveGenre::Jazz
+        | LiveGenre::BossaNova
+        | LiveGenre::Vaporwave
+        | LiveGenre::LiquidDnb => [
             [1, 4, 0, 5], // ii7 - V9 - Imaj7 - vi7
             [3, 4, 2, 5], // IVmaj7 - V - iii7 - vi7
             [5, 3, 0, 4], // vi7 - IVmaj7 - Imaj7 - V
@@ -446,7 +634,23 @@ fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
             [3, 5, 0, 2], // iv - VI - i - III
             [0, 2, 3, 6], // i - III - iv - VII
         ][idx],
-        LiveGenre::MelodicTechno | LiveGenre::Synthwave => [
+        LiveGenre::DarkAmbient => [
+            [0, 1, 0, 5], // i - bII - i - VI
+            [0, 6, 1, 0], // i - VII - bII - i
+            [0, 0, 1, 4], // i - i - bII - v
+            [0, 5, 1, 6], // i - VI - bII - VII
+            [1, 0, 6, 0], // bII - i - VII - i
+            [0, 3, 1, 0], // i - iv - bII - i
+        ][idx],
+        LiveGenre::Drone => [
+            [0, 0, 0, 5],
+            [0, 0, 3, 0],
+            [0, 0, 0, 6],
+            [0, 5, 0, 0],
+            [0, 0, 4, 0],
+            [0, 0, 0, 2],
+        ][idx],
+        LiveGenre::MelodicTechno | LiveGenre::Synthwave | LiveGenre::Downtempo => [
             [0, 5, 2, 6], // i - VI - III - VII
             [0, 3, 5, 4], // i - iv - VI - v
             [5, 6, 0, 0], // VI - VII - i - i
@@ -454,13 +658,21 @@ fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
             [3, 0, 5, 6], // iv - i - VI - VII
             [0, 2, 5, 6], // i - III - VI - VII
         ][idx],
-        LiveGenre::BerlinTechno | LiveGenre::DubTechno => [
+        LiveGenre::BerlinTechno | LiveGenre::DubTechno | LiveGenre::MinimalTechno => [
             [0, 0, 5, 6],
             [0, 0, 3, 0],
             [0, 5, 0, 6],
             [0, 0, 6, 5],
             [0, 3, 0, 5],
             [0, 0, 2, 6],
+        ][idx],
+        LiveGenre::SoulFunk | LiveGenre::ReggaeDub | LiveGenre::Afrobeat => [
+            [0, 3, 0, 4], // i/I - iv/IV - i/I - v/V
+            [0, 6, 0, 6], // hypnotic Mixolydian/Dorian vamp
+            [0, 0, 3, 4],
+            [0, 5, 3, 4],
+            [0, 3, 6, 4],
+            [0, 6, 3, 0],
         ][idx],
         LiveGenre::AcidHouse | LiveGenre::Dubstep | LiveGenre::Trap => [
             [0, 0, 3, 5],
@@ -470,7 +682,7 @@ fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
             [0, 6, 5, 3],
             [0, 0, 6, 4],
         ][idx],
-        LiveGenre::Classical => [
+        LiveGenre::Classical | LiveGenre::NeoClassical => [
             [0, 3, 4, 0],
             [0, 5, 3, 4],
             [0, 2, 5, 4],
@@ -478,7 +690,12 @@ fn chord_progression_for(genre: LiveGenre, phrase_idx: u64) -> [usize; 4] {
             [0, 1, 4, 0],
             [5, 3, 4, 0],
         ][idx],
-        LiveGenre::House | LiveGenre::DrumAndBass | LiveGenre::Rock => [
+        LiveGenre::House
+        | LiveGenre::DeepHouse
+        | LiveGenre::DrumAndBass
+        | LiveGenre::Rock
+        | LiveGenre::Shoegaze
+        | LiveGenre::PostRock => [
             [0, 5, 3, 4],
             [0, 3, 5, 4],
             [5, 3, 0, 4],
@@ -698,16 +915,23 @@ pub fn generate_role_clip_with_progression(
                         });
                     }
                 }
-                LiveGenre::DrumAndBass => {
+                LiveGenre::DrumAndBass | LiveGenre::LiquidDnb => {
+                    let is_liquid = genre == LiveGenre::LiquidDnb;
                     for &k in &[0u16, 10] {
                         notes.push(NoteEvent {
                             step: b + k,
                             pitch: 36,
-                            velocity: if k == 0 { 124 } else { 114 },
+                            velocity: if is_liquid {
+                                if k == 0 { 112 } else { 100 }
+                            } else if k == 0 {
+                                124
+                            } else {
+                                114
+                            },
                             duration_steps: 1,
                         });
                     }
-                    if rng.chance(45) {
+                    if !is_liquid && rng.chance(45) {
                         notes.push(NoteEvent {
                             step: b + 14,
                             pitch: 36,
@@ -719,7 +943,13 @@ pub fn generate_role_clip_with_progression(
                         notes.push(NoteEvent {
                             step: b + s,
                             pitch: 38,
-                            velocity: if s == 4 { 120 } else { 114 },
+                            velocity: if is_liquid {
+                                if s == 4 { 108 } else { 102 }
+                            } else if s == 4 {
+                                120
+                            } else {
+                                114
+                            },
                             duration_steps: 1,
                         });
                     }
@@ -727,12 +957,223 @@ pub fn generate_role_clip_with_progression(
                     notes.push(NoteEvent {
                         step: b + 7,
                         pitch: 38,
-                        velocity: 52,
+                        velocity: if is_liquid { 48 } else { 52 },
                         duration_steps: 1,
                     });
-                    if rng.chance(60) {
+                    if rng.chance(if is_liquid { 75 } else { 60 }) {
                         notes.push(NoteEvent {
                             step: b + 9,
+                            pitch: 38,
+                            velocity: 42,
+                            duration_steps: 1,
+                        });
+                    }
+                    if is_liquid {
+                        // Smooth rolling 16th liquid shaker/hats
+                        for h in 0..16u16 {
+                            notes.push(NoteEvent {
+                                step: b + h,
+                                pitch: if h % 4 == 2 { 44 } else { 42 },
+                                velocity: if h % 4 == 0 {
+                                    78
+                                } else if h % 2 == 0 {
+                                    60
+                                } else {
+                                    40
+                                },
+                                duration_steps: 1,
+                            });
+                        }
+                    } else {
+                        for h in (0..16u16).step_by(2) {
+                            notes.push(NoteEvent {
+                                step: b + h,
+                                pitch: if h == 14 {
+                                    46
+                                } else if h == 6 && rng.chance(40) {
+                                    44
+                                } else {
+                                    42
+                                },
+                                velocity: if h % 4 == 0 { 86 } else { 58 },
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                }
+                LiveGenre::BossaNova => {
+                    // Authentic 2-bar Brazilian Bossa Nova clave on rimshot (37) + surdo/kick + continuous 16th shaker
+                    let clave: &[u16] = if bar % 2 == 0 {
+                        &[0, 3, 6, 10, 12]
+                    } else {
+                        &[2, 6, 10, 12]
+                    };
+                    for &c in clave {
+                        notes.push(NoteEvent {
+                            step: b + c,
+                            pitch: 37, // woody rimshot / cross-stick
+                            velocity: if c == 0 || c == 6 { 84 } else { 72 },
+                            duration_steps: 1,
+                        });
+                    }
+                    // Classic surdo/kick pulse (soft downbeat + anticipated pickup before beats 2, 3, 4)
+                    for &(k, vel) in &[
+                        (0u16, 86u8),
+                        (3, 62),
+                        (4, 78),
+                        (7, 60),
+                        (8, 86),
+                        (11, 62),
+                        (12, 78),
+                        (15, 58),
+                    ] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: if k % 4 == 0 { 36 } else { 35 },
+                            velocity: vel,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Sunlit 16th cabasa/shaker groove
+                    for s in 0..16u16 {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 44, // real-shaker
+                            velocity: if s % 4 == 2 {
+                                70
+                            } else if s % 4 == 0 {
+                                56
+                            } else {
+                                40
+                            },
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::SoulFunk => {
+                    // Tight syncopated 16th funk pocket ("on the one" + ghost snares + crisp 16th hats)
+                    let kicks: &[u16] = if bar % 2 == 0 {
+                        &[0, 6, 10]
+                    } else {
+                        &[0, 3, 10, 14]
+                    };
+                    for &k in kicks {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 { 122 } else { 102 },
+                            duration_steps: 1,
+                        });
+                    }
+                    for &s in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 38,
+                            velocity: 118,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Funky ghost snares
+                    for &g in &[7u16, 9, 15] {
+                        if rng.chance(68) {
+                            notes.push(NoteEvent {
+                                step: b + g,
+                                pitch: 38,
+                                velocity: 44,
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                    // Driving 16th hats with open hat bark on 14
+                    for h in 0..16u16 {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: if h == 14 { 46 } else { 42 },
+                            velocity: if h == 14 {
+                                88
+                            } else if h % 4 == 0 {
+                                82
+                            } else if h % 2 == 0 {
+                                64
+                            } else {
+                                44
+                            },
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::ReggaeDub => {
+                    // Classic Kingston One-Drop: heavy kick + rimshot/snare locked together on beat 3 (step 8)
+                    notes.push(NoteEvent {
+                        step: b + 8,
+                        pitch: 36,
+                        velocity: 122,
+                        duration_steps: 2,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 8,
+                        pitch: 37, // rimshot
+                        velocity: 112,
+                        duration_steps: 1,
+                    });
+                    if bar % 2 == 1 {
+                        notes.push(NoteEvent {
+                            step: b + 8,
+                            pitch: 38,
+                            velocity: 88,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Occasional pickup kick on step 6 or 14
+                    if rng.chance(45) {
+                        notes.push(NoteEvent {
+                            step: b + 6,
+                            pitch: 36,
+                            velocity: 78,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Bubbling roots hi-hats & offbeat shaker accents
+                    for h in (0..16u16).step_by(2) {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: if h % 4 == 2 { 44 } else { 42 },
+                            velocity: if h % 4 == 2 { 76 } else { 52 },
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(55) {
+                        notes.push(NoteEvent {
+                            step: b + 14,
+                            pitch: 46, // open hat tail
+                            velocity: 68,
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::Downtempo => {
+                    // Moody Bristol trip-hop broken beat
+                    for &k in &[0u16, 7, 10] {
+                        if k != 7 || rng.chance(70) {
+                            notes.push(NoteEvent {
+                                step: b + k,
+                                pitch: 36,
+                                velocity: if k == 0 { 114 } else { 94 },
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                    for &s in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 38,
+                            velocity: if s == 4 { 104 } else { 96 },
+                            duration_steps: 1,
+                        });
+                    }
+                    if rng.chance(55) {
+                        notes.push(NoteEvent {
+                            step: b + 15,
                             pitch: 38,
                             velocity: 42,
                             duration_steps: 1,
@@ -741,14 +1182,231 @@ pub fn generate_role_clip_with_progression(
                     for h in (0..16u16).step_by(2) {
                         notes.push(NoteEvent {
                             step: b + h,
-                            pitch: if h == 14 {
-                                46
-                            } else if h == 6 && rng.chance(40) {
-                                44
-                            } else {
-                                42
-                            },
-                            velocity: if h % 4 == 0 { 86 } else { 58 },
+                            pitch: if h % 4 == 2 { 44 } else { 42 },
+                            velocity: if h % 4 == 0 { 68 } else { 52 },
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::Afrobeat => {
+                    // Polyrhythmic Tony Allen Afrobeat groove: syncopated kick + clave + congas + 16th shaker
+                    for &k in &[0u16, 6, 8, 14] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 || k == 8 { 116 } else { 96 },
+                            duration_steps: 1,
+                        });
+                    }
+                    for &s in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 38,
+                            velocity: 108,
+                            duration_steps: 1,
+                        });
+                    }
+                    // West African bell / clave timeline E(5,16)
+                    for &cl in &[0u16, 3, 6, 10, 12] {
+                        notes.push(NoteEvent {
+                            step: b + cl,
+                            pitch: 50, // clave-808
+                            velocity: 84,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Talking conga conversation
+                    for &(st, p, vel) in &[
+                        (2u16, 43u8, 76u8),
+                        (5, 45, 72),
+                        (7, 43, 68),
+                        (11, 45, 80),
+                        (14, 43, 74),
+                    ] {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: p,
+                            velocity: vel,
+                            duration_steps: 1,
+                        });
+                    }
+                    // Driving 16th shaker
+                    for s in (0..16u16).step_by(2) {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 44,
+                            velocity: if s % 4 == 2 { 74 } else { 54 },
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::MinimalTechno => {
+                    // Surgical stripped minimal techno: dry 4x4 kick, crisp micro-clicks, subtle offbeat hat
+                    for &k in &[0u16, 4, 8, 12] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 || k == 8 { 118 } else { 108 },
+                            duration_steps: 1,
+                        });
+                    }
+                    // Sparse surgical clap on beat 4 only (or subtle 2 & 4)
+                    notes.push(NoteEvent {
+                        step: b + 12,
+                        pitch: 39,
+                        velocity: 84,
+                        duration_steps: 1,
+                    });
+                    // Crisp offbeat closed hats
+                    for &h in &[2u16, 6, 10, 14] {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: 42,
+                            velocity: if h == 14 { 82 } else { 68 },
+                            duration_steps: 1,
+                        });
+                    }
+                    // Surgical rim/clave micro-percussion clicks
+                    let micro: &[u16] = if bar % 2 == 0 {
+                        &[3, 7, 11, 15]
+                    } else {
+                        &[1, 5, 11, 13]
+                    };
+                    for &m in micro {
+                        if rng.chance(72) {
+                            notes.push(NoteEvent {
+                                step: b + m,
+                                pitch: if m % 3 == 0 { 50 } else { 37 },
+                                velocity: 60,
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                }
+                LiveGenre::DeepHouse => {
+                    // Warm shuffling deep house: 4x4 kick, crisp clap, shuffling 16th hats + open hat
+                    for &k in &[0u16, 4, 8, 12] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: 118,
+                            duration_steps: 1,
+                        });
+                    }
+                    for &c in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + c,
+                            pitch: 39,
+                            velocity: 96,
+                            duration_steps: 1,
+                        });
+                    }
+                    for h in 0..16u16 {
+                        if h % 4 == 2 {
+                            notes.push(NoteEvent {
+                                step: b + h,
+                                pitch: 46,
+                                velocity: 82,
+                                duration_steps: 1,
+                            });
+                        } else if h % 2 == 1 {
+                            notes.push(NoteEvent {
+                                step: b + h,
+                                pitch: if h % 4 == 3 { 44 } else { 42 },
+                                velocity: 54,
+                                duration_steps: 1,
+                            });
+                        }
+                    }
+                }
+                LiveGenre::Vaporwave => {
+                    // Slowed 80s LinnDrum gated beat
+                    for &k in &[0u16, 10] {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 { 108 } else { 90 },
+                            duration_steps: 1,
+                        });
+                    }
+                    for &s in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 38,
+                            velocity: 102,
+                            duration_steps: 2,
+                        });
+                    }
+                    for h in (0..16u16).step_by(2) {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: if h == 14 { 46 } else { 42 },
+                            velocity: if h % 4 == 0 { 68 } else { 48 },
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::Shoegaze | LiveGenre::PostRock => {
+                    // Driving dreamy shoegaze / building cinematic post-rock live kit
+                    let kicks: &[u16] = if genre == LiveGenre::Shoegaze {
+                        &[0, 6, 8, 10]
+                    } else {
+                        &[0, 6, 8, 14]
+                    };
+                    for &k in kicks {
+                        notes.push(NoteEvent {
+                            step: b + k,
+                            pitch: 36,
+                            velocity: if k == 0 || k == 8 { 116 } else { 96 },
+                            duration_steps: 1,
+                        });
+                    }
+                    for &s in &[4u16, 12] {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: 38,
+                            velocity: 114,
+                            duration_steps: 1,
+                        });
+                    }
+                    for h in (0..16u16).step_by(2) {
+                        notes.push(NoteEvent {
+                            step: b + h,
+                            pitch: 51, // shimmering wash of 8th ride cymbal
+                            velocity: if h % 4 == 0 { 88 } else { 66 },
+                            duration_steps: 2,
+                        });
+                    }
+                }
+                LiveGenre::Drone => {
+                    // Pure meditative drone: zero drums
+                }
+                LiveGenre::DarkAmbient => {
+                    // Ultra-sparse subterranean pulse (deep thud on bar 0 only + rare distant metallic/rim echo)
+                    if bar == 0 {
+                        notes.push(NoteEvent {
+                            step: b,
+                            pitch: 35,
+                            velocity: 54,
+                            duration_steps: 2,
+                        });
+                    }
+                    if bar % 2 == 1 && rng.chance(50) {
+                        notes.push(NoteEvent {
+                            step: b + 12,
+                            pitch: 37,
+                            velocity: 38,
+                            duration_steps: 1,
+                        });
+                    }
+                }
+                LiveGenre::NeoClassical => {
+                    // Intimate felt pulse (very soft cajon downbeat on even bars if Drums role explicitly added)
+                    if bar % 2 == 0 {
+                        notes.push(NoteEvent {
+                            step: b,
+                            pitch: 35,
+                            velocity: 42,
                             duration_steps: 1,
                         });
                     }
@@ -1154,30 +1812,174 @@ pub fn generate_role_clip_with_progression(
                         });
                     }
                 }
-                LiveGenre::Classical => {
-                    // Classical cello/basso continuo half notes
+                LiveGenre::Classical | LiveGenre::NeoClassical => {
+                    // Expressive cello / basso continuo half notes
                     notes.push(NoteEvent {
                         step: b,
                         pitch: scale_note(0, deg),
-                        velocity: 86,
+                        velocity: if genre == LiveGenre::NeoClassical {
+                            82
+                        } else {
+                            86
+                        },
                         duration_steps: 8,
                     });
                     notes.push(NoteEvent {
                         step: b + 8,
-                        pitch: scale_note(0, deg + 4),
-                        velocity: 80,
+                        pitch: scale_note(
+                            0,
+                            if genre == LiveGenre::NeoClassical && bar % 2 == 1 {
+                                deg + 2
+                            } else {
+                                deg + 4
+                            },
+                        ),
+                        velocity: 78,
                         duration_steps: 8,
                     });
                 }
-                LiveGenre::House => {
-                    // Bouncy syncopated deep house bassline
-                    for &(st, oct, dur) in &[
-                        (0u16, 0i16, 2u16),
-                        (3, 0, 2),
-                        (6, 1, 2),
-                        (10, 0, 2),
-                        (14, 1, 2),
+                LiveGenre::BossaNova => {
+                    // Classic Brazilian bossa nova root-fifth bass pocket
+                    notes.push(NoteEvent {
+                        step: b,
+                        pitch: scale_note(0, deg),
+                        velocity: 98,
+                        duration_steps: 6,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 6,
+                        pitch: scale_note(0, deg + 4),
+                        velocity: 76,
+                        duration_steps: 2,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 8,
+                        pitch: scale_note(0, deg + 4),
+                        velocity: 92,
+                        duration_steps: 6,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 14,
+                        pitch: scale_note(0, deg),
+                        velocity: 74,
+                        duration_steps: 2,
+                    });
+                }
+                LiveGenre::SoulFunk => {
+                    // Syncopated 16th slap/finger funk bassline ("on the one" + octave pops)
+                    let hits: &[(u16, i16, usize, u16, u8)] = if bar % 2 == 0 {
+                        &[
+                            (0, 0, deg, 2, 118),
+                            (3, 0, deg, 1, 92),
+                            (6, 1, deg, 2, 108),
+                            (10, 0, deg + 4, 2, 104),
+                            (12, 0, deg + 6, 1, 94),
+                            (14, 1, deg, 2, 106),
+                        ]
+                    } else {
+                        &[
+                            (0, 0, deg, 2, 118),
+                            (2, 1, deg, 1, 96),
+                            (6, 0, deg + 2, 2, 102),
+                            (9, 0, deg + 4, 1, 90),
+                            (10, 0, deg + 4, 2, 106),
+                            (14, 0, deg + 6, 2, 98),
+                        ]
+                    };
+                    for &(st, oct, d, dur, vel) in hits {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: scale_note(oct, d),
+                            velocity: vel,
+                            duration_steps: dur,
+                        });
+                    }
+                }
+                LiveGenre::ReggaeDub => {
+                    // Heavy spacious Kingston dub sub bass (deep root + 5th drops)
+                    let hits: &[(u16, usize, u16, u8)] = if bar % 2 == 0 {
+                        &[(0, deg, 4, 114), (6, deg + 4, 2, 96), (10, deg, 4, 108)]
+                    } else {
+                        &[
+                            (0, deg, 3, 112),
+                            (4, deg + 2, 2, 92),
+                            (8, deg + 4, 4, 106),
+                            (14, deg, 2, 94),
+                        ]
+                    };
+                    for &(st, d, dur, vel) in hits {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: scale_note(0, d),
+                            velocity: vel,
+                            duration_steps: dur,
+                        });
+                    }
+                }
+                LiveGenre::Downtempo => {
+                    // Deep brooding trip-hop sub bass
+                    notes.push(NoteEvent {
+                        step: b,
+                        pitch: scale_note(0, deg),
+                        velocity: 110,
+                        duration_steps: 6,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 7,
+                        pitch: scale_note(0, deg + 4),
+                        velocity: 92,
+                        duration_steps: 3,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 10,
+                        pitch: scale_note(0, deg),
+                        velocity: 102,
+                        duration_steps: 6,
+                    });
+                }
+                LiveGenre::Afrobeat => {
+                    // Infectious syncopated Afrobeat bassline
+                    for &(st, d, dur, vel) in &[
+                        (0u16, deg, 2u16, 112u8),
+                        (3, deg + 4, 2, 96),
+                        (6, deg + 6, 2, 102),
+                        (8, deg, 2, 108),
+                        (10, deg + 4, 2, 98),
+                        (14, deg + 2, 2, 92),
                     ] {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: scale_note(0, d),
+                            velocity: vel,
+                            duration_steps: dur,
+                        });
+                    }
+                }
+                LiveGenre::MinimalTechno => {
+                    // Stripped hypnotic minimal sub-pulse
+                    for &(st, dur, vel) in &[
+                        (0u16, 2u16, 112u8),
+                        (3, 1, 88),
+                        (6, 2, 100),
+                        (10, 2, 104),
+                        (14, 1, 86),
+                    ] {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: scale_note(0, deg),
+                            velocity: vel,
+                            duration_steps: dur,
+                        });
+                    }
+                }
+                LiveGenre::House | LiveGenre::DeepHouse => {
+                    // Bouncy syncopated house / deep rolling sub house bassline
+                    let hits: &[(u16, i16, u16)] = if genre == LiveGenre::DeepHouse {
+                        &[(0, 0, 3), (3, 0, 2), (6, 0, 2), (10, 0, 3), (14, 1, 2)]
+                    } else {
+                        &[(0, 0, 2), (3, 0, 2), (6, 1, 2), (10, 0, 2), (14, 1, 2)]
+                    };
+                    for &(st, oct, dur) in hits {
                         notes.push(NoteEvent {
                             step: b + st,
                             pitch: scale_note(oct, deg),
@@ -1233,11 +2035,79 @@ pub fn generate_role_clip_with_progression(
                         });
                     }
                 }
-                LiveGenre::Ambient => {
+                LiveGenre::Vaporwave => {
+                    // Slowed 80s synth bass
                     notes.push(NoteEvent {
                         step: b,
                         pitch: scale_note(0, deg),
-                        velocity: 74,
+                        velocity: 100,
+                        duration_steps: 6,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 8,
+                        pitch: scale_note(0, deg + 4),
+                        velocity: 92,
+                        duration_steps: 4,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 12,
+                        pitch: scale_note(0, deg),
+                        velocity: 96,
+                        duration_steps: 4,
+                    });
+                }
+                LiveGenre::Shoegaze | LiveGenre::PostRock => {
+                    // Driving 8th shoegaze bass / sustained resonant post-rock bass
+                    if genre == LiveGenre::Shoegaze {
+                        for s in (0..16u16).step_by(2) {
+                            notes.push(NoteEvent {
+                                step: b + s,
+                                pitch: scale_note(0, deg),
+                                velocity: if s % 4 == 0 { 104 } else { 88 },
+                                duration_steps: 2,
+                            });
+                        }
+                    } else {
+                        notes.push(NoteEvent {
+                            step: b,
+                            pitch: scale_note(0, deg),
+                            velocity: 98,
+                            duration_steps: 8,
+                        });
+                        notes.push(NoteEvent {
+                            step: b + 8,
+                            pitch: scale_note(0, deg),
+                            velocity: 90,
+                            duration_steps: 8,
+                        });
+                    }
+                }
+                LiveGenre::LiquidDnb => {
+                    // Warm rolling liquid DnB sub bass
+                    notes.push(NoteEvent {
+                        step: b,
+                        pitch: scale_note(0, deg),
+                        velocity: 112,
+                        duration_steps: 8,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 8,
+                        pitch: scale_note(0, deg + 2),
+                        velocity: 100,
+                        duration_steps: 6,
+                    });
+                    notes.push(NoteEvent {
+                        step: b + 14,
+                        pitch: scale_note(0, deg + 4),
+                        velocity: 92,
+                        duration_steps: 2,
+                    });
+                }
+                LiveGenre::Ambient | LiveGenre::DarkAmbient | LiveGenre::Drone => {
+                    notes.push(NoteEvent {
+                        step: b,
+                        pitch: scale_note(0, deg),
+                        velocity: if genre == LiveGenre::Drone { 92 } else { 80 },
                         duration_steps: 16,
                     });
                 }
@@ -1259,21 +2129,36 @@ pub fn generate_role_clip_with_progression(
             },
             TrackRole::Chords | TrackRole::Pad => {
                 let chord_degs: &[usize] = match genre {
-                    LiveGenre::LofiHiphop | LiveGenre::Jazz => {
+                    LiveGenre::LofiHiphop
+                    | LiveGenre::Jazz
+                    | LiveGenre::BossaNova
+                    | LiveGenre::DeepHouse
+                    | LiveGenre::Vaporwave
+                    | LiveGenre::LiquidDnb
+                    | LiveGenre::Downtempo => {
                         if bar % 2 == 1 {
                             &[deg, deg + 2, deg + 4, deg + 6, deg + 8] // Lush 9th voicing
                         } else {
                             &[deg, deg + 2, deg + 4, deg + 6] // Warm 7th voicing
                         }
                     }
-                    LiveGenre::Ambient | LiveGenre::DubTechno | LiveGenre::MelodicTechno => {
+                    LiveGenre::Ambient
+                    | LiveGenre::DubTechno
+                    | LiveGenre::MelodicTechno
+                    | LiveGenre::NeoClassical
+                    | LiveGenre::PostRock => {
                         if bar % 2 == 0 {
                             &[deg, deg + 4, deg + 6, deg + 8] // Open dreamy add9 / 7th
                         } else {
                             &[deg, deg + 2, deg + 4, deg + 6]
                         }
                     }
-                    LiveGenre::House => &[deg, deg + 2, deg + 4, deg + 6],
+                    LiveGenre::DarkAmbient => &[deg, deg + 1, deg + 4, deg + 6], // Eerie Phrygian cluster
+                    LiveGenre::Drone => &[deg, deg + 4, deg + 7, deg + 8], // Open beating 5th + 9th
+                    LiveGenre::Shoegaze => &[deg, deg + 2, deg + 4, deg + 7, deg + 8], // Wall-of-sound add9
+                    LiveGenre::House | LiveGenre::SoulFunk | LiveGenre::Afrobeat => {
+                        &[deg, deg + 2, deg + 4, deg + 6]
+                    }
                     LiveGenre::Rock => &[deg, deg + 4, deg + 7], // Power chord (root, 5th, octave)
                     _ => &[deg, deg + 2, deg + 4],
                 };
@@ -1294,6 +2179,60 @@ pub fn generate_role_clip_with_progression(
                     let voiced = voice_lead_chord(&prev_chord_pitches, &rootless, &scale_note);
                     prev_chord_pitches = voiced.clone();
                     for &(hit, dur, vel) in pat {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: vel,
+                                duration_steps: dur,
+                            });
+                        }
+                    }
+                } else if genre == LiveGenre::BossaNova && role == TrackRole::Chords {
+                    // Sunlit bossa nova nylon guitar syncopated comping
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    let hits: &[(u16, u16, u8)] = if bar % 2 == 0 {
+                        &[(0, 3, 82), (3, 2, 68), (6, 3, 76), (10, 2, 70), (14, 2, 72)]
+                    } else {
+                        &[(0, 3, 80), (4, 2, 68), (6, 3, 76), (12, 3, 74)]
+                    };
+                    for &(hit, dur, vel) in hits {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: vel,
+                                duration_steps: dur,
+                            });
+                        }
+                    }
+                } else if genre == LiveGenre::ReggaeDub && role == TrackRole::Chords {
+                    // Authentic Reggae/Dub offbeat skank strictly on steps 2, 6, 10, 14
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    for &hit in &[2u16, 6, 10, 14] {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: if hit == 6 || hit == 14 { 88 } else { 78 },
+                                duration_steps: 2,
+                            });
+                        }
+                    }
+                } else if matches!(genre, LiveGenre::SoulFunk | LiveGenre::Afrobeat)
+                    && role == TrackRole::Chords
+                {
+                    // Tight rhythmic funk/afrobeat clavinet/organ/marimba stabs
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    let hits: &[(u16, u16, u8)] = if bar % 2 == 0 {
+                        &[(0, 2, 86), (3, 1, 72), (6, 2, 82), (10, 2, 76), (13, 1, 70)]
+                    } else {
+                        &[(0, 2, 84), (4, 1, 70), (7, 2, 78), (11, 2, 82), (14, 1, 74)]
+                    };
+                    for &(hit, dur, vel) in hits {
                         for &p in &voiced {
                             notes.push(NoteEvent {
                                 step: b + hit,
@@ -1328,7 +2267,11 @@ pub fn generate_role_clip_with_progression(
                     }
                 } else if matches!(
                     genre,
-                    LiveGenre::DubTechno | LiveGenre::MelodicTechno | LiveGenre::LofiHiphop
+                    LiveGenre::DubTechno
+                        | LiveGenre::MelodicTechno
+                        | LiveGenre::LofiHiphop
+                        | LiveGenre::DeepHouse
+                        | LiveGenre::Downtempo
                 ) && role == TrackRole::Chords
                 {
                     // Crisp, syncopated plucked chords with breathing space (no muddy 16-step smear!)
@@ -1349,6 +2292,36 @@ pub fn generate_role_clip_with_progression(
                         }
                     }
                     prev_chord_pitches = voiced;
+                } else if matches!(genre, LiveGenre::NeoClassical | LiveGenre::Vaporwave)
+                    && role == TrackRole::Chords
+                {
+                    // Lush half-bar voice-led felt piano / slowed Rhodes chords
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    for &hit in &[0u16, 8] {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: if hit == 0 { 78 } else { 68 },
+                                duration_steps: 8,
+                            });
+                        }
+                    }
+                } else if genre == LiveGenre::LiquidDnb && role == TrackRole::Chords {
+                    // Soulful liquid Rhodes 9th swells
+                    let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
+                    prev_chord_pitches = voiced.clone();
+                    for &(hit, dur, vel) in &[(0u16, 10u16, 80u8), (10, 6, 68)] {
+                        for &p in &voiced {
+                            notes.push(NoteEvent {
+                                step: b + hit,
+                                pitch: p,
+                                velocity: vel,
+                                duration_steps: dur,
+                            });
+                        }
+                    }
                 } else {
                     // Smooth voice-led chord voicings (preserves common tones & avoids robotic block jumps)
                     let voiced = voice_lead_chord(&prev_chord_pitches, chord_degs, &scale_note);
@@ -1356,16 +2329,27 @@ pub fn generate_role_clip_with_progression(
                         notes.push(NoteEvent {
                             step: b,
                             pitch: p,
-                            velocity: if role == TrackRole::Pad { 62 } else { 76 },
-                            duration_steps: if role == TrackRole::Pad { 16 } else { 14 },
+                            velocity: if role == TrackRole::Pad { 68 } else { 78 },
+                            duration_steps: if role == TrackRole::Pad
+                                || matches!(
+                                    genre,
+                                    LiveGenre::Shoegaze | LiveGenre::Drone | LiveGenre::DarkAmbient
+                                ) {
+                                16
+                            } else {
+                                14
+                            },
                         });
                     }
                     prev_chord_pitches = voiced;
                 }
             }
             TrackRole::Arp => {
-                if genre == LiveGenre::Classical {
-                    // Classic Mozart/Baroque Alberti bass / flowing 8th arpeggio
+                if matches!(
+                    genre,
+                    LiveGenre::Classical | LiveGenre::NeoClassical | LiveGenre::PostRock
+                ) {
+                    // Flowing Alberti / Einaudi / Post-Rock sparkling 8th-note arpeggio
                     let alberti = [
                         deg,
                         deg + 4,
@@ -1379,9 +2363,25 @@ pub fn generate_role_clip_with_progression(
                     for (idx, &d) in alberti.iter().enumerate() {
                         notes.push(NoteEvent {
                             step: b + (idx as u16) * 2,
-                            pitch: scale_note(1, d),
+                            pitch: scale_note(if genre == LiveGenre::PostRock { 2 } else { 1 }, d),
                             velocity: if idx % 4 == 0 { 86 } else { 70 },
                             duration_steps: 2,
+                        });
+                    }
+                } else if genre == LiveGenre::MinimalTechno {
+                    // Sparse hypnotic minimal bleep arp
+                    let steps: &[u16] = if bar % 2 == 0 {
+                        &[2, 5, 10, 14]
+                    } else {
+                        &[3, 6, 11, 15]
+                    };
+                    let arp_degs = [deg, deg + 4, deg + 6, deg + 7];
+                    for (i, &s) in steps.iter().enumerate() {
+                        notes.push(NoteEvent {
+                            step: b + s,
+                            pitch: scale_note(2, arp_degs[i % arp_degs.len()]),
+                            velocity: if i % 2 == 0 { 84 } else { 66 },
+                            duration_steps: 1,
                         });
                     }
                 } else {
@@ -1400,36 +2400,76 @@ pub fn generate_role_clip_with_progression(
                 }
             }
             TrackRole::Lead => {
-                if genre == LiveGenre::Classical {
-                    // Lyrical expressive classical melody
+                if matches!(genre, LiveGenre::Classical | LiveGenre::NeoClassical) {
+                    // Lyrical expressive classical / neo-classical melody
                     let motif = [0usize, 2, 4, 3, 2, 1, 2, 0];
                     for slot in 0..4u16 {
+                        if genre == LiveGenre::NeoClassical && slot == 3 && bar % 2 == 0 {
+                            continue;
+                        }
                         let d = deg + motif[(bar as usize * 2 + slot as usize) % motif.len()];
                         notes.push(NoteEvent {
                             step: b + slot * 4,
                             pitch: scale_note(2, d),
-                            velocity: 88,
+                            velocity: if genre == LiveGenre::NeoClassical {
+                                80
+                            } else {
+                                88
+                            },
                             duration_steps: 4,
                         });
                     }
-                } else if genre == LiveGenre::Ambient {
-                    // Sparse echoing glass/kalimba phrases with breathing space
-                    let motifs: [[usize; 4]; 4] =
-                        [[0, 2, 4, 7], [4, 2, 0, 5], [0, 4, 6, 4], [2, 5, 4, 0]];
+                } else if matches!(
+                    genre,
+                    LiveGenre::Ambient | LiveGenre::DarkAmbient | LiveGenre::Drone
+                ) {
+                    // Sparse echoing glass/kalimba/chime phrases with wide breathing space
+                    let motifs: [[usize; 4]; 4] = if genre == LiveGenre::DarkAmbient {
+                        [[0, 1, 4, 6], [1, 0, 6, 4], [0, 4, 1, 0], [6, 4, 1, 0]]
+                    } else {
+                        [[0, 2, 4, 7], [4, 2, 0, 5], [0, 4, 6, 4], [2, 5, 4, 0]]
+                    };
                     let motif = motifs[(seed as usize + bar as usize / 2) % motifs.len()];
                     let step_a = if bar % 2 == 0 { 0 } else { 4 };
                     notes.push(NoteEvent {
                         step: b + step_a,
                         pitch: scale_note(2, deg + motif[(bar as usize) % 4]),
-                        velocity: 68,
-                        duration_steps: 8,
+                        velocity: if genre == LiveGenre::Drone { 64 } else { 72 },
+                        duration_steps: if genre == LiveGenre::Drone { 12 } else { 8 },
                     });
-                    if rng.chance(60) {
+                    if genre != LiveGenre::Drone && rng.chance(60) {
                         notes.push(NoteEvent {
                             step: b + 10,
                             pitch: scale_note(2, deg + motif[(bar as usize + 2) % 4]),
-                            velocity: 56,
+                            velocity: 58,
                             duration_steps: 6,
+                        });
+                    }
+                } else if genre == LiveGenre::Afrobeat {
+                    // Punchy syncopated Afrobeat horn riff
+                    let horn_hits: &[(u16, usize, u16)] = if bar % 2 == 0 {
+                        &[(0, 0, 2), (3, 2, 1), (6, 4, 2), (10, 2, 2), (14, 0, 2)]
+                    } else {
+                        &[(2, 4, 2), (6, 6, 2), (10, 4, 2), (12, 2, 2)]
+                    };
+                    for &(st, off, dur) in horn_hits {
+                        notes.push(NoteEvent {
+                            step: b + st,
+                            pitch: scale_note(2, deg + off),
+                            velocity: 92,
+                            duration_steps: dur,
+                        });
+                    }
+                } else if genre == LiveGenre::Vaporwave {
+                    // Nostalgic shimmering DX7 bell melody
+                    let motif = [4usize, 2, 0, 2, 6, 4, 2, 0];
+                    for slot in 0..4u16 {
+                        let d = deg + motif[(bar as usize * 2 + slot as usize) % motif.len()];
+                        notes.push(NoteEvent {
+                            step: b + slot * 4 + if slot % 2 == 1 { 2 } else { 0 },
+                            pitch: scale_note(2, d),
+                            velocity: 78,
+                            duration_steps: 4,
                         });
                     }
                 } else {
@@ -1443,8 +2483,8 @@ pub fn generate_role_clip_with_progression(
                     ];
                     let motif = motifs[(seed as usize) % motifs.len()];
                     let density = match genre {
-                        LiveGenre::LofiHiphop | LiveGenre::DubTechno => 58,
-                        LiveGenre::Jazz => 68,
+                        LiveGenre::LofiHiphop | LiveGenre::DubTechno | LiveGenre::Downtempo => 58,
+                        LiveGenre::Jazz | LiveGenre::BossaNova => 68,
                         _ => 72,
                     };
                     for slot in 0..4u16 {
@@ -1459,7 +2499,10 @@ pub fn generate_role_clip_with_progression(
                                 step: b + slot * 4 + sync,
                                 pitch: scale_note(2, d),
                                 velocity: if slot == 0 { 88 } else { 76 },
-                                duration_steps: if matches!(genre, LiveGenre::LofiHiphop) {
+                                duration_steps: if matches!(
+                                    genre,
+                                    LiveGenre::LofiHiphop | LiveGenre::BossaNova
+                                ) {
                                     4
                                 } else {
                                     3
@@ -1470,12 +2513,41 @@ pub fn generate_role_clip_with_progression(
                 }
             }
             TrackRole::DubStab => {
-                let hits: &[u16] = if bar % 2 == 0 { &[2, 11] } else { &[6, 14] };
+                let hits: &[u16] = match genre {
+                    LiveGenre::SoulFunk => {
+                        if bar % 2 == 0 {
+                            &[0, 6, 14]
+                        } else {
+                            &[0, 10, 14]
+                        }
+                    }
+                    LiveGenre::ReggaeDub => {
+                        if bar % 2 == 0 {
+                            &[2, 10]
+                        } else {
+                            &[6, 14]
+                        }
+                    }
+                    LiveGenre::MinimalTechno => {
+                        if bar % 2 == 0 {
+                            &[3, 11]
+                        } else {
+                            &[7, 15]
+                        }
+                    }
+                    _ => {
+                        if bar % 2 == 0 {
+                            &[2, 11]
+                        } else {
+                            &[6, 14]
+                        }
+                    }
+                };
                 for &h in hits {
                     notes.push(NoteEvent {
                         step: b + h,
                         pitch: scale_note(2, deg),
-                        velocity: 108,
+                        velocity: 104,
                         duration_steps: 2,
                     });
                 }
@@ -1505,11 +2577,29 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
             ("strings-pad", TrackRole::Pad, 2),
             ("violin-lead", TrackRole::Lead, 3),
         ],
+        LiveGenre::NeoClassical => &[
+            ("solo-cello", TrackRole::Bass, 0),
+            ("felt-piano", TrackRole::Chords, 1),
+            ("piano-arp", TrackRole::Arp, 2),
+            ("chamber-lead", TrackRole::Lead, 3),
+        ],
         LiveGenre::Ambient => &[
             ("deep-drone", TrackRole::Bass, 0),
             ("tape-pad", TrackRole::Pad, 1),
             ("glass-pluck", TrackRole::Lead, 2),
             ("dub-echo", TrackRole::DubStab, 3),
+        ],
+        LiveGenre::DarkAmbient => &[
+            ("dark-drone", TrackRole::Bass, 0),
+            ("organ-pad", TrackRole::Pad, 1),
+            ("abyss-chimes", TrackRole::Lead, 2),
+            ("sub-echo", TrackRole::DubStab, 3),
+        ],
+        LiveGenre::Drone => &[
+            ("reese-drone", TrackRole::Bass, 0),
+            ("tape-bed", TrackRole::Pad, 1),
+            ("glass-harmonics", TrackRole::Chords, 2),
+            ("overtone-wash", TrackRole::Lead, 3),
         ],
         LiveGenre::Rock => &[
             ("rock-drums", TrackRole::Drums, 9),
@@ -1517,11 +2607,53 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
             ("power-chords", TrackRole::Chords, 1),
             ("guitar-lead", TrackRole::Lead, 2),
         ],
+        LiveGenre::Shoegaze => &[
+            ("gaze-drums", TrackRole::Drums, 9),
+            ("gaze-bass", TrackRole::Bass, 0),
+            ("wall-guitar", TrackRole::Chords, 1),
+            ("shimmer-pad", TrackRole::Pad, 2),
+        ],
+        LiveGenre::PostRock => &[
+            ("post-drums", TrackRole::Drums, 9),
+            ("post-bass", TrackRole::Bass, 0),
+            ("clean-arp", TrackRole::Arp, 1),
+            ("soaring-strings", TrackRole::Pad, 2),
+        ],
         LiveGenre::Jazz => &[
             ("jazz-drums", TrackRole::Drums, 9),
             ("walking-bass", TrackRole::Bass, 0),
             ("rhodes-comp", TrackRole::Chords, 1),
             ("jazz-lead", TrackRole::Lead, 2),
+        ],
+        LiveGenre::BossaNova => &[
+            ("bossa-perc", TrackRole::Drums, 9),
+            ("bossa-bass", TrackRole::Bass, 0),
+            ("nylon-guitar", TrackRole::Chords, 1),
+            ("rhodes-lead", TrackRole::Lead, 2),
+        ],
+        LiveGenre::SoulFunk => &[
+            ("funk-drums", TrackRole::Drums, 9),
+            ("slap-bass", TrackRole::Bass, 0),
+            ("clav-chords", TrackRole::Chords, 1),
+            ("brass-stabs", TrackRole::DubStab, 2),
+        ],
+        LiveGenre::ReggaeDub => &[
+            ("onedrop-drums", TrackRole::Drums, 9),
+            ("dub-sub", TrackRole::Bass, 0),
+            ("organ-skank", TrackRole::Chords, 1),
+            ("dub-horns", TrackRole::DubStab, 2),
+        ],
+        LiveGenre::Downtempo => &[
+            ("triphop-drums", TrackRole::Drums, 9),
+            ("deep-sub", TrackRole::Bass, 0),
+            ("rhodes-chords", TrackRole::Chords, 1),
+            ("strings-pad", TrackRole::Pad, 2),
+        ],
+        LiveGenre::Afrobeat => &[
+            ("afro-drums", TrackRole::Drums, 9),
+            ("afro-bass", TrackRole::Bass, 0),
+            ("marimba-chords", TrackRole::Chords, 1),
+            ("afro-horns", TrackRole::Lead, 2),
         ],
         LiveGenre::Dubstep => &[
             ("halftime-drums", TrackRole::Drums, 9),
@@ -1541,6 +2673,18 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
             ("house-chords", TrackRole::Chords, 1),
             ("vocal-stab", TrackRole::DubStab, 2),
         ],
+        LiveGenre::DeepHouse => &[
+            ("deep-drums", TrackRole::Drums, 9),
+            ("deep-sub", TrackRole::Bass, 0),
+            ("rhodes-9ths", TrackRole::Chords, 1),
+            ("juno-pad", TrackRole::Pad, 2),
+        ],
+        LiveGenre::MinimalTechno => &[
+            ("minimal-drums", TrackRole::Drums, 9),
+            ("sub-pulse", TrackRole::Bass, 0),
+            ("micro-arp", TrackRole::Arp, 1),
+            ("dub-clicks", TrackRole::DubStab, 2),
+        ],
         LiveGenre::DubTechno => &[
             ("drums", TrackRole::Drums, 9),
             ("sub-bass", TrackRole::Bass, 0),
@@ -1558,6 +2702,18 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
             ("octave-bass", TrackRole::Bass, 0),
             ("analog-chords", TrackRole::Chords, 1),
             ("neon-lead", TrackRole::Lead, 2),
+        ],
+        LiveGenre::Vaporwave => &[
+            ("vapor-drums", TrackRole::Drums, 9),
+            ("vapor-bass", TrackRole::Bass, 0),
+            ("vapor-rhodes", TrackRole::Chords, 1),
+            ("dx7-bells", TrackRole::Lead, 2),
+        ],
+        LiveGenre::LiquidDnb => &[
+            ("liquid-drums", TrackRole::Drums, 9),
+            ("rolling-sub", TrackRole::Bass, 0),
+            ("liquid-rhodes", TrackRole::Chords, 1),
+            ("liquid-pad", TrackRole::Pad, 2),
         ],
         _ => &[
             ("drums", TrackRole::Drums, 9),
@@ -1611,20 +2767,37 @@ pub struct RadioStation {
     pub default_key: &'static str,
 }
 
-/// All 14 `LiveGenre`s mapped across the analog FM dial (87.5..=108.0 MHz).
-/// Unified 1:1 with `ARCHITECTURE.md` and `distil/` station frequencies.
+/// All 28 `LiveGenre`s mapped monotonically across the analog FM dial (87.5..=108.0 MHz).
 pub const RADIO_STATIONS: &[RadioStation] = &[
     RadioStation {
-        frequency_mhz: 88.1,
+        frequency_mhz: 87.7,
         genre: LiveGenre::Ambient,
         name: "DRIFTWOOD 88 // ASH AMBIENT",
         default_key: "D minor",
     },
     RadioStation {
-        frequency_mhz: 89.7,
+        frequency_mhz: 88.4,
+        genre: LiveGenre::DarkAmbient,
+        name: "ABYSSAL 88 // SUBTERRANEAN",
+        default_key: "C phrygian",
+    },
+    RadioStation {
+        frequency_mhz: 89.1,
+        genre: LiveGenre::Drone,
+        name: "MONOLITH 89 // DEEP DRONE",
+        default_key: "D minor",
+    },
+    RadioStation {
+        frequency_mhz: 89.8,
         genre: LiveGenre::Classical,
         name: "CONSERVATORY RUIN // CHAMBER FM",
         default_key: "C minor",
+    },
+    RadioStation {
+        frequency_mhz: 90.5,
+        genre: LiveGenre::NeoClassical,
+        name: "FELT ROOM // NEO-CLASSICAL",
+        default_key: "A minor",
     },
     RadioStation {
         frequency_mhz: 91.3,
@@ -1633,10 +2806,22 @@ pub const RADIO_STATIONS: &[RadioStation] = &[
         default_key: "C major",
     },
     RadioStation {
-        frequency_mhz: 92.8,
+        frequency_mhz: 92.0,
         genre: LiveGenre::Jazz,
         name: "VELVET BUNKER // SMOKE JAZZ",
         default_key: "G minor",
+    },
+    RadioStation {
+        frequency_mhz: 92.7,
+        genre: LiveGenre::BossaNova,
+        name: "SOLAR VERANDA // BOSSA FM",
+        default_key: "F major",
+    },
+    RadioStation {
+        frequency_mhz: 93.5,
+        genre: LiveGenre::SoulFunk,
+        name: "CHROME GROOVE // SOUL FUNK",
+        default_key: "E dorian",
     },
     RadioStation {
         frequency_mhz: 94.2,
@@ -1645,10 +2830,22 @@ pub const RADIO_STATIONS: &[RadioStation] = &[
         default_key: "F minor",
     },
     RadioStation {
-        frequency_mhz: 95.6,
+        frequency_mhz: 95.0,
+        genre: LiveGenre::MinimalTechno,
+        name: "GRID 09 // MINIMAL PULSE",
+        default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 95.7,
         genre: LiveGenre::DubTechno,
         name: "SUB-BASEMENT // DUB ECHO",
         default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 96.4,
+        genre: LiveGenre::ReggaeDub,
+        name: "KINGSTON RELAY // ROOTS DUB",
+        default_key: "G minor",
     },
     RadioStation {
         frequency_mhz: 97.1,
@@ -1657,10 +2854,22 @@ pub const RADIO_STATIONS: &[RadioStation] = &[
         default_key: "A minor",
     },
     RadioStation {
-        frequency_mhz: 98.5,
+        frequency_mhz: 97.8,
         genre: LiveGenre::House,
         name: "SOLAR ROOFTOP // WAREHOUSE FM",
         default_key: "D minor",
+    },
+    RadioStation {
+        frequency_mhz: 98.5,
+        genre: LiveGenre::DeepHouse,
+        name: "VELVET SUB // DEEP HOUSE",
+        default_key: "D dorian",
+    },
+    RadioStation {
+        frequency_mhz: 99.3,
+        genre: LiveGenre::Downtempo,
+        name: "ASHFALL 99 // DOWNTEMPO",
+        default_key: "A minor",
     },
     RadioStation {
         frequency_mhz: 100.1,
@@ -1669,10 +2878,22 @@ pub const RADIO_STATIONS: &[RadioStation] = &[
         default_key: "E minor",
     },
     RadioStation {
+        frequency_mhz: 100.9,
+        genre: LiveGenre::Afrobeat,
+        name: "LAGOS SIGNAL // AFROBEAT FM",
+        default_key: "G mixolydian",
+    },
+    RadioStation {
         frequency_mhz: 101.7,
         genre: LiveGenre::Synthwave,
         name: "NEON WASTELAND // OUTRUN 84",
         default_key: "A minor",
+    },
+    RadioStation {
+        frequency_mhz: 102.4,
+        genre: LiveGenre::Vaporwave,
+        name: "MALL GHOST // VAPORWAVE 95",
+        default_key: "Eb major",
     },
     RadioStation {
         frequency_mhz: 103.2,
@@ -1681,22 +2902,40 @@ pub const RADIO_STATIONS: &[RadioStation] = &[
         default_key: "E minor",
     },
     RadioStation {
-        frequency_mhz: 104.8,
+        frequency_mhz: 103.9,
+        genre: LiveGenre::Shoegaze,
+        name: "STATIC BLOOM // SHOEGAZE",
+        default_key: "D major",
+    },
+    RadioStation {
+        frequency_mhz: 104.6,
+        genre: LiveGenre::PostRock,
+        name: "SKYLINE RUIN // POST-ROCK",
+        default_key: "G major",
+    },
+    RadioStation {
+        frequency_mhz: 105.4,
         genre: LiveGenre::Trap,
         name: "CONCRETE SUB // 808 TRAP",
         default_key: "C minor",
     },
     RadioStation {
-        frequency_mhz: 106.3,
+        frequency_mhz: 106.2,
         genre: LiveGenre::Dubstep,
         name: "FAULTLINE // WOBBLE DUB",
         default_key: "F minor",
     },
     RadioStation {
-        frequency_mhz: 107.7,
+        frequency_mhz: 107.0,
         genre: LiveGenre::DrumAndBass,
         name: "SOLAR FLARE // BREAKCORE DNB",
         default_key: "G minor",
+    },
+    RadioStation {
+        frequency_mhz: 107.8,
+        genre: LiveGenre::LiquidDnb,
+        name: "RIVERLINE 107 // LIQUID DNB",
+        default_key: "F minor",
     },
 ];
 
@@ -1717,8 +2956,8 @@ pub fn station_for_frequency(mhz: f32) -> (LiveGenre, &'static str, f32) {
             best_dist = d;
         }
     }
-    // Full lock within 0.1 MHz; drops linearly to 0.08 between stations (~0.7 MHz away)
-    let strength = (1.0 - (best_dist - 0.08).max(0.0) / 0.72).clamp(0.08, 1.0);
+    // Full lock within 0.06 MHz; drops linearly to 0.08 between stations (~0.36 MHz away)
+    let strength = (1.0 - (best_dist - 0.06).max(0.0) / 0.30).clamp(0.08, 1.0);
     (best.genre, best.name, strength)
 }
 
@@ -1727,7 +2966,7 @@ pub fn station_info_for_genre(genre: LiveGenre) -> &'static RadioStation {
     RADIO_STATIONS
         .iter()
         .find(|s| s.genre == genre)
-        .unwrap_or(&RADIO_STATIONS[4])
+        .unwrap_or(&RADIO_STATIONS[9])
 }
 
 /// Canonical FM frequency for a given `LiveGenre`.
@@ -1895,77 +3134,95 @@ pub fn mutate_clip_for_bar(
     // 3. Role-specific procedural mutations
     match role {
         TrackRole::Drums => {
-            // Euclidean / syncopated drum fills on every 4th & 8th bar
-            if is_fill_bar && energy > 0.25 {
-                let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
-                let base = target_bar * 16;
-                let fill_steps: &[u16] = if bar_index % 8 == 7 {
-                    &[10, 11, 12, 13, 14, 15]
-                } else {
-                    &[12, 13, 14, 15]
-                };
-                for (i, &fs) in fill_steps.iter().enumerate() {
-                    let step = base + fs;
-                    if step < max_steps && rng.chance((55 + (energy * 40.0) as u32).min(95)) {
-                        let pitch = match (i + (bar_index as usize)) % 3 {
-                            0 => 38, // snare
-                            1 => 37, // rimshot
-                            _ => 39, // clap
-                        };
-                        clip.notes.push(NoteEvent {
-                            step,
-                            pitch,
-                            velocity: (72 + (i as u8) * 9).min(125),
-                            duration_steps: 1,
-                        });
-                    }
-                }
-            }
-            // Euclidean organic micro-percussion layer (polyrhythmic shaker / rim / wood)
-            if matches!(
-                genre,
-                LiveGenre::LofiHiphop
-                    | LiveGenre::DubTechno
-                    | LiveGenre::MelodicTechno
-                    | LiveGenre::Jazz
-                    | LiveGenre::Ambient
-            ) && effective_energy > 0.28
-                && rng.chance(mut_pct.max(40))
-            {
-                let pulses = match bar_index % 4 {
-                    0 => 3,
-                    1 => 5,
-                    2 => 7,
-                    _ => 5,
-                };
-                let euclid = euclidean_steps(pulses, 16, (bar_index as usize * 3) % 16);
-                let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
-                let base = target_bar * 16;
-                for (step_idx, &hit) in euclid.iter().enumerate() {
-                    if hit && rng.chance(55) {
-                        let step = base + step_idx as u16;
-                        if step < max_steps {
-                            let pitch = if step_idx % 3 == 0 { 37 } else { 42 };
+            if genre == LiveGenre::Drone {
+                clip.notes.clear();
+            } else {
+                // Euclidean / syncopated drum fills on every 4th & 8th bar
+                if is_fill_bar
+                    && energy > 0.25
+                    && !matches!(genre, LiveGenre::DarkAmbient | LiveGenre::NeoClassical)
+                {
+                    let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
+                    let base = target_bar * 16;
+                    let fill_steps: &[u16] = if bar_index % 8 == 7 {
+                        &[10, 11, 12, 13, 14, 15]
+                    } else {
+                        &[12, 13, 14, 15]
+                    };
+                    for (i, &fs) in fill_steps.iter().enumerate() {
+                        let step = base + fs;
+                        if step < max_steps && rng.chance((55 + (energy * 40.0) as u32).min(95)) {
+                            let pitch = match (i + (bar_index as usize)) % 3 {
+                                0 => 38, // snare
+                                1 => 37, // rimshot
+                                _ => 39, // clap
+                            };
                             clip.notes.push(NoteEvent {
                                 step,
                                 pitch,
-                                velocity: (34 + (effective_energy * 28.0) as u8).clamp(26, 74),
+                                velocity: (72 + (i as u8) * 9).min(125),
                                 duration_steps: 1,
                             });
                         }
                     }
                 }
-            }
-            // High energy adds driving 16th ghost hats
-            if energy > 0.68 && rng.chance(mut_pct.max(30)) {
-                let step = ((bar_index * 3) as u16 % max_steps) | 1;
-                if step < max_steps {
-                    clip.notes.push(NoteEvent {
-                        step,
-                        pitch: if rng.chance(25) { 46 } else { 42 },
-                        velocity: (52 + (energy * 35.0) as u8).min(110),
-                        duration_steps: 1,
-                    });
+                // Euclidean organic micro-percussion layer (polyrhythmic shaker / rim / wood)
+                if matches!(
+                    genre,
+                    LiveGenre::LofiHiphop
+                        | LiveGenre::DubTechno
+                        | LiveGenre::MinimalTechno
+                        | LiveGenre::MelodicTechno
+                        | LiveGenre::Jazz
+                        | LiveGenre::BossaNova
+                        | LiveGenre::Afrobeat
+                        | LiveGenre::ReggaeDub
+                        | LiveGenre::Downtempo
+                        | LiveGenre::Ambient
+                ) && effective_energy > 0.28
+                    && rng.chance(mut_pct.max(40))
+                {
+                    let pulses = match bar_index % 4 {
+                        0 => 3,
+                        1 => 5,
+                        2 => 7,
+                        _ => 5,
+                    };
+                    let euclid = euclidean_steps(pulses, 16, (bar_index as usize * 3) % 16);
+                    let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
+                    let base = target_bar * 16;
+                    for (step_idx, &hit) in euclid.iter().enumerate() {
+                        if hit && rng.chance(55) {
+                            let step = base + step_idx as u16;
+                            if step < max_steps {
+                                let pitch = if step_idx % 3 == 0 { 37 } else { 42 };
+                                clip.notes.push(NoteEvent {
+                                    step,
+                                    pitch,
+                                    velocity: (34 + (effective_energy * 28.0) as u8).clamp(26, 74),
+                                    duration_steps: 1,
+                                });
+                            }
+                        }
+                    }
+                }
+                // High energy adds driving 16th ghost hats
+                if energy > 0.68
+                    && !matches!(
+                        genre,
+                        LiveGenre::DarkAmbient | LiveGenre::NeoClassical | LiveGenre::Ambient
+                    )
+                    && rng.chance(mut_pct.max(30))
+                {
+                    let step = ((bar_index * 3) as u16 % max_steps) | 1;
+                    if step < max_steps {
+                        clip.notes.push(NoteEvent {
+                            step,
+                            pitch: if rng.chance(25) { 46 } else { 42 },
+                            velocity: (52 + (energy * 35.0) as u8).min(110),
+                            duration_steps: 1,
+                        });
+                    }
                 }
             }
         }
@@ -2165,10 +3422,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_14_live_genres_generate_valid_music_patterns() {
-        assert_eq!(LiveGenre::ALL.len(), 14);
+    fn all_28_live_genres_generate_valid_music_patterns() {
+        assert_eq!(LiveGenre::ALL.len(), 28);
         for (i, &genre) in LiveGenre::ALL.iter().enumerate() {
-            let pattern = generate_genre_session(genre, "F minor", i as u64 + 1);
+            assert_eq!(LiveGenre::parse(genre.as_slug()), genre);
+            let pattern = generate_genre_session(genre, genre.default_key(), i as u64 + 1);
             assert!(
                 pattern.validate().is_ok(),
                 "genre {:?} failed validation: {:?}",
@@ -2179,8 +3437,8 @@ mod tests {
     }
 
     #[test]
-    fn frequency_dial_covers_all_14_genres_and_drops_signal_between_stations() {
-        assert_eq!(RADIO_STATIONS.len(), 14);
+    fn frequency_dial_covers_all_28_genres_and_drops_signal_between_stations() {
+        assert_eq!(RADIO_STATIONS.len(), 28);
         for st in RADIO_STATIONS {
             let (genre, name, strength) = station_for_frequency(st.frequency_mhz);
             assert_eq!(genre, st.genre);
@@ -2191,8 +3449,8 @@ mod tests {
                 st.name
             );
         }
-        // Halfway between 94.2 (BUNKER 04 // BERLIN DUST) and 95.6 (SUB-BASEMENT // DUB ECHO) is 94.9 MHz
-        let (_, _, mid_strength) = station_for_frequency(94.9);
+        // Halfway between 94.2 (BUNKER 04 // BERLIN DUST) and 95.0 (GRID 09 // MINIMAL PULSE) is 94.6 MHz
+        let (_, _, mid_strength) = station_for_frequency(94.6);
         assert!(
             mid_strength < 0.35,
             "expected weak signal between stations, got {mid_strength}"

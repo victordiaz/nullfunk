@@ -203,14 +203,27 @@ To enable 100% offline AI DJ steering, place the model file manually at:
 distil/nullfunk-dj.gguf
 ```
 
-Then start `llama-server` on loopback (`127.0.0.1:8080`):
+Then launch **everything in one command** (starts `llama-server` on `127.0.0.1:8080`, opens the native Hardware GUI, and cleanly stops `llama-server` on exit):
+
+```bash
+./start-nullfunk.sh          # defaults to 91.3 MHz (Lo-Fi Shelter)
+./start-nullfunk.sh 92.8     # or start directly on Jazz (92.8 MHz) / Berlin Techno (94.2 MHz)
+```
+
+Or start `llama-server` manually:
 
 ```bash
 llama-server -m distil/nullfunk-dj.gguf --jinja --host 127.0.0.1 --port 8080 \
-  --reasoning off -c 2048
+  --reasoning off -t 4 -c 2048
 ```
 
 *(Note: on older `llama.cpp` builds without `--reasoning off`, use `--chat-template-kwargs '{"enable_thinking": false}'`.)*
+
+**Example prompts to type in the GUI DJ box:**
+- **Synesthetic vibes:** `salty green`, `spicy berlin`, `fresh and nice`, `velvet rust`, `burnt honey`
+- **Emotional scenes:** `It's 3 AM, ash rain on the roof, I can't sleep`, `Solar flare just lit up the sky, sprinting back to the hatch!`, `Remind me of a warm afternoon before the airwaves died`
+- **Tactical live edits:** `Stay on this station, drop the drums and leave just the haze`, `Keep this frequency, darken the tone and add heavy cassette wear`
+- **Modal color:** `Give me dark E phrygian 303 acid from the reactor basement`, `Smoky late-night D dorian jazz`
 
 ### 3. Run NULLFUNK NF-01 End-to-End (Director → MCP → Audio Engine)
 
@@ -233,16 +246,14 @@ cargo run -- run \
 
 ## Live Offline Benchmark (`nullfunk-dj-v1-0.8b.gguf`)
 
-Measured 100% offline on a **6-core Intel i7-10710U laptop CPU** (zero GPU, zero internet) across 15 diverse prompts (5 synesthetic 2–3 word vibes, 5 emotional survivor logs, 2 tactical single-station edits, 2 `AUTO-DJ SHIFT`s, 1 modal request):
+Measured 100% offline (zero internet) across 15 diverse prompts (5 synesthetic 2–3 word vibes, 5 emotional survivor logs, 2 tactical single-station edits, 2 `AUTO-DJ SHIFT`s, 1 modal request) on a laptop with **Intel i7-10710U + NVIDIA GTX 1650 Max-Q (4 GB VRAM)**:
 
-| Metric | `Qwen3.5-0.8B` (`Q8_0`, 775 MB) |
-|---|---|
-| **Model Load Time (CPU)** | **0.85 s** |
-| **Valid Raw JSON** | **15 / 15 (100.0%)** |
-| **Valid 17-Field Schema & Bounds** | **15 / 15 (100.0%)** |
-| **Zero DSP Jargon in `dj_log`** | **15 / 15 (100.0%)** |
-| **Canonical 14-Station Band-Map Aligned** | **15 / 15 (100.0%)** |
-| **Generation Speed (Intel i7-10710U CPU)** | **26.2 tok/s** (p50 ~6.8 s for ~175-token directive; <1.5 s on Apple Silicon / desktop CPU) |
+| Configuration | File Size | Valid JSON / 17-Field / No-Jargon / Band-Map | Speed | p50 Latency |
+|---|---|---|---|---|
+| `Q8_0` on CPU (`i7-10710U`) | 775 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `26.2 tok/s` | `6.83 s` |
+| `Q4_K_M` on CPU (`i7-10710U`) | 510 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `28.1 tok/s` | `6.40 s` |
+| **`Q8_0` on GTX 1650 (Vulkan)** | **775 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`74.8 tok/s`** | **`2.37 s`** |
+| **`Q4_K_M` on GTX 1650 (Vulkan)** | **510 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`93.2 tok/s`** | **`1.94 s`** |
 
 ### Real Sample Outputs from the Local 0.8B Model
 

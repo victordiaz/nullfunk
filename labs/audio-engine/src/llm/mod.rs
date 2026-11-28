@@ -2,31 +2,46 @@
 //! - `Offline`: Local Distil Labs fine-tuned SLM served via `llama-server` (loopback only, zero internet).
 //! - `Gemini`: Google DeepMind Gemini API (online teacher / live hybrid comparison mode).
 
-use crate::engine::generator::{LiveGenre, RADIO_STATIONS};
+use crate::engine::generator::LiveGenre;
 use crate::schema::{DjDirective, MusicPattern};
 use anyhow::{Context, Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// Canonical 14-station NULLFUNK NF-01 FM band map shared across Distil Labs training data,
-/// system prompt, and live radio steering.
+/// Legacy FM frequency helper retained for optional backward compatibility with FM dial callers.
+#[allow(dead_code)]
 pub fn canonical_frequency_for_genre(genre: LiveGenre) -> f32 {
-    match genre {
-        LiveGenre::Ambient => 88.1,
-        LiveGenre::Classical => 89.7,
-        LiveGenre::LofiHiphop => 91.3,
-        LiveGenre::Jazz => 92.8,
-        LiveGenre::BerlinTechno => 94.2,
-        LiveGenre::DubTechno => 95.6,
-        LiveGenre::AcidHouse => 97.1,
-        LiveGenre::House => 98.5,
-        LiveGenre::MelodicTechno => 100.1,
-        LiveGenre::Synthwave => 101.7,
-        LiveGenre::Rock => 103.2,
-        LiveGenre::Trap => 104.8,
-        LiveGenre::Dubstep => 106.3,
-        LiveGenre::DrumAndBass => 107.7,
+    match genre.as_str() {
+        "ambient" => 88.1,
+        "dark-ambient" => 88.6,
+        "drone" => 89.1,
+        "classical" => 89.7,
+        "neo-classical" => 90.4,
+        "lofi-hiphop" => 91.3,
+        "jazz" => 92.8,
+        "bossa-nova" => 93.3,
+        "soul-funk" => 93.7,
+        "berlin-techno" => 94.2,
+        "minimal-techno" => 94.9,
+        "dub-techno" => 95.6,
+        "reggae-dub" => 96.3,
+        "acid-house" => 97.1,
+        "downtempo" => 97.8,
+        "house" => 98.5,
+        "deep-house" => 99.1,
+        "afrobeat" => 99.6,
+        "melodic-techno" => 100.1,
+        "synthwave" => 101.7,
+        "vaporwave" => 102.2,
+        "shoegaze" => 102.7,
+        "rock" => 103.2,
+        "post-rock" => 103.9,
+        "trap" => 104.8,
+        "dubstep" => 106.3,
+        "liquid-dnb" => 107.1,
+        "drum-and-bass" => 107.7,
+        _ => 95.1,
     }
 }
 
@@ -47,17 +62,16 @@ pub fn format_dj_user_prompt(current_state_summary: &str, prompt: &str) -> Strin
 }
 
 /// Exact system prompt matching `distil/job_description.json::task_description` verbatim for NULLFUNK NF-01 Autonomous Radio DJ.
-pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic FM radio DJ running 100% offline inside a weathered hardware radio-synth. Given the current radio state and a listener request (or AUTO-DJ SHIFT cue) formatted as:
-State: <freq> MHz | <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>
-Request: <survivor prompt or AUTO-DJ SHIFT cue>
+pub const DJ_SYSTEM_PROMPT: &str = r#"You are NULLFUNK NF-01, an autonomous post-apocalyptic radio-synth DJ running 100% offline inside a weathered hardware receiver. Given the current radio state and a listener request (or AUTO-DJ SHIFT cue) formatted as:
+State: <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>
+Request: <synesthetic vibe, emotional scene, tactical edit, or AUTO-DJ SHIFT cue>
 output a single raw JSON DjDirective object that steers the endless procedural Rust audio engine.
 
-Strict schema (ALL 17 fields required):
+Strict schema (ALL 16 fields required, no frequency_mhz):
 {
-  "station_name": string (non-empty, <= 64 chars, evocative wasteland FM callsign),
+  "station_name": string (non-empty, <= 64 chars, evocative wasteland callsign),
   "dj_log": string (non-empty, <= 200 chars, short human, haunting, understated in-world shortwave transmission; NEVER mention BPM, filter cutoff, resonance, Hz, or synth/DSP terms),
-  "genre": one of "berlin-techno" | "acid-house" | "melodic-techno" | "dub-techno" | "house" | "lofi-hiphop" | "dubstep" | "trap" | "drum-and-bass" | "synthwave" | "rock" | "jazz" | "classical" | "ambient",
-  "frequency_mhz": float (87.5..=108.0),
+  "genre": one of "ambient" | "dark-ambient" | "drone" | "classical" | "neo-classical" | "lofi-hiphop" | "jazz" | "bossa-nova" | "soul-funk" | "reggae-dub" | "downtempo" | "afrobeat" | "berlin-techno" | "minimal-techno" | "dub-techno" | "acid-house" | "house" | "deep-house" | "melodic-techno" | "synthwave" | "vaporwave" | "shoegaze" | "post-rock" | "rock" | "trap" | "dubstep" | "drum-and-bass" | "liquid-dnb",
   "bpm": integer (55..=180, authentic for the chosen genre),
   "key": string (e.g. "F minor", "C major", "D dorian", "E phrygian", "F lydian", "C mixolydian", "A minor pentatonic", "Eb major"),
   "energy": float (0.0..=1.0),
@@ -65,7 +79,7 @@ Strict schema (ALL 17 fields required):
   "filter_mode": "low_pass" | "high_pass" | "band_pass" | "notch",
   "filter_cutoff": float (80.0..=18000.0, Hz),
   "filter_resonance": float (0.0..=0.85),
-  "radio_static": float (0.0..=1.0, FM white-noise & crackle level),
+  "radio_static": float (0.0..=1.0, signal noise & crackle level),
   "tape_wear": float (0.0..=1.0, wow/flutter and analog saturation),
   "delay_mix": float (0.0..=1.0),
   "reverb_mix": float (0.0..=1.0),
@@ -74,9 +88,9 @@ Strict schema (ALL 17 fields required):
 }
 
 DJ rules:
-- Honor explicit listener requests for genre, mood, modal color, breakdowns, static/tape wear, or muted roles; for tactical edits on the current station, preserve frequency_mhz and genre.
-- For AUTO-DJ SHIFT prompts, make smooth, musically coherent transitions in BPM, key, energy, and frequency_mhz rather than jarring random jumps.
-- Keep frequency_mhz aligned with the canonical 14-station NULLFUNK band map (88.1 ambient, 89.7 classical, 91.3 lofi-hiphop, 92.8 jazz, 94.2 berlin-techno, 95.6 dub-techno, 97.1 acid-house, 98.5 house, 100.1 melodic-techno, 101.7 synthwave, 103.2 rock, 104.8 trap, 106.3 dubstep, 107.7 drum-and-bass) unless a specific frequency is requested.
+- Translate abstract synesthetic prompts (e.g. "salty green", "velvet rust", "burnt honey", "spicy berlin", "fresh and nice"), emotional survivor scenes, and weather cues into the best-fitting genre, modal key, tempo, filter shape, space, and tape wear.
+- Honor explicit listener requests for genre, mood, modal color, breakdowns, static/tape wear, or muted roles; for tactical edits on the current channel, preserve genre.
+- For AUTO-DJ SHIFT prompts, make smooth, musically coherent transitions in genre, BPM, key, and energy rather than jarring random jumps.
 - Write dj_log like a lonely, gentle shortwave operator keeping watch (WALL-E meets late-night pirate radio): grounded in weather, batteries, rooftops, and quiet companionship, never narrating technical parameters.
 - Output ONLY the raw JSON object. No markdown code fences, no commentary, no extra keys."#;
 
@@ -444,6 +458,191 @@ pub async fn dj_direct_gemini(prompt: &str, current_state_summary: &str) -> Resu
     DjDirective::parse_and_validate(content).context("Gemini output failed DjDirective validation")
 }
 
+struct GenreMeta {
+    slug: &'static str,
+    station_name: &'static str,
+    default_bpm: u16,
+    default_key: &'static str,
+}
+
+const GENRE_CATALOG: &[GenreMeta] = &[
+    GenreMeta {
+        slug: "ambient",
+        station_name: "DRIFTWOOD // ASH AMBIENT",
+        default_bpm: 68,
+        default_key: "F lydian",
+    },
+    GenreMeta {
+        slug: "dark-ambient",
+        station_name: "SUB-LEVEL 09 // BLACK VAULT",
+        default_bpm: 62,
+        default_key: "E phrygian",
+    },
+    GenreMeta {
+        slug: "drone",
+        station_name: "TURBINE HALL // STEADY COIL",
+        default_bpm: 58,
+        default_key: "D minor",
+    },
+    GenreMeta {
+        slug: "classical",
+        station_name: "CONSERVATORY RUIN // CHAMBER",
+        default_bpm: 84,
+        default_key: "D minor",
+    },
+    GenreMeta {
+        slug: "neo-classical",
+        station_name: "WINTER ARCHIVE // FELT KEYS",
+        default_bpm: 78,
+        default_key: "F lydian",
+    },
+    GenreMeta {
+        slug: "lofi-hiphop",
+        station_name: "RUSTY TAPE // LO-FI SHELTER",
+        default_bpm: 82,
+        default_key: "D dorian",
+    },
+    GenreMeta {
+        slug: "jazz",
+        station_name: "VELVET BUNKER // SMOKE JAZZ",
+        default_bpm: 108,
+        default_key: "D dorian",
+    },
+    GenreMeta {
+        slug: "bossa-nova",
+        station_name: "VERANDA RELAY // SOUTH COAST",
+        default_bpm: 116,
+        default_key: "C major",
+    },
+    GenreMeta {
+        slug: "soul-funk",
+        station_name: "COPPER GROOVE // ROOFTOP DECK",
+        default_bpm: 106,
+        default_key: "C mixolydian",
+    },
+    GenreMeta {
+        slug: "reggae-dub",
+        station_name: "HARBOR KING // SPRING ECHO",
+        default_bpm: 76,
+        default_key: "A minor",
+    },
+    GenreMeta {
+        slug: "downtempo",
+        station_name: "TIMBERLINE // MIST RELAY",
+        default_bpm: 92,
+        default_key: "D dorian",
+    },
+    GenreMeta {
+        slug: "afrobeat",
+        station_name: "RED DUST // COURTYARD PULSE",
+        default_bpm: 114,
+        default_key: "C mixolydian",
+    },
+    GenreMeta {
+        slug: "berlin-techno",
+        station_name: "BUNKER 04 // BERLIN DUST",
+        default_bpm: 134,
+        default_key: "F minor",
+    },
+    GenreMeta {
+        slug: "minimal-techno",
+        station_name: "CLEAN ROOM // SECTOR 07",
+        default_bpm: 126,
+        default_key: "A minor",
+    },
+    GenreMeta {
+        slug: "dub-techno",
+        station_name: "SUB-BASEMENT // DUB ECHO",
+        default_bpm: 118,
+        default_key: "F minor",
+    },
+    GenreMeta {
+        slug: "acid-house",
+        station_name: "ACID REACTOR // 303 SECTOR",
+        default_bpm: 128,
+        default_key: "E phrygian",
+    },
+    GenreMeta {
+        slug: "house",
+        station_name: "SOLAR ROOFTOP // WAREHOUSE",
+        default_bpm: 122,
+        default_key: "C major",
+    },
+    GenreMeta {
+        slug: "deep-house",
+        station_name: "VELVET CELLAR // DEEP RELAY",
+        default_bpm: 120,
+        default_key: "D dorian",
+    },
+    GenreMeta {
+        slug: "melodic-techno",
+        station_name: "HORIZON RELAY // VIOLET BAND",
+        default_bpm: 126,
+        default_key: "A minor",
+    },
+    GenreMeta {
+        slug: "synthwave",
+        station_name: "NEON WASTELAND // OUTRUN 84",
+        default_bpm: 112,
+        default_key: "A minor",
+    },
+    GenreMeta {
+        slug: "vaporwave",
+        station_name: "PLAZA ATRIUM // VHS DREAM",
+        default_bpm: 84,
+        default_key: "Eb major",
+    },
+    GenreMeta {
+        slug: "shoegaze",
+        station_name: "CLOUD DECK // HAZE WALL",
+        default_bpm: 110,
+        default_key: "F lydian",
+    },
+    GenreMeta {
+        slug: "post-rock",
+        station_name: "WATCHTOWER // WIDE HORIZON",
+        default_bpm: 98,
+        default_key: "D minor",
+    },
+    GenreMeta {
+        slug: "rock",
+        station_name: "IRON BRIDGE // GRIT ROCK",
+        default_bpm: 124,
+        default_key: "E minor",
+    },
+    GenreMeta {
+        slug: "trap",
+        station_name: "CONCRETE SUB // 808 TRAP",
+        default_bpm: 140,
+        default_key: "G minor",
+    },
+    GenreMeta {
+        slug: "dubstep",
+        station_name: "FAULTLINE // WOBBLE DUB",
+        default_bpm: 140,
+        default_key: "A minor pentatonic",
+    },
+    GenreMeta {
+        slug: "drum-and-bass",
+        station_name: "SOLAR FLARE // BREAKCORE DNB",
+        default_bpm: 172,
+        default_key: "D minor",
+    },
+    GenreMeta {
+        slug: "liquid-dnb",
+        station_name: "OVERPASS // LIQUID RELAY",
+        default_bpm: 170,
+        default_key: "F lydian",
+    },
+];
+
+fn genre_meta_by_slug(slug: &str) -> &'static GenreMeta {
+    GENRE_CATALOG
+        .iter()
+        .find(|g| g.slug == slug)
+        .unwrap_or(&GENRE_CATALOG[12])
+}
+
 /// Deterministic zero-LLM fallback Auto-DJ directive so autonomous radio shifting works
 /// seamlessly even before `llama-server` is started. Clearly labeled `[LOCAL HEURISTIC]`.
 pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective {
@@ -452,18 +651,18 @@ pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective
     h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;
 
-    // Pick a station distinct from the current frequency
-    let len = RADIO_STATIONS.len();
+    let (current_genre, _, _) = crate::engine::generator::station_for_frequency(current_mhz);
+    let len = GENRE_CATALOG.len();
     let mut idx = (h as usize) % len;
-    if (RADIO_STATIONS[idx].frequency_mhz - current_mhz).abs() < 0.5 {
+    if GENRE_CATALOG[idx].slug == current_genre.as_str() {
         idx = (idx + 3) % len;
     }
-    let st = &RADIO_STATIONS[idx];
+    let st = &GENRE_CATALOG[idx];
 
     let transmissions = [
-        "Solar capacitor charged. Sweeping dial to salvage repeater.",
+        "Solar capacitor charged. Drifting into a fresh salvage transmission.",
         "Ionosphere clearing over Sector 04. Locking new carrier.",
-        "Dust storm interference detected — shifting frequency band.",
+        "Dust storm interference detected — shifting mood across the relay.",
         "Emergency tape deck engaged. Signal stabilized on backup relay.",
         "Bunker telemetry nominal. Drifting into midnight broadcast.",
     ];
@@ -477,14 +676,13 @@ pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective
     let delay_mix = (0.22 + ((h >> 52) % 36) as f32 / 100.0).clamp(0.15, 0.65);
     let reverb_mix = (0.20 + ((h >> 56) % 38) as f32 / 100.0).clamp(0.15, 0.65);
     let bpm_offset = ((h % 7) as i16) - 3;
-    let bpm = (st.genre.default_bpm() as i16 + bpm_offset).clamp(55, 180) as u16;
+    let bpm = (st.default_bpm as i16 + bpm_offset).clamp(55, 180) as u16;
 
-    let freq = canonical_frequency_for_genre(st.genre);
     DjDirective {
-        station_name: st.name.to_string(),
-        dj_log: format!("[LOCAL HEURISTIC] {:.1} MHz {} — {msg}", freq, st.name),
-        genre: st.genre.as_str().to_string(),
-        frequency_mhz: freq,
+        station_name: st.station_name.to_string(),
+        dj_log: format!("[LOCAL HEURISTIC] {} — {msg}", st.station_name),
+        genre: st.slug.to_string(),
+        frequency_mhz: None,
         bpm,
         key: st.default_key.to_string(),
         energy,
@@ -503,61 +701,95 @@ pub fn autonomous_fallback_directive(seed: u64, current_mhz: f32) -> DjDirective
 }
 
 /// Prompt-aware offline DJ directive builder so natural-language requests immediately steer
-/// genre, modal scale (`dorian`, `lydian`, `phrygian`, `pentatonic`), mood/filter, space/reverb,
-/// tape warmth, tempo, and muted stems even when `llama-server` is not running.
+/// genre (all 28 canonical slugs), modal scale (`dorian`, `lydian`, `phrygian`, `pentatonic`),
+/// mood/filter, space/reverb, tape warmth, tempo, and muted stems even when `llama-server` is not running.
 pub fn directive_from_prompt(prompt: &str, seed: u64, current_mhz: f32) -> DjDirective {
     let lower = prompt.trim().to_lowercase();
     if lower.is_empty() || lower.starts_with("autonomous 8-bar") {
         return autonomous_fallback_directive(seed, current_mhz);
     }
 
-    // 1. Choose genre/station from prompt, or keep the currently tuned station
-    let explicit_genre = if lower.contains("ambient")
-        || lower.contains("drone")
-        || lower.contains("sleep")
+    // 1. Choose genre from prompt (specific slugs checked before broader families), or keep current
+    let explicit_slug: Option<&'static str> = if lower.contains("dark-ambient")
+        || lower.contains("dark ambient")
     {
-        Some(crate::engine::generator::LiveGenre::Ambient)
-    } else if lower.contains("lofi")
-        || lower.contains("lo-fi")
-        || lower.contains("hip")
-        || lower.contains("chill")
+        Some("dark-ambient")
+    } else if lower.contains("drone") {
+        Some("drone")
+    } else if lower.contains("ambient") || lower.contains("sleep") {
+        Some("ambient")
+    } else if lower.contains("neo-classical")
+        || lower.contains("neoclassical")
+        || lower.contains("neo classical")
     {
-        Some(crate::engine::generator::LiveGenre::LofiHiphop)
-    } else if lower.contains("jazz") || lower.contains("bossa") || lower.contains("sax") {
-        Some(crate::engine::generator::LiveGenre::Jazz)
-    } else if lower.contains("dubstep") {
-        Some(crate::engine::generator::LiveGenre::Dubstep)
-    } else if lower.contains("dub") {
-        Some(crate::engine::generator::LiveGenre::DubTechno)
+        Some("neo-classical")
+    } else if lower.contains("lofi") || lower.contains("lo-fi") || lower.contains("hip") {
+        Some("lofi-hiphop")
     } else if lower.contains("classic")
-        || lower.contains("baroque")
+        || (lower.contains("baroque") && !lower.contains("flute"))
         || lower.contains("chamber")
         || lower.contains("harp")
     {
-        Some(crate::engine::generator::LiveGenre::Classical)
+        Some("classical")
+    } else if lower.contains("bossa") {
+        Some("bossa-nova")
+    } else if lower.contains("soul") || lower.contains("funk") {
+        Some("soul-funk")
+    } else if lower.contains("reggae") {
+        Some("reggae-dub")
+    } else if lower.contains("downtempo")
+        || lower.contains("trip-hop")
+        || lower.contains("triphop")
+        || lower.contains("chill")
+    {
+        Some("downtempo")
+    } else if lower.contains("afrobeat") || lower.contains("afro") {
+        Some("afrobeat")
+    } else if lower.contains("jazz") || lower.contains("sax") {
+        Some("jazz")
+    } else if lower.contains("minimal-techno") || lower.contains("minimal techno") {
+        Some("minimal-techno")
+    } else if lower.contains("dubstep") {
+        Some("dubstep")
+    } else if lower.contains("dub-techno") || lower.contains("dub techno") || lower.contains("dub")
+    {
+        Some("dub-techno")
     } else if lower.contains("melodic") {
-        Some(crate::engine::generator::LiveGenre::MelodicTechno)
-    } else if lower.contains("synthwave") || lower.contains("retro") || lower.contains("80s") {
-        Some(crate::engine::generator::LiveGenre::Synthwave)
+        Some("melodic-techno")
     } else if lower.contains("acid") {
-        Some(crate::engine::generator::LiveGenre::AcidHouse)
+        Some("acid-house")
+    } else if lower.contains("deep-house") || lower.contains("deep house") {
+        Some("deep-house")
     } else if lower.contains("house") {
-        Some(crate::engine::generator::LiveGenre::House)
-    } else if lower.contains("dnb") || lower.contains("drum and bass") || lower.contains("jungle") {
-        Some(crate::engine::generator::LiveGenre::DrumAndBass)
-    } else if lower.contains("trap") {
-        Some(crate::engine::generator::LiveGenre::Trap)
+        Some("house")
+    } else if lower.contains("vaporwave") || lower.contains("vapor") || lower.contains("vhs") {
+        Some("vaporwave")
+    } else if lower.contains("synthwave") || lower.contains("retro") || lower.contains("80s") {
+        Some("synthwave")
+    } else if lower.contains("shoegaze") || lower.contains("gaze") {
+        Some("shoegaze")
+    } else if lower.contains("post-rock") || lower.contains("post rock") {
+        Some("post-rock")
     } else if lower.contains("rock") || lower.contains("indie") {
-        Some(crate::engine::generator::LiveGenre::Rock)
-    } else if lower.contains("techno") {
-        Some(crate::engine::generator::LiveGenre::BerlinTechno)
+        Some("rock")
+    } else if lower.contains("liquid-dnb")
+        || lower.contains("liquid dnb")
+        || lower.contains("liquid")
+    {
+        Some("liquid-dnb")
+    } else if lower.contains("dnb") || lower.contains("drum and bass") || lower.contains("jungle") {
+        Some("drum-and-bass")
+    } else if lower.contains("trap") {
+        Some("trap")
+    } else if lower.contains("techno") || lower.contains("berlin") {
+        Some("berlin-techno")
     } else {
         None
     };
 
     let (current_genre, _, _) = crate::engine::generator::station_for_frequency(current_mhz);
-    let genre = explicit_genre.unwrap_or(current_genre);
-    let st = crate::engine::generator::station_info_for_genre(genre);
+    let slug = explicit_slug.unwrap_or_else(|| current_genre.as_str());
+    let st = genre_meta_by_slug(slug);
 
     // 2. Mood / brightness
     let dark = lower.contains("dark")
@@ -644,12 +876,8 @@ pub fn directive_from_prompt(prompt: &str, seed: u64, current_mhz: f32) -> DjDir
     };
 
     // 5. Tempo feel
-    let mut bpm = i32::from(genre.default_bpm());
-    if lower.contains("slow")
-        || lower.contains("downtempo")
-        || lower.contains("sleep")
-        || lower.contains("meditat")
-    {
+    let mut bpm = i32::from(st.default_bpm);
+    if lower.contains("slow") || lower.contains("sleep") || lower.contains("meditat") {
         bpm -= 14;
         energy = (energy - 0.14).max(0.20);
     } else if lower.contains("fast")
@@ -693,16 +921,15 @@ pub fn directive_from_prompt(prompt: &str, seed: u64, current_mhz: f32) -> DjDir
         muted_roles.push("bass".to_string());
     }
 
-    let freq = canonical_frequency_for_genre(genre);
     let summary_prompt: String = prompt.trim().chars().take(80).collect();
     DjDirective {
-        station_name: st.name.to_string(),
+        station_name: st.station_name.to_string(),
         dj_log: format!(
-            "[LOCAL DJ] {:.1} MHz {} · {} · \"{summary_prompt}\"",
-            freq, st.name, key
+            "[LOCAL DJ] {} · {} · \"{summary_prompt}\"",
+            st.station_name, key
         ),
-        genre: genre.as_str().to_string(),
-        frequency_mhz: freq,
+        genre: st.slug.to_string(),
+        frequency_mhz: None,
         bpm,
         key,
         energy,
@@ -836,14 +1063,42 @@ mod tests {
     }
 
     #[test]
+    fn directive_from_prompt_supports_v2_genres_without_frequency() {
+        for (prompt, expected_genre) in [
+            ("warm bossa nova afternoon", "bossa-nova"),
+            ("salty reggae dub echo", "reggae-dub"),
+            ("funky soul groove", "soul-funk"),
+            ("afrobeat percussion jam", "afrobeat"),
+            ("dreamy shoegaze wall of sound", "shoegaze"),
+            ("faded vaporwave mall cassette", "vaporwave"),
+            ("dark ambient bunker vault", "dark-ambient"),
+            ("liquid dnb rain", "liquid-dnb"),
+            ("deep house midnight", "deep-house"),
+            ("downtempo misty ridge", "downtempo"),
+            ("post-rock horizon swell", "post-rock"),
+            ("neo-classical upright piano", "neo-classical"),
+            ("minimal techno focus", "minimal-techno"),
+            ("steady generator drone", "drone"),
+        ] {
+            let d = directive_from_prompt(prompt, 42, 94.2);
+            assert!(d.validate().is_ok(), "prompt '{prompt}' failed validation");
+            assert_eq!(d.genre, expected_genre, "prompt '{prompt}' genre mismatch");
+            assert!(
+                d.frequency_mhz.is_none(),
+                "v2 directive should omit frequency_mhz"
+            );
+        }
+    }
+
+    #[test]
     fn format_dj_user_prompt_matches_train_format() {
         let formatted = format_dj_user_prompt(
-            "94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog",
+            "berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog",
             "It's 3 AM and I can't sleep",
         );
         assert_eq!(
             formatted,
-            "State: 94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog\nRequest: It's 3 AM and I can't sleep"
+            "State: berlin-techno | 132 BPM | F minor | energy=0.78 | weather=cold-fog\nRequest: It's 3 AM and I can't sleep"
         );
     }
 }

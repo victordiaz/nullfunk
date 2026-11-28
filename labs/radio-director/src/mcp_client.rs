@@ -225,17 +225,6 @@ impl McpAudioClient {
         self.call_tool("set_radio_macros", macros).await
     }
 
-    /// Typed convenience wrapper: tune the FM dial directly.
-    pub async fn tune_radio(&mut self, frequency_mhz: f32, play: Option<bool>) -> Result<Value> {
-        let mut args = json!({
-            "frequency_mhz": frequency_mhz.clamp(87.5, 108.0)
-        });
-        if let Some(p) = play {
-            args["play"] = json!(p);
-        }
-        self.call_tool("tune_radio", args).await
-    }
-
     /// Typed convenience wrapper: trigger an immediate generative transition / mutation.
     pub async fn trigger_transition(&mut self) -> Result<Value> {
         if self.available_tools.contains("trigger_transition") {
