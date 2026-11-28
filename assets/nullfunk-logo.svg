@@ -1,8 +1,298 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="945.75" height="247.18" viewBox="-21.66 226.91 945.75 247.18"><g><g id="component-1" data-component-id="1"><g fill="#000000" stroke="none"><!--hexagonal emblem--><path fill-rule="nonzero" d="M225.9 302.9L226.4 318.6L248.7 318.6L249.9 307.0L304.3 307.3L304.4 388.6L211.2 463.2L122.8 389.6L123.3 307.1L177.3 307.0L178.1 318.6L198.4 318.4L199.0 303.1L225.9 302.9ZM268.6 319.7L250.9 319.5L247.6 335.8L227.1 336.6L225.7 349.3L199.6 349.2L198.5 336.5L182.7 335.8L174.1 319.6L160.8 319.5L160.1 374.7L212.3 420.7L268.8 374.7L268.6 319.7Z" fill="#2b2a2b" /></g></g>
-<g id="component-2" data-component-id="2"><g fill="#000000" stroke="none"><!--letter E--><path fill-rule="nonzero" d="M579.9 309.2L579.7 328.8L640.5 329.3C641.4 337.7 641.2 343.6 640.8 352.0L580.0 352.9L579.6 372.8L641.7 373.7L641.5 398.5L548.4 398.6L548.2 284.2L641.1 284.1L641.2 308.2L579.9 309.2Z" fill="#2a2829" /></g></g>
-<g id="component-3" data-component-id="3"><g fill="#000000" stroke="none"><!--letter A--><path fill-rule="nonzero" d="M750.9 365.9L731.7 398.3L709.9 398.7C708.8 398.7 708.8 397.6 708.8 396.8L708.2 362.1L684.2 362.0L683.5 398.3L658.3 398.7L657.6 377.9L658.3 352.2L702.8 284.2L730.6 284.5L772.7 349.8C775.3 354.0 773.6 371.8 773.5 377.6L756.9 377.7L750.9 365.9ZM717.4 304.7L709.9 315.4L696.3 337.2L695.8 339.3L732.0 339.5L738.7 338.6L717.4 304.7Z" fill="#2a2929" /></g></g>
-<g id="component-4" data-component-id="4"><g fill="#000000" stroke="none"><!--letter N--><path fill-rule="nonzero" d="M838.4 284.1L872.0 284.4L913.2 323.7L913.0 398.3L888.7 398.6L887.9 332.4L866.1 311.6L864.7 398.4L838.8 398.5L838.4 284.1Z" fill="#2b2a2b" /></g></g>
-<g id="component-5" data-component-id="5"><g fill="#000000" stroke="none"><!--hexagonal emblem--><path fill-rule="nonzero" d="M300.8 303.5L248.8 304.2L213.0 276.3L177.6 304.2L125.5 303.9L212.0 238.1L300.8 303.5Z" fill="#2a292a" /></g></g>
-<g id="component-6" data-component-id="6"><g fill="#000000" stroke="none"><!--letter I--><path fill-rule="nonzero" d="M820.8 284.1L821.1 398.4L792.5 398.5L792.2 284.2L820.8 284.1Z" fill="#2a2929" /></g></g>
-<g id="component-7" data-component-id="7"><g fill="#000000" stroke="none"><!--hexagonal emblem--><path fill-rule="nonzero" d="M227.1 373.6L248.3 374.3C248.7 383.0 252.3 390.9 241.9 391.7L227.3 392.1L226.2 406.2L199.5 406.3L198.5 391.9L179.1 390.3L178.8 374.8L198.8 373.6L199.6 362.1L226.3 362.2L227.1 373.6Z" fill="#2a292a" /></g></g>
-</g><g fill="#ffffff" stroke="#ffffff" opacity="0.85" stroke-linecap="round" stroke-linejoin="miter"><g fill="none" stroke-width="1.79"><path d="M100.02 324.35L127.5 324.5" /><path d="M542.43 330.36L552.5 330.5" /><path d="M714.48 425.25L714.5 394.5" /><path d="M855.42 425.25L855.5 393.5" /><path d="M786.07 268.42L796.5 288.5" /></g><g stroke="none"><circle cx="127.5" cy="324.5" r="1.97" /><circle cx="552.5" cy="330.5" r="1.97" /><circle cx="714.5" cy="394.5" r="1.97" /><circle cx="855.5" cy="393.5" r="1.97" /><circle cx="796.5" cy="288.5" r="1.97" /></g></g><g fill="none" stroke="#2b2b2b" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="miter"><path d="M100.02 324.35L127.5 324.5" /><path d="M542.43 330.36L552.5 330.5" /><path d="M714.48 425.25L714.5 394.5" /><path d="M855.42 425.25L855.5 393.5" /><path d="M786.07 268.42L796.5 288.5" /></g><g fill="#2b2b2b"><circle cx="127.5" cy="324.5" r="1.36" /><circle cx="552.5" cy="330.5" r="1.36" /><circle cx="714.5" cy="394.5" r="1.36" /><circle cx="855.5" cy="393.5" r="1.36" /><circle cx="796.5" cy="288.5" r="1.36" /></g><g font-family="Saans, Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="400" font-size="12.32" fill="#1d1d1d"><text x="45.22" y="328.67" text-anchor="middle">hexagonal emblem</text><text x="521.23" y="334.68" text-anchor="middle">letter E</text><text x="714.48" y="437.21" text-anchor="middle">letter A</text><text x="855.42" y="437.21" text-anchor="middle">letter N</text><text x="766.94" y="272.74" text-anchor="middle">letter I</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="960" height="300" viewBox="0 0 960 300" role="img" aria-label="NULLFUNK NF-01 — Post-Apocalyptic Autonomous Radio-Synth">
+  <defs>
+    <linearGradient id="bannerBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1C1E1A"/>
+      <stop offset="100%" stop-color="#121311"/>
+    </linearGradient>
+    <linearGradient id="bannerOled" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070807"/>
+      <stop offset="100%" stop-color="#10110D"/>
+    </linearGradient>
+    <filter id="glowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.0" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="bannerClip">
+      <rect x="8" y="8" width="944" height="284" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main industrial enclosure plate -->
+  <rect x="8" y="8" width="944" height="284" rx="24" fill="url(#bannerBg)" stroke="#33362E" stroke-width="2.5"/>
+
+  <!-- Left weathered ochre armor edge -->
+  <g clip-path="url(#bannerClip)">
+    <rect x="8" y="8" width="14" height="284" fill="#E5A024"/>
+    <polygon points="8,246 22,232 22,243 8,257" fill="#121311" opacity="0.6"/>
+    <polygon points="8,266 22,252 22,263 8,277" fill="#121311" opacity="0.6"/>
+  </g>
+
+  <!-- Corner bolts -->
+  <g fill="#262922" stroke="#45483F" stroke-width="1.2">
+    <circle cx="932" cy="28" r="5"/><circle cx="932" cy="28" r="1.8" fill="#121311" stroke="none"/>
+    <circle cx="932" cy="272" r="5"/><circle cx="932" cy="272" r="1.8" fill="#121311" stroke="none"/>
+  </g>
+
+  <!-- Embedded COM-UNIT-07 x OP-1 OLED hardware icon -->
+  <svg x="38" y="22" width="256" height="256" viewBox="0 0 512 512" role="img" aria-label="NULLFUNK NF-01 Icon">
+  <defs>
+    <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2B2E29"/>
+      <stop offset="100%" stop-color="#191B18"/>
+    </linearGradient>
+    <linearGradient id="ochreGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E8A938"/>
+      <stop offset="100%" stop-color="#B97D1E"/>
+    </linearGradient>
+    <filter id="oledGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="chassisClip">
+      <rect x="44" y="44" width="424" height="424" rx="58"/>
+    </clipPath>
+    <clipPath id="oledClip">
+      <rect x="86" y="96" width="340" height="222" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <!-- Subtle top antenna stub + side thumbwheel ridges (COM-UNIT-07 silhouette) -->
+  <rect x="372" y="10" width="22" height="46" rx="8" fill="#2A2D27" stroke="#111210" stroke-width="3"/>
+  <rect x="377" y="14" width="12" height="8" rx="2" fill="#E5A024"/>
+  <rect x="464" y="128" width="16" height="62" rx="5" fill="#222420" stroke="#111210" stroke-width="2.5"/>
+  <line x1="466" y1="142" x2="478" y2="142" stroke="#484B42" stroke-width="2"/>
+  <line x1="466" y1="154" x2="478" y2="154" stroke="#484B42" stroke-width="2"/>
+  <line x1="466" y1="166" x2="478" y2="166" stroke="#484B42" stroke-width="2"/>
+  <line x1="466" y1="178" x2="478" y2="178" stroke="#484B42" stroke-width="2"/>
+
+  <!-- Main rugged gunmetal chassis -->
+  <rect x="44" y="44" width="424" height="424" rx="58" fill="url(#bodyGrad)" stroke="#3D4038" stroke-width="4"/>
+
+  <!-- COM-UNIT-07 weathered solar-ochre corner armor bumpers -->
+  <g clip-path="url(#chassisClip)">
+    <!-- Top-right ochre armor -->
+    <path d="M 358 44 L 468 44 L 468 134 L 444 134 L 444 74 L 358 74 Z" fill="url(#ochreGrad)"/>
+    <!-- Bottom-left ochre armor -->
+    <path d="M 44 348 L 72 348 L 72 440 L 178 440 L 178 468 L 44 468 Z" fill="url(#ochreGrad)"/>
+    <!-- Bottom-right ochre foot -->
+    <path d="M 334 440 L 440 440 L 440 378 L 468 378 L 468 468 L 334 468 Z" fill="url(#ochreGrad)"/>
+    <!-- Subtle wear notch lines on armor -->
+    <line x1="44" y1="382" x2="62" y2="374" stroke="#191B18" stroke-width="3" opacity="0.5"/>
+    <line x1="420" y1="44" x2="412" y2="62" stroke="#191B18" stroke-width="3" opacity="0.45"/>
+  </g>
+
+  <!-- Corner recessed hex bolts -->
+  <g fill="#161815" stroke="#4F5349" stroke-width="2">
+    <circle cx="84" cy="74" r="7.5"/><circle cx="84" cy="74" r="2.6" fill="#3D4038" stroke="none"/>
+    <circle cx="428" cy="74" r="7.5"/><circle cx="428" cy="74" r="2.6" fill="#3D4038" stroke="none"/>
+    <circle cx="84" cy="434" r="7.5"/><circle cx="84" cy="434" r="2.6" fill="#3D4038" stroke="none"/>
+    <circle cx="428" cy="434" r="7.5"/><circle cx="428" cy="434" r="2.6" fill="#3D4038" stroke="none"/>
+  </g>
+
+  <!-- Top chassis stencil bar -->
+  <text x="108" y="79" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="15" font-weight="700" letter-spacing="3" fill="#B6B8AC">NF-01 // NULLFUNK</text>
+  <circle cx="340" cy="74" r="5.5" fill="#FF5A1F" filter="url(#oledGlow)"/>
+
+  <!-- Recessed textured OLED bezel -->
+  <rect x="76" y="88" width="360" height="238" rx="22" fill="#121311" stroke="#454840" stroke-width="3"/>
+
+  <!-- PURE BLACK OP-1 OLED DISPLAY -->
+  <rect x="86" y="96" width="340" height="222" rx="16" fill="#050605"/>
+
+  <g clip-path="url(#oledClip)">
+    <!-- Subtle OP-1 hairline coordinate grid -->
+    <g stroke="#181D18" stroke-width="1">
+      <line x1="86" y1="142" x2="426" y2="142"/>
+      <line x1="86" y1="192" x2="426" y2="192"/>
+      <line x1="86" y1="242" x2="426" y2="242"/>
+      <line x1="86" y1="286" x2="426" y2="286"/>
+      <line x1="154" y1="96" x2="154" y2="318"/>
+      <line x1="256" y1="96" x2="256" y2="318"/>
+      <line x1="358" y1="96" x2="358" y2="318"/>
+    </g>
+
+    <!-- Top OLED status strip (OP-1 style thin crisp mono) -->
+    <rect x="100" y="108" width="22" height="22" rx="3" fill="none" stroke="#F2EFE9" stroke-width="1.8"/>
+    <text x="111" y="124" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="14" font-weight="700" fill="#F2EFE9">∞</text>
+    <text x="256" y="124" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="16" font-weight="600" letter-spacing="2" fill="#FFB000" filter="url(#oledGlow)">00.0 MHz</text>
+    <text x="410" y="124" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" letter-spacing="1.5" fill="#4ADE80">LIVE</text>
+
+    <!-- OP-1 Twin Wireframe Tape Reels (endless generative tape!) -->
+    <g>
+      
+      <circle cx="174" cy="192" r="44" fill="none" stroke="#F2EFE9" stroke-width="2.4"/>
+      <circle cx="174" cy="192" r="33" fill="none" stroke="#5A5D54" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <circle cx="174" cy="192" r="13" fill="none" stroke="#F2EFE9" stroke-width="2.2"/>
+      <circle cx="174" cy="192" r="4.2" fill="#E5A024"/>
+      <line x1="187.0" y1="199.5" x2="207.8" y2="211.5" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/><line x1="161.0" y1="199.5" x2="140.2" y2="211.5" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/><line x1="174.0" y1="177.0" x2="174.0" y2="153.0" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/>
+    
+      
+      <circle cx="338" cy="192" r="44" fill="none" stroke="#F2EFE9" stroke-width="2.4"/>
+      <circle cx="338" cy="192" r="33" fill="none" stroke="#5A5D54" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <circle cx="338" cy="192" r="13" fill="none" stroke="#F2EFE9" stroke-width="2.2"/>
+      <circle cx="338" cy="192" r="4.2" fill="#E5A024"/>
+      <line x1="351.0" y1="199.5" x2="371.8" y2="211.5" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/><line x1="325.0" y1="199.5" x2="304.2" y2="211.5" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/><line x1="338.0" y1="177.0" x2="338.0" y2="153.0" stroke="#F2EFE9" stroke-width="2.2" stroke-linecap="round"/>
+    
+      <!-- Tape loop path connecting both reels around bottom rollers -->
+      <path d="M 140 220 L 178 264 L 334 264 L 372 220" fill="none" stroke="#5B8CFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Center transport roller & play head -->
+      <rect x="247" y="255" width="18" height="16" rx="2.5" fill="#050605" stroke="#F2EFE9" stroke-width="2"/>
+      <circle cx="212" cy="264" r="5" fill="#050605" stroke="#5B8CFF" stroke-width="1.8"/>
+      <circle cx="300" cy="264" r="5" fill="#050605" stroke="#5B8CFF" stroke-width="1.8"/>
+    </g>
+
+    <!-- Glowing OP-1 style live generative waveform slicing across the bottom -->
+    <path d="M 96 296 L 122 296 L 136 276 L 152 304 L 172 268 L 194 298 L 216 282 L 236 306 L 256 262 L 278 302 L 302 278 L 324 298 L 348 272 L 368 300 L 386 288 L 416 296"
+          fill="none" stroke="#4ADE80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#oledGlow)"/>
+    <!-- Keyframe modulation nodes on waveform (signature OP-1 op03r.webp look) -->
+    <circle cx="172" cy="268" r="4.5" fill="#050605" stroke="#5B8CFF" stroke-width="2.2"/>
+    <circle cx="256" cy="262" r="5.0" fill="#050605" stroke="#FF5A1F" stroke-width="2.4"/>
+    <circle cx="348" cy="272" r="4.5" fill="#050605" stroke="#FFB000" stroke-width="2.2"/>
+  </g>
+
+  <!-- Bottom hardware deck: 4 OP-1 Field color-coded tactile encoders + circular speaker grille -->
+  <g transform="translate(0, 0)">
+    <!-- 4 OP-1 Field signature encoder knobs (Navy, Ochre, Steel, Safety Orange) -->
+    <g>
+      <circle cx="122" cy="382" r="24" fill="#171916" stroke="#3E4139" stroke-width="2.5"/>
+      <circle cx="122" cy="382" r="13" fill="#3B5B92"/>
+      <line x1="122" y1="369" x2="122" y2="376" stroke="#ECE8DC" stroke-width="2.2" stroke-linecap="round"/>
+
+      <circle cx="192" cy="382" r="24" fill="#171916" stroke="#3E4139" stroke-width="2.5"/>
+      <circle cx="192" cy="382" r="13" fill="#D49538"/>
+      <line x1="192" y1="382" x2="200" y2="374" stroke="#141512" stroke-width="2.2" stroke-linecap="round"/>
+
+      <circle cx="262" cy="382" r="24" fill="#171916" stroke="#3E4139" stroke-width="2.5"/>
+      <circle cx="262" cy="382" r="13" fill="#8D9087"/>
+      <line x1="262" y1="382" x2="254" y2="374" stroke="#141512" stroke-width="2.2" stroke-linecap="round"/>
+
+      <circle cx="332" cy="382" r="24" fill="#171916" stroke="#3E4139" stroke-width="2.5"/>
+      <circle cx="332" cy="382" r="13" fill="#FF5A1F"/>
+      <line x1="332" y1="369" x2="332" y2="376" stroke="#ECE8DC" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Recessed perforated speaker grille (bottom right) -->
+    <rect x="374" y="356" width="60" height="52" rx="10" fill="#232620" stroke="#3E4139" stroke-width="2"/>
+    <circle cx="390.2" cy="364.0" r="2.0" fill="#141512"/>
+    <circle cx="399.4" cy="364.0" r="2.0" fill="#141512"/>
+    <circle cx="408.6" cy="364.0" r="2.0" fill="#141512"/>
+    <circle cx="417.8" cy="364.0" r="2.0" fill="#141512"/>
+    <circle cx="381.0" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="390.2" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="399.4" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="408.6" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="417.8" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="427.0" cy="373.2" r="2.0" fill="#141512"/>
+    <circle cx="381.0" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="390.2" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="399.4" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="408.6" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="417.8" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="427.0" cy="382.4" r="2.0" fill="#141512"/>
+    <circle cx="381.0" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="390.2" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="399.4" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="408.6" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="417.8" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="427.0" cy="391.6" r="2.0" fill="#141512"/>
+    <circle cx="390.2" cy="400.8" r="2.0" fill="#141512"/>
+    <circle cx="399.4" cy="400.8" r="2.0" fill="#141512"/>
+    <circle cx="408.6" cy="400.8" r="2.0" fill="#141512"/>
+    <circle cx="417.8" cy="400.8" r="2.0" fill="#141512"/>
+  </g>
+</svg>
+
+
+  <!-- Hairline Swiss divider -->
+  <line x1="316" y1="36" x2="316" y2="264" stroke="#2D3028" stroke-width="1.5"/>
+
+  <!-- Top telemetry header -->
+  <circle cx="344" cy="54" r="4.2" fill="#FF5A1F" filter="url(#glowSoft)"/>
+  <text x="357" y="58" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="11.5" font-weight="700" letter-spacing="2.2" fill="#A0A396">FIELD UNIT // AUTONOMOUS RADIO-SYNTH</text>
+
+  <!-- 4 OP-1 Field encoder accent dots + NF-01 model stamp -->
+  <g>
+    <circle cx="754" cy="54" r="5" fill="#3B5B92"/>
+    <circle cx="770" cy="54" r="5" fill="#D49538"/>
+    <circle cx="786" cy="54" r="5" fill="#8D9087"/>
+    <circle cx="802" cy="54" r="5" fill="#FF5A1F"/>
+    <rect x="822" y="40" width="90" height="28" rx="5" fill="#E5A024"/>
+    <text x="867" y="59" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="14.5" font-weight="800" letter-spacing="2" fill="#121311">NF-01</text>
+  </g>
+
+  <!-- Main bold geometric wordmark -->
+  <text x="338" y="140" font-family="'Space Grotesk', 'Helvetica Neue', 'Arial Black', Arial, sans-serif" font-size="84" font-weight="900" letter-spacing="5" fill="#F2EFE9">NULL<tspan fill="#E5A024">FUNK</tspan></text>
+
+  <!-- Stencil subtitle -->
+  <text x="342" y="167" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="12.5" font-weight="600" letter-spacing="3.2" fill="#9A9D8F">THE AIRWAVES ARE DEAD. THE RADIO PLAYS ON.</text>
+
+  <!-- Recessed OP-1 / COM-UNIT OLED FM Dial -->
+  <rect x="336" y="184" width="576" height="78" rx="10" fill="url(#bannerOled)" stroke="#31342C" stroke-width="1.5"/>
+
+  <text x="350" y="206" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="14" font-weight="700" letter-spacing="1.4" fill="#FFB000" filter="url(#glowSoft)">SIG: 00%</text>
+  <text x="444" y="206" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="600" letter-spacing="1.8" fill="#B6995C">// ZERO BROADCAST · INFINITE MUSIC</text>
+  <text x="898" y="206" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4" fill="#4ADE80">● ENDLESS</text>
+
+  <g>
+    <line x1="346.0" y1="225" x2="346.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+      <line x1="359.8" y1="233" x2="359.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="373.5" y1="233" x2="373.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="387.2" y1="233" x2="387.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="401.0" y1="230" x2="401.0" y2="238" stroke="#7C8074" stroke-width="1.1"/>
+      <line x1="414.8" y1="233" x2="414.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="428.5" y1="233" x2="428.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="442.2" y1="233" x2="442.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="456.0" y1="225" x2="456.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+      <line x1="469.8" y1="233" x2="469.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="483.5" y1="233" x2="483.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="497.2" y1="233" x2="497.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="511.0" y1="230" x2="511.0" y2="238" stroke="#7C8074" stroke-width="1.1"/>
+      <line x1="524.8" y1="233" x2="524.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="538.5" y1="233" x2="538.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="552.2" y1="233" x2="552.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="566.0" y1="225" x2="566.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+      <line x1="579.8" y1="233" x2="579.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="593.5" y1="233" x2="593.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="607.2" y1="233" x2="607.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="621.0" y1="230" x2="621.0" y2="238" stroke="#7C8074" stroke-width="1.1"/>
+      <line x1="634.8" y1="233" x2="634.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="648.5" y1="233" x2="648.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="662.2" y1="233" x2="662.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="676.0" y1="225" x2="676.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+      <line x1="689.8" y1="233" x2="689.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="703.5" y1="233" x2="703.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="717.2" y1="233" x2="717.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="731.0" y1="230" x2="731.0" y2="238" stroke="#7C8074" stroke-width="1.1"/>
+      <line x1="744.8" y1="233" x2="744.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="758.5" y1="233" x2="758.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="772.2" y1="233" x2="772.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="786.0" y1="225" x2="786.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+      <line x1="799.8" y1="233" x2="799.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="813.5" y1="233" x2="813.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="827.2" y1="233" x2="827.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="841.0" y1="230" x2="841.0" y2="238" stroke="#7C8074" stroke-width="1.1"/>
+      <line x1="854.8" y1="233" x2="854.8" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="868.5" y1="233" x2="868.5" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="882.2" y1="233" x2="882.2" y2="238" stroke="#43463E" stroke-width="1.1"/>
+      <line x1="896.0" y1="225" x2="896.0" y2="238" stroke="#E5A024" stroke-width="1.8"/>
+  </g>
+
+  <!-- Tuning needle -->
+  <rect x="515.1" y="216" width="2.8" height="24" rx="1.4" fill="#FF5A1F"/>
+  <polygon points="511.5,214 521.5,214 516.5,221" fill="#FF5A1F"/>
+
+  <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" font-weight="600" fill="#7D8073">
+    <text x="346" y="252" text-anchor="middle">88</text>
+    <text x="456" y="252" text-anchor="middle">92</text>
+    <text x="566" y="252" text-anchor="middle">96</text>
+    <text x="676" y="252" text-anchor="middle">100</text>
+    <text x="786" y="252" text-anchor="middle">104</text>
+    <text x="896" y="252" text-anchor="middle">108</text>
+  </g>
+</svg>
