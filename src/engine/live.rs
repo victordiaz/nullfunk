@@ -190,7 +190,7 @@ impl LiveTrack {
         let mut drum_kit = HashMap::new();
         if matches!(patch, SynthPatch::Drums) {
             let s = style.to_lowercase();
-            if s.contains("lofi") || s.contains("lo-fi") {
+            if s.contains("lofi") || s.contains("lo-fi") || s.contains("jazz") {
                 drum_kit.insert(35, "kick-lofi".to_string());
                 drum_kit.insert(36, "kick-lofi".to_string());
                 drum_kit.insert(37, "rimshot".to_string());
@@ -200,7 +200,8 @@ impl LiveTrack {
                 drum_kit.insert(42, "hat-lofi".to_string());
                 drum_kit.insert(44, "hat-lofi".to_string());
                 drum_kit.insert(46, "hat-open".to_string());
-            } else if s.contains("synth") || s.contains("wave") {
+                drum_kit.insert(51, "ride-909".to_string());
+            } else if s.contains("synth") || s.contains("wave") || s.contains("rock") {
                 drum_kit.insert(35, "kick-linn".to_string());
                 drum_kit.insert(36, "kick-linn".to_string());
                 drum_kit.insert(37, "rimshot".to_string());
@@ -210,9 +211,14 @@ impl LiveTrack {
                 drum_kit.insert(42, "hat-closed".to_string());
                 drum_kit.insert(44, "hat-closed".to_string());
                 drum_kit.insert(46, "hat-open".to_string());
-            } else if s.contains("dnb") || s.contains("drum") {
+                drum_kit.insert(51, "ride-909".to_string());
+            } else if s.contains("dnb")
+                || s.contains("drum")
+                || s.contains("dubstep")
+                || s.contains("trap")
+            {
                 drum_kit.insert(35, "kick-808".to_string());
-                drum_kit.insert(36, "kick-909-punch".to_string());
+                drum_kit.insert(36, "kick-808".to_string());
                 drum_kit.insert(37, "rimshot".to_string());
                 drum_kit.insert(38, "snare-909".to_string());
                 drum_kit.insert(39, "clap-808".to_string());
@@ -234,14 +240,19 @@ impl LiveTrack {
             }
         }
 
+        let sc_mult = if LiveGenre::parse(style).uses_club_sidechain() {
+            1.0
+        } else {
+            0.0
+        };
         let (volume, cutoff, reso, delay_send, reverb_send, sidechain) = match &patch {
             SynthPatch::Drums => (0.95, 16_500.0, 0.08, 0.04, 0.14, 0.0),
-            SynthPatch::AcidBass => (0.82, 2_200.0, 0.35, 0.06, 0.05, 0.38),
-            SynthPatch::SuperSaw => (0.64, 4_200.0, 0.22, 0.28, 0.30, 0.25),
-            SynthPatch::WarmPad => (0.58, 2_400.0, 0.14, 0.24, 0.48, 0.42),
-            SynthPatch::ElectricPiano => (0.72, 6_500.0, 0.10, 0.20, 0.34, 0.20),
-            SynthPatch::FmBell => (0.68, 7_500.0, 0.12, 0.32, 0.36, 0.15),
-            SynthPatch::Sampler { .. } => (0.80, 3_600.0, 0.22, 0.45, 0.40, 0.28),
+            SynthPatch::AcidBass => (0.82, 2_200.0, 0.35, 0.06, 0.05, 0.38 * sc_mult),
+            SynthPatch::SuperSaw => (0.64, 4_200.0, 0.22, 0.28, 0.30, 0.25 * sc_mult),
+            SynthPatch::WarmPad => (0.58, 2_400.0, 0.14, 0.24, 0.48, 0.42 * sc_mult),
+            SynthPatch::ElectricPiano => (0.72, 6_500.0, 0.10, 0.20, 0.34, 0.20 * sc_mult),
+            SynthPatch::FmBell => (0.68, 7_500.0, 0.12, 0.32, 0.36, 0.15 * sc_mult),
+            SynthPatch::Sampler { .. } => (0.80, 3_600.0, 0.22, 0.45, 0.40, 0.28 * sc_mult),
         };
 
         Self {

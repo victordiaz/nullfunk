@@ -736,11 +736,11 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "generate_genre_jam",
-            "description": "Instantly generate and launch a fresh 4-track offline jam in a chosen genre and musical key (berlin-techno, acid-house, melodic-techno, dub-techno, lofi-hiphop, synthwave, drum-and-bass).",
+            "description": "Instantly generate and launch a fresh 4-track offline jam in a chosen genre and musical key (14 genres including techno, lofi, dubstep, trap, house, dnb, synthwave, rock, jazz, classical, ambient).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "lofi-hiphop", "synthwave", "drum-and-bass"] },
+                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "house", "lofi-hiphop", "dubstep", "trap", "drum-and-bass", "synthwave", "rock", "jazz", "classical", "ambient"] },
                     "key": { "type": "string", "default": "F minor" },
                     "seed": { "type": "integer", "default": 1 },
                     "play": { "type": "boolean", "default": true }
@@ -753,7 +753,7 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "lofi-hiphop", "synthwave", "drum-and-bass"] },
+                    "genre": { "type": "string", "enum": ["berlin-techno", "acid-house", "melodic-techno", "dub-techno", "house", "lofi-hiphop", "dubstep", "trap", "drum-and-bass", "synthwave", "rock", "jazz", "classical", "ambient"] },
                     "role": { "type": "string", "enum": ["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"] },
                     "key": { "type": "string" },
                     "seed": { "type": "integer", "default": 7 },
