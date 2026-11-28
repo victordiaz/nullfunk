@@ -1355,142 +1355,121 @@ impl NullfunkApp {
 
         ui.add_space(14.0);
 
-        // --- BOTTOM TACTILE STATION PRESETS & TRANSPORT DECK (matches ui-radio-faceplate.svg lines 158-193) ---
+        // --- BOTTOM TACTILE 28-GENRE MATRIX & TRANSPORT DECK (frequency-free v2) ---
         ui.horizontal(|ui| {
-            let gap = 8.0;
+            let gap = 6.0;
             ui.spacing_mut().item_spacing.x = gap;
 
-            #[allow(clippy::type_complexity)]
-            let stations: &[(LiveGenre, &str, f32, f32, f32, f32, f32, f32)] = &[
-                // (genre, short_name, energy, rain, vinyl, tape, cutoff_hz, rev)
-                (
-                    LiveGenre::Ambient,
-                    "ASHES",
-                    0.36,
-                    0.42,
-                    0.20,
-                    0.16,
-                    4_800.0,
-                    0.52,
-                ),
-                (
-                    LiveGenre::Classical,
-                    "VAULT",
-                    0.44,
-                    0.22,
-                    0.18,
-                    0.12,
-                    6_400.0,
-                    0.46,
-                ),
-                (
-                    LiveGenre::LofiHiphop,
-                    "LO-FI",
-                    0.52,
-                    0.30,
-                    0.26,
-                    0.16,
-                    6_200.0,
-                    0.36,
-                ),
-                (
-                    LiveGenre::Jazz,
-                    "JAZZ",
-                    0.54,
-                    0.20,
-                    0.22,
-                    0.14,
-                    7_200.0,
-                    0.32,
-                ),
-                (
-                    LiveGenre::DubTechno,
-                    "DUB",
-                    0.58,
-                    0.24,
-                    0.16,
-                    0.14,
-                    5_800.0,
-                    0.42,
-                ),
-                (
-                    LiveGenre::BerlinTechno,
-                    "TECHNO",
-                    0.72,
-                    0.08,
-                    0.06,
-                    0.08,
-                    8_400.0,
-                    0.26,
-                ),
-                (
-                    LiveGenre::House,
-                    "HOUSE",
-                    0.66,
-                    0.14,
-                    0.12,
-                    0.10,
-                    7_800.0,
-                    0.28,
-                ),
-                (
-                    LiveGenre::Synthwave,
-                    "SYNTH",
-                    0.66,
-                    0.12,
-                    0.12,
-                    0.16,
-                    7_600.0,
-                    0.34,
-                ),
-            ];
-            let t_btn_w = ((total_w * 0.285 - 2.0 * gap) / 3.0).clamp(92.0, 156.0);
-            let btn_w = ((total_w - 3.0 * t_btn_w - 10.0 * gap) / 8.0).max(64.0);
+            let t_btn_w = ((total_w * 0.25 - 2.0 * gap) / 3.0).clamp(86.0, 140.0);
+            let grid_w = (total_w - 3.0 * t_btn_w - 4.0 * gap).max(320.0);
+            let cols = 7usize;
+            let pill_w = ((grid_w - (cols as f32 - 1.0) * 4.0) / cols as f32).max(52.0);
+            let pill_h = 22.0_f32;
 
-            for &(genre, name, energy, rain, vinyl, tape, cutoff, rev) in stations {
-                let mhz = frequency_for_genre(genre);
-                let f_txt = format!("{mhz:.1}");
-                let active = (snap.radio.frequency_mhz - mhz).abs() < 0.25;
-                let (rect, resp) =
-                    ui.allocate_exact_size(Vec2::new(btn_w, btn_h), egui::Sense::click());
-                let p = ui.painter();
-                let bg = if active {
-                    OCHRE_GOLD
-                } else if resp.hovered() {
-                    Color32::from_rgb(0x28, 0x2B, 0x24)
-                } else {
-                    Color32::from_rgb(0x1E, 0x20, 0x1B)
-                };
-                let stroke = if active {
-                    AMBER_OLED
-                } else {
-                    Color32::from_rgb(0x36, 0x39, 0x31)
-                };
-                p.rect_filled(rect, CornerRadius::same(8), bg);
-                p.rect_stroke(
-                    rect,
-                    CornerRadius::same(8),
-                    Stroke::new(1.5_f32, stroke),
-                    egui::StrokeKind::Inside,
-                );
-                p.text(
-                    Pos2::new(rect.center().x, rect.top() + btn_h * 0.34),
-                    egui::Align2::CENTER_CENTER,
-                    &f_txt,
-                    egui::FontId::monospace(13.0),
-                    if active { Color32::BLACK } else { TEXT_LIGHT },
-                );
-                p.text(
-                    Pos2::new(rect.center().x, rect.top() + btn_h * 0.68),
-                    egui::Align2::CENTER_CENTER,
-                    name,
-                    egui::FontId::monospace(10.0),
-                    if active { Color32::BLACK } else { TEXT_MUTED },
-                );
-                if resp.clicked() {
-                    self.tune_station_preset(mhz, energy, rain, vinyl, tape, cutoff, rev);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for row in LiveGenre::ALL.chunks(cols) {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for &genre in row {
+                            let active = snap.radio.current_genre == genre;
+                            let label = match genre {
+                                LiveGenre::Ambient => "AMBIENT",
+                                LiveGenre::DarkAmbient => "DARK AMB",
+                                LiveGenre::Drone => "DRONE",
+                                LiveGenre::Classical => "CLASSICAL",
+                                LiveGenre::NeoClassical => "NEO-CL",
+                                LiveGenre::LofiHiphop => "LO-FI",
+                                LiveGenre::Jazz => "JAZZ",
+                                LiveGenre::BossaNova => "BOSSA",
+                                LiveGenre::SoulFunk => "SOUL FUNK",
+                                LiveGenre::ReggaeDub => "REGGAE",
+                                LiveGenre::Downtempo => "DOWNTMP",
+                                LiveGenre::Afrobeat => "AFROBEAT",
+                                LiveGenre::BerlinTechno => "TECHNO",
+                                LiveGenre::MinimalTechno => "MINIMAL",
+                                LiveGenre::DubTechno => "DUB TECH",
+                                LiveGenre::AcidHouse => "ACID 303",
+                                LiveGenre::House => "HOUSE",
+                                LiveGenre::DeepHouse => "DEEP HS",
+                                LiveGenre::MelodicTechno => "MELODIC",
+                                LiveGenre::Synthwave => "SYNTHWV",
+                                LiveGenre::Vaporwave => "VAPORWV",
+                                LiveGenre::Shoegaze => "SHOEGAZE",
+                                LiveGenre::PostRock => "POST-RCK",
+                                LiveGenre::Rock => "ROCK",
+                                LiveGenre::Trap => "TRAP",
+                                LiveGenre::Dubstep => "DUBSTEP",
+                                LiveGenre::DrumAndBass => "D&B",
+                                LiveGenre::LiquidDnb => "LIQ D&B",
+                            };
+                            let (rect, resp) = ui.allocate_exact_size(
+                                Vec2::new(pill_w, pill_h),
+                                egui::Sense::click(),
+                            );
+                            let p = ui.painter();
+                            let bg = if active {
+                                OCHRE_GOLD
+                            } else if resp.hovered() {
+                                Color32::from_rgb(0x28, 0x2B, 0x24)
+                            } else {
+                                Color32::from_rgb(0x1E, 0x20, 0x1B)
+                            };
+                            let stroke = if active {
+                                AMBER_OLED
+                            } else {
+                                Color32::from_rgb(0x36, 0x39, 0x31)
+                            };
+                            p.rect_filled(rect, CornerRadius::same(5), bg);
+                            p.rect_stroke(
+                                rect,
+                                CornerRadius::same(5),
+                                Stroke::new(1.2_f32, stroke),
+                                egui::StrokeKind::Inside,
+                            );
+                            p.text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                label,
+                                egui::FontId::monospace(9.5),
+                                if active { Color32::BLACK } else { TEXT_LIGHT },
+                            );
+                            if resp.clicked() {
+                                let mhz = frequency_for_genre(genre);
+                                let (energy, rain, vinyl, tape, cutoff, rev) = match genre {
+                                    LiveGenre::Ambient
+                                    | LiveGenre::DarkAmbient
+                                    | LiveGenre::Drone => (0.32, 0.36, 0.18, 0.24, 4_200.0, 0.62),
+                                    LiveGenre::Classical | LiveGenre::NeoClassical => {
+                                        (0.42, 0.20, 0.16, 0.16, 6_400.0, 0.50)
+                                    }
+                                    LiveGenre::LofiHiphop
+                                    | LiveGenre::Downtempo
+                                    | LiveGenre::Vaporwave => {
+                                        (0.48, 0.28, 0.24, 0.34, 5_400.0, 0.44)
+                                    }
+                                    LiveGenre::Jazz
+                                    | LiveGenre::BossaNova
+                                    | LiveGenre::SoulFunk
+                                    | LiveGenre::Afrobeat => {
+                                        (0.58, 0.14, 0.18, 0.14, 7_600.0, 0.34)
+                                    }
+                                    LiveGenre::ReggaeDub
+                                    | LiveGenre::DubTechno
+                                    | LiveGenre::Shoegaze
+                                    | LiveGenre::PostRock => {
+                                        (0.58, 0.20, 0.14, 0.20, 5_800.0, 0.52)
+                                    }
+                                    _ => (0.74, 0.08, 0.06, 0.10, 8_400.0, 0.28),
+                                };
+                                self.tune_station_preset(
+                                    mhz, energy, rain, vinyl, tape, cutoff, rev,
+                                );
+                            }
+                        }
+                    });
                 }
-            }
+            });
 
             // Right 3 big tactile transport buttons: PLAY/STOP, AUTO-DJ SHIFT, MUTATE
             let play_fill = if snap.transport.playing {
@@ -2585,43 +2564,50 @@ fn draw_faceplate_oled(
         Stroke::new(1.0_f32, OLED_GRID),
     );
 
-    // --- SECTION 1: Frequency, Station & 6-Bar Signal Meter ---
-    p.text(
-        Pos2::new(rect.left() + 20.0, rect.top() + 16.0),
+    // --- SECTION 1: Active Genre, Station & 6-Bar Signal Meter (frequency-free v2) ---
+    let genre_clip = Rect::from_min_max(
+        Pos2::new(rect.left() + 14.0, rect.top() + 8.0),
+        Pos2::new(rect.left() + 250.0, y1 - 4.0),
+    );
+    let gp = p.with_clip_rect(genre_clip);
+    gp.text(
+        Pos2::new(rect.left() + 18.0, rect.top() + 14.0),
         egui::Align2::LEFT_TOP,
-        format!("{:5.1}", snap.radio.frequency_mhz),
-        egui::FontId::monospace(36.0),
+        snap.radio.current_genre.display_name().to_uppercase(),
+        egui::FontId::monospace(20.0),
         AMBER_OLED,
     );
-    p.text(
-        Pos2::new(rect.left() + 136.0, rect.top() + 34.0),
+    gp.text(
+        Pos2::new(rect.left() + 18.0, rect.top() + 40.0),
         egui::Align2::LEFT_TOP,
-        "MHz",
-        egui::FontId::monospace(14.0),
+        format!(
+            "{:.0} BPM · {}",
+            snap.transport.bpm,
+            snap.radio.current_key.to_uppercase()
+        ),
+        egui::FontId::monospace(12.0),
         Color32::from_rgb(0xB8, 0x8E, 0x3C),
     );
     // Clip station title & metadata cleanly away from the 6-bar signal meter
     let meta_clip = Rect::from_min_max(
-        Pos2::new(rect.left() + 188.0, rect.top() + 6.0),
+        Pos2::new(rect.left() + 256.0, rect.top() + 6.0),
         Pos2::new(rect.right() - 106.0, y1 - 4.0),
     );
     let mp = p.with_clip_rect(meta_clip);
     mp.text(
-        Pos2::new(rect.left() + 190.0, rect.top() + 18.0),
+        Pos2::new(rect.left() + 258.0, rect.top() + 18.0),
         egui::Align2::LEFT_TOP,
         &snap.radio.station_name,
-        egui::FontId::monospace(13.5),
+        egui::FontId::monospace(13.0),
         BONE_WHITE,
     );
     mp.text(
-        Pos2::new(rect.left() + 190.0, rect.top() + 39.0),
+        Pos2::new(rect.left() + 258.0, rect.top() + 39.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "{} · {:.0} BPM · {} · {}",
-            snap.radio.current_genre.as_str().to_uppercase(),
-            snap.transport.bpm,
-            snap.radio.current_key.to_uppercase(),
-            snap.radio.section_name
+            "SECTION: {} · ENERGY {:.0}%",
+            snap.radio.section_name,
+            snap.radio.energy * 100.0
         ),
         egui::FontId::monospace(10.5),
         OP1_BLUE,
