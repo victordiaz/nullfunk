@@ -6,6 +6,7 @@ mod integrations;
 mod llm;
 mod mcp;
 mod schema;
+#[cfg(feature = "gui")]
 mod ui;
 
 use anyhow::{Context, Result, bail};
@@ -128,11 +129,14 @@ enum Commands {
         #[arg(long)]
         midi_port: Option<String>,
     },
-    /// Launch NULLFUNK NF-01 in endless autonomous radio mode (alias for `gui` with optional --freq)
+    /// Launch NULLFUNK NF-01 in endless autonomous radio mode (GUI by default, or --headless for terminal/daemon playback)
     Radio {
-        /// Starting FM frequency (87.5..=108.0 MHz; default 90.9 MHz SPREE RAIN LO-FI)
-        #[arg(long, default_value_t = 90.9)]
+        /// Starting FM frequency (87.5..=108.0 MHz; default 91.3 MHz RUSTY TAPE // LO-FI SHELTER)
+        #[arg(long, default_value_t = 91.3)]
         freq: f32,
+        /// Run completely headless in the terminal without loading any GUI/display server
+        #[arg(long, default_value_t = false)]
+        headless: bool,
         /// Create a virtual MIDI input port so external controllers/DAWs can jam live
         #[arg(long, default_value_t = false)]
         virtual_midi: bool,
@@ -298,22 +302,40 @@ async fn main() -> Result<()> {
             virtual_midi,
             midi_port,
         } => {
-            let rt_handle = tokio::runtime::Handle::current();
-            ui::run_gui(&style, freq, virtual_midi, midi_port.as_deref(), rt_handle)?;
+            #[cfg(feature = "gui")]
+            {
+                let rt_handle = tokio::runtime::Handle::current();
+                ui::run_gui(&style, freq, virtual_midi, midi_port.as_deref(), rt_handle)?;
+            }
+            #[cfg(not(feature = "gui"))]
+            {
+                let _ = (style, freq, virtual_midi, midi_port);
+                bail!(
+                    "GUI feature is disabled (compiled with --no-default-features). Use 'mcp', 'live', 'radio --headless', or rebuild with '--features gui'."
+                );
+            }
         }
         Commands::Radio {
             freq,
+            headless,
             virtual_midi,
             midi_port,
         } => {
-            let rt_handle = tokio::runtime::Handle::current();
-            ui::run_gui(
-                "berlin-techno",
-                Some(freq),
-                virtual_midi,
-                midi_port.as_deref(),
-                rt_handle,
-            )?;
+            if headless || !cfg!(feature = "gui") {
+                run_headless_radio(freq, true, virtual_midi, midi_port.as_deref()).await?;
+            } else {
+                #[cfg(feature = "gui")]
+                {
+                    let rt_handle = tokio::runtime::Handle::current();
+                    ui::run_gui(
+                        "lofi-hiphop",
+                        Some(freq),
+                        virtual_midi,
+                        midi_port.as_deref(),
+                        rt_handle,
+                    )?;
+                }
+            }
         }
         Commands::Dj {
             prompt,
@@ -338,6 +360,42 @@ async fn main() -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+async fn run_headless_radio(
+    freq: f32,
+    endless: bool,
+    virtual_midi: bool,
+    midi_port: Option<&str>,
+) -> Result<()> {
+    let engine = LiveEngine::start(true);
+    let mut midi = MidiController::new();
+    let _ = engine.set_endless_params(Some(endless), None, None, None, None)?;
+    engine.tune_frequency(freq)?;
+    engine.set_playing(true)?;
+
+    if let Some(port) = midi_port {
+        let connected = midi.connect_port(port, Arc::clone(&engine.state))?;
+        println!("MIDI input connected: {connected}");
+    } else if virtual_midi {
+        let created = midi.create_virtual_port("NULLFUNK NF-01", Arc::clone(&engine.state))?;
+        println!("Virtual MIDI input ready: {created}");
+    }
+
+    let radio = engine.radio_snapshot()?;
+    println!(
+        "NULLFUNK NF-01 HEADLESS RADIO: {:.1} MHz · {} ({}, {}, endless={}) — audio_active={}. Press Ctrl+C to stop.",
+        radio.frequency_mhz,
+        radio.station_name,
+        radio.current_genre.display_name(),
+        radio.current_key,
+        radio.endless_mode,
+        engine.audio_active()
+    );
+    tokio::signal::ctrl_c().await?;
+    engine.set_playing(false)?;
+    println!("\nTransmission ended.");
     Ok(())
 }
 

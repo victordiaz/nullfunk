@@ -11,22 +11,49 @@ This crate is the **100% offline, pure safe Rust (`#![forbid(unsafe_code)]`) rea
 ```bash
 cd labs/audio-engine
 
-# Launch the interactive NF-01 hardware radio GUI (starts on 90.9 MHz SPREE RAIN LO-FI)
+# Launch the interactive NF-01 hardware radio GUI (starts on 91.3 MHz RUSTY TAPE // LO-FI SHELTER)
 cargo run -- radio
+
+# Run headless endless radio in the terminal (no GUI loaded)
+cargo run -- radio --headless --freq 91.3
+
+# Run the headless MCP stdio server for LLM / AI DJ control (never loads GUI)
+cargo run -- mcp
+
+# Compile & run a 100% GUI-free binary (zero eframe/egui/Wayland/X11 dependencies!)
+cargo build --no-default-features
+cargo run --no-default-features -- mcp
+cargo run --no-default-features -- radio --headless
 
 # Export an offline deterministic demo (.json + .mid + .wav)
 cargo run -- demo --style berlin-techno --out output/smoke
 
-# Run the MCP stdio server for LLM / AI DJ control
-cargo run -- mcp
-
-# Run formatting, strict lints, and all 36 unit/integration tests
+# Run formatting, strict lints, and all unit/integration tests
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
 > **GUI Shortcuts**: Press **`1`** (`01 FACEPLATE`), **`2`** (`02 DJ CONSOLE`), or **`3`** (`03 JAM & STEPS`) anytime you aren't typing in a prompt box.
+
+---
+
+## Headless & MCP Server Mode (Zero GUI)
+
+The audio engine supports **two levels of headless operation** so AI agents (`labs/radio-director`), MCP clients, containers, and servers can run it with zero display dependencies:
+
+1. **Runtime Headless (default build)**:
+   - `cargo run -- mcp` — launches the JSON-RPC 2.0 MCP stdio server with live `cpal` audio (never initializes `eframe`/`egui` or opens a window). Pass `--no-audio` for pure headless CI/testing.
+   - `cargo run -- radio --headless [--freq 91.3]` — runs the endless autonomous radio directly in the terminal (`Ctrl+C` to stop) without loading any GUI.
+   - `cargo run -- live --style lofi-hiphop` — headless terminal jam session with optional `--virtual-midi` or `--midi-port`.
+2. **Compile-Time Headless (`--no-default-features`)**:
+   - The `gui` Cargo feature (`eframe` / `egui` / Wayland / X11 / OpenGL) is optional and enabled by default (`default = ["gui"]`).
+   - Build a lean headless-only binary with:
+     ```bash
+     cargo build --release --no-default-features
+     ./target/release/techno-oligarchs mcp
+     ```
+   - Ideal for headless Linux servers, Docker containers, or fast MCP-only builds where no windowing system is installed.
 
 ---
 

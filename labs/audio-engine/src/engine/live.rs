@@ -168,6 +168,7 @@ impl FilterMode {
         }
     }
 
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
     pub fn label(self) -> &'static str {
         match self {
             Self::LowPass => "LP",
