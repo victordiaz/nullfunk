@@ -2942,6 +2942,7 @@ fn extract_3band_energy(wave: &[f32], meter_peak: f32) -> (f32, f32, f32) {
 /// Render a 3D perspective wireframe polyhedron stage inside the main OLED:
 /// - Subtle 3D perspective horizon grid
 /// - Left: Rotating 3D Octahedron / Double-Pyramid pulsing & twisting with LOW / KICK (OP-1 Blue)
+///
 /// Render ONE iconic, CRT-styled 3D audio-extruded wireframe sphere in the NF-01 hardware palette:
 /// - Clean 16x28 spherical quad wireframe (no pinched pole cone, zero background dust noise)
 /// - Dramatic multi-frequency terraced + organic radial displacement driven by LOW, MID, HIGH & live waveform

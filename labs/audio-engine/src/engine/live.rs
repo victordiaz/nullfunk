@@ -3629,7 +3629,24 @@ impl SessionState {
             LiveGenre::Jazz | LiveGenre::LofiHiphop | LiveGenre::DubTechno
         );
 
+        // Pre-render SoundFont2 in 64-frame native blocks (64x faster than 1-frame calls)
+        let mut sf2_buf_l = [0.0f32; 64];
+        let mut sf2_buf_r = [0.0f32; 64];
+        let has_sf2_tracks = self.sf2_engine.is_some()
+            && self
+                .tracks
+                .iter()
+                .any(|t| matches!(t.patch, SynthPatch::SoundFont { .. }));
+
         for frame in 0..frames {
+            if has_sf2_tracks && (frame & 63) == 0 {
+                let chunk = (frames - frame).min(64);
+                if let Some(sf2) = self.sf2_engine.as_mut() {
+                    let (sl, sr_s) = sf2.render_block(chunk, chunk as f32 / sr);
+                    sf2_buf_l[..chunk].copy_from_slice(sl);
+                    sf2_buf_r[..chunk].copy_from_slice(sr_s);
+                }
+            }
             if self.playing {
                 if self.just_started {
                     self.just_started = false;
@@ -3840,10 +3857,10 @@ impl SessionState {
             }
 
             // Mix multi-sampled SoundFont2 acoustic instruments straight into our Radio DSP + studio FX
-            if let Some(sf2) = self.sf2_engine.as_mut() {
-                let (sf_l, sf_r) = sf2.render_block(1, 1.0 / sr);
-                let sl = sf_l[0] * 1.15;
-                let sr_s = sf_r[0] * 1.15;
+            if has_sf2_tracks {
+                let idx64 = frame & 63;
+                let sl = sf2_buf_l[idx64] * 1.15;
+                let sr_s = sf2_buf_r[idx64] * 1.15;
                 master_l += sl;
                 master_r += sr_s;
                 delay_in_l += sl * 0.14;
@@ -5016,28 +5033,16 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
     let channels = default_cfg.channels() as usize;
     let state = Arc::new(Mutex::new(SessionState::new(sample_rate)));
 
-    // Prefer a rock-solid 1024-frame buffer (~21.3ms at 48kHz — zero underruns on PipeWire/ALSA),
-    // falling back cleanly to device default if fixed size is unsupported.
+    // Use device-native BufferSize::Default first (prevents ALSA/PipeWire `POLLERR` XRUN storms
+    // caused by forcing BufferSize::Fixed on pipewire-alsa).
     let base_config: cpal::StreamConfig = default_cfg.clone().into();
-    let mut low_lat_config = base_config.clone();
-    low_lat_config.buffer_size = cpal::BufferSize::Fixed(1024);
-
     let stream = build_stream_with_config(
         &device,
         default_cfg.sample_format(),
-        &low_lat_config,
+        &base_config,
         channels,
         Arc::clone(&state),
-    )
-    .or_else(|_| {
-        build_stream_with_config(
-            &device,
-            default_cfg.sample_format(),
-            &base_config,
-            channels,
-            Arc::clone(&state),
-        )
-    })?;
+    )?;
 
     stream
         .play()
@@ -5052,7 +5057,13 @@ fn build_stream_with_config(
     channels: usize,
     state_cb: Arc<Mutex<SessionState>>,
 ) -> Result<cpal::Stream> {
-    let err_fn = |err| eprintln!("[cpal-audio] stream error: {err}");
+    let err_count = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let err_fn = move |err| {
+        let n = err_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n == 0 || n.is_multiple_of(500) {
+            eprintln!("[cpal-audio] stream error (#{n}): {err}");
+        }
+    };
 
     let stream = match sample_format {
         cpal::SampleFormat::F32 => {
