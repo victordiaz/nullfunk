@@ -1,26 +1,29 @@
 Pull latest `dev` in `techno-oligarchs` and follow `distil/hackathon-guide.md` along with `distil/job_description.json`, `distil/config.yaml`, and `distil/generate_teacher_samples.py`.
 
-1. Generate our own dataset with Gemini (skip Distil `synthgen`):
-   - Run:
-     python3 distil/generate_teacher_samples.py --provider gemini --gemini-model gemini-2.5-flash --count 1650 --workers 10 --resume --out distil/teacher_samples_gemini.jsonl
-   - Validate 100% pass with:
-     python3 distil/generate_teacher_samples.py --validate-only distil/teacher_samples_gemini.jsonl
-   - Split cleanly with zero input overlap into:
-     - distil/dataset/train.jsonl (~1,500 rows)
-     - distil/dataset/test.jsonl (150 rows)
-     - distil/dataset/job_description.json (verbatim copy of distil/job_description.json)
-   - Spot-check 15 test rows (including synesthetic prompts like "salty green" / "spicy berlin", emotional prompts, tactical single-station edits, and AUTO-DJ SHIFT transitions).
+NOTE: This is **NULLFUNK NF-01 v2** — frequency-free **16-field `DjDirective`** (NO `frequency_mhz`!) across **28 rich genres** (`ambient`, `dark-ambient`, `drone`, `classical`, `neo-classical`, `lofi-hiphop`, `jazz`, `bossa-nova`, `soul-funk`, `reggae-dub`, `downtempo`, `afrobeat`, `berlin-techno`, `minimal-techno`, `dub-techno`, `acid-house`, `house`, `deep-house`, `melodic-techno`, `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock`, `trap`, `dubstep`, `drum-and-bass`, `liquid-dnb`).
 
-2. Train on Distil Labs (`distil` CLI):
-   - Upload `distil/dataset/` using the fast settings in `distil/hackathon-guide.md` (`llm_num_parallel_requests: 32`, `batch 4x4`, `lr 2e-4`, `2-3` epochs, judge `zai.glm-5.3-low-thinking`).
-   - Run the teacher baseline eval on `test.jsonl`, then train `Qwen3.5-0.8B` and `Qwen3.5-2B` in parallel on the same dataset.
+1. Generate our v2 dataset with Gemini (skip Distil `synthgen`):
+   - Run:
+     python3 distil/generate_teacher_samples.py --provider gemini --gemini-model gemini-2.5-flash --count 2000 --workers 10 --resume --out distil/teacher_samples_gemini_v2.jsonl
+   - Validate 100% pass & all 28/28 genres covered with:
+     python3 distil/generate_teacher_samples.py --validate-only distil/teacher_samples_gemini_v2.jsonl
+   - Split cleanly with zero input overlap (stratified across all 28 genres) into:
+     - distil/dataset_v2/train.jsonl (~1,800 rows)
+     - distil/dataset_v2/test.jsonl (200 rows)
+     - distil/dataset_v2/job_description.json (verbatim copy of distil/job_description.json)
+   - Spot-check 15 test rows (synesthetic vibes like "salty green" / "spicy berlin" / "fresh and nice" / "foggy pine", emotional scenes, tactical single-station edits, and AUTO-DJ SHIFT transitions; confirm zero `frequency_mhz` and zero DSP jargon).
+
+2. Train v2 on Distil Labs (`distil` CLI):
+   - Upload `distil/dataset_v2/` using the fast settings in `distil/hackathon-guide.md` (`llm_num_parallel_requests: 32`, `batch 4x4`, `lr 2e-4`, `2-3` epochs, judge `zai.glm-5.3-low-thinking`).
+   - Run the teacher baseline eval on `test.jsonl`, then train `Qwen3.5-0.8B` (and optionally `Qwen3.5-2B` in parallel) on the same dataset.
 
 3. Download, quantize & smoke-test locally:
-   - Download the best model, merge using Distil's `merge.py` (Qwen3.5 VL arch), convert to GGUF (`Q8_0` for `0.8B`, `Q4_K_M` for `2B`) at `distil/nullfunk-dj.gguf`.
+   - Download the best model, merge using Distil's `merge.py` (Qwen3.5 VL arch), convert to GGUF (`Q8_0` and `Q4_K_M`) at `distil/nullfunk-dj.gguf`.
    - Serve with:
-     llama-server -m distil/nullfunk-dj.gguf --jinja --port 8080 --chat-template-kwargs '{"enable_thinking": false}'
+     llama-server -m distil/nullfunk-dj.gguf --jinja --host 127.0.0.1 --port 8080 --reasoning off -c 2048
    - Smoke-test via `labs/radio-director`:
      cd labs/radio-director && cargo run -- direct --prompt "salty green" --dry-run
-     cd labs/radio-director && cargo run -- direct --prompt "spicy berlin" --dry-run
+     cd labs/radio-director && cargo run -- direct --prompt "fresh and nice" --dry-run
+     cd labs/radio-director && cargo run -- direct --prompt "foggy pine in the hills" --dry-run
      cd labs/radio-director && cargo run -- direct --prompt "It's 3 AM, ash rain on the roof, I can't sleep" --dry-run
-   - Report teacher vs student scores, GGUF size, CPU latency, and sample outputs. Do NOT commit `.gguf` or `.env`.
+   - Report teacher vs student scores, 28-genre coverage, GGUF size, latency, and sample outputs. Do NOT commit `.gguf` or `.env`.
