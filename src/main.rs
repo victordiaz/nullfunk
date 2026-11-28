@@ -5,6 +5,7 @@ mod integrations;
 mod llm;
 mod mcp;
 mod schema;
+mod ui;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -96,6 +97,18 @@ enum Commands {
     /// Play a live Ableton-style session directly in the terminal (Ctrl+C to stop)
     Live {
         /// Preset style: berlin-techno, lofi-hiphop, or synthwave
+        #[arg(long, default_value = "berlin-techno")]
+        style: String,
+        /// Create a virtual MIDI input port so external controllers/DAWs can jam live
+        #[arg(long, default_value_t = false)]
+        virtual_midi: bool,
+        /// Connect to an existing MIDI input port (substring match)
+        #[arg(long)]
+        midi_port: Option<String>,
+    },
+    /// Launch the native Ableton Live-style Taktwerk Studio GUI
+    Gui {
+        /// Initial preset style: berlin-techno, lofi-hiphop, or synthwave
         #[arg(long, default_value = "berlin-techno")]
         style: String,
         /// Create a virtual MIDI input port so external controllers/DAWs can jam live
@@ -231,6 +244,14 @@ async fn main() -> Result<()> {
             tokio::signal::ctrl_c().await?;
             engine.set_playing(false)?;
             println!("\nStopped.");
+        }
+        Commands::Gui {
+            style,
+            virtual_midi,
+            midi_port,
+        } => {
+            let rt_handle = tokio::runtime::Handle::current();
+            ui::run_gui(&style, virtual_midi, midi_port.as_deref(), rt_handle)?;
         }
     }
 
