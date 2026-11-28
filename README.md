@@ -246,16 +246,14 @@ cargo run -- run \
 
 ## Live Offline Benchmark (`nullfunk-dj-v1-0.8b.gguf`)
 
-Measured 100% offline on a **6-core Intel i7-10710U laptop CPU** (zero GPU, zero internet) across 15 diverse prompts (5 synesthetic 2–3 word vibes, 5 emotional survivor logs, 2 tactical single-station edits, 2 `AUTO-DJ SHIFT`s, 1 modal request):
+Measured 100% offline (zero internet) across 15 diverse prompts (5 synesthetic 2–3 word vibes, 5 emotional survivor logs, 2 tactical single-station edits, 2 `AUTO-DJ SHIFT`s, 1 modal request) on a laptop with **Intel i7-10710U + NVIDIA GTX 1650 Max-Q (4 GB VRAM)**:
 
-| Metric | `Qwen3.5-0.8B` (`Q8_0`, 775 MB) |
-|---|---|
-| **Model Load Time (CPU)** | **0.85 s** |
-| **Valid Raw JSON** | **15 / 15 (100.0%)** |
-| **Valid 17-Field Schema & Bounds** | **15 / 15 (100.0%)** |
-| **Zero DSP Jargon in `dj_log`** | **15 / 15 (100.0%)** |
-| **Canonical 14-Station Band-Map Aligned** | **15 / 15 (100.0%)** |
-| **Generation Speed (Intel i7-10710U CPU)** | **26.2 tok/s** (p50 ~6.8 s for ~175-token directive; <1.5 s on Apple Silicon / desktop CPU) |
+| Configuration | File Size | Valid JSON / 17-Field / No-Jargon / Band-Map | Speed | p50 Latency |
+|---|---|---|---|---|
+| `Q8_0` on CPU (`i7-10710U`) | 775 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `26.2 tok/s` | `6.83 s` |
+| `Q4_K_M` on CPU (`i7-10710U`) | 510 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `28.1 tok/s` | `6.40 s` |
+| **`Q8_0` on GTX 1650 (Vulkan)** | **775 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`74.8 tok/s`** | **`2.37 s`** |
+| **`Q4_K_M` on GTX 1650 (Vulkan)** | **510 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`93.2 tok/s`** | **`1.94 s`** |
 
 ### Real Sample Outputs from the Local 0.8B Model
 

@@ -24,11 +24,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 find_llama_server() {
-  if command -v llama-server >/dev/null 2>&1; then
-    command -v llama-server
-    return 0
-  fi
   for candidate in \
+    "$HOME/.local/opt/llama-cpp-vulkan/llama-server" \
     "$HOME/.local/opt/llama-cpp/llama-server" \
     "$HOME/.local/bin/llama-server" \
     "/usr/local/bin/llama-server"; do
@@ -37,6 +34,10 @@ find_llama_server() {
       return 0
     fi
   done
+  if command -v llama-server >/dev/null 2>&1; then
+    command -v llama-server
+    return 0
+  fi
   return 1
 }
 
@@ -45,7 +46,20 @@ if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
   echo "[nullfunk] Reusing existing llama-server on http://127.0.0.1:${PORT}"
 elif [[ -f "$MODEL_PATH" ]]; then
   if LLAMA_BIN="$(find_llama_server)"; then
-    echo "[nullfunk] Starting offline Distil Labs Qwen3.5-0.8B (${MODEL_PATH})..."
+    GPU_ARGS=()
+    if [[ "$LLAMA_BIN" == *vulkan* ]]; then
+      # Prefer discrete NVIDIA/AMD Vulkan device if available (keeps CPU 100% free for audio)
+      VK_DEV="$("$LLAMA_BIN" --list-devices 2>/dev/null | awk '/Vulkan[0-9]+:.*(NVIDIA|Radeon|AMD)/ {sub(/:.*/, "", $1); print $1; exit}')"
+      if [[ -n "$VK_DEV" ]]; then
+        GPU_ARGS=(--device "$VK_DEV" -ngl 99)
+        echo "[nullfunk] Starting offline Distil Labs Qwen3.5-0.8B on GPU ($VK_DEV)..."
+      else
+        GPU_ARGS=(-ngl 99)
+        echo "[nullfunk] Starting offline Distil Labs Qwen3.5-0.8B (Vulkan GPU)..."
+      fi
+    else
+      echo "[nullfunk] Starting offline Distil Labs Qwen3.5-0.8B on CPU (${MODEL_PATH})..."
+    fi
     "$LLAMA_BIN" \
       -m "$MODEL_PATH" \
       --jinja \
@@ -54,6 +68,7 @@ elif [[ -f "$MODEL_PATH" ]]; then
       --reasoning off \
       -t "$THREADS" \
       -c 2048 \
+      "${GPU_ARGS[@]}" \
       >/tmp/nullfunk-llama-server.log 2>&1 &
     LLAMA_PID=$!
 
