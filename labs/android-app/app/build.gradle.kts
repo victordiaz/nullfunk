@@ -24,12 +24,14 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf(
+                    "-DCMAKE_BUILD_TYPE=Release",
                     "-DLLAMA_CPP_DIR=$llamaCppDir",
                     "-DANDROID_STL=c++_shared",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DBUILD_SHARED_LIBS=OFF",
                     "-DGGML_OPENMP=OFF",
                     "-DGGML_LLAMAFILE=OFF",
+                    "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16",
                     "-DLLAMA_BUILD_COMMON=OFF",
                     "-DLLAMA_BUILD_TESTS=OFF",
                     "-DLLAMA_BUILD_EXAMPLES=OFF",
@@ -37,7 +39,8 @@ android {
                     "-DLLAMA_BUILD_SERVER=OFF",
                     "-DLLAMA_CURL=OFF"
                 )
-                cppFlags += listOf("-O3", "-std=c++17")
+                cFlags += listOf("-O3", "-march=armv8.2-a+dotprod+fp16")
+                cppFlags += listOf("-O3", "-march=armv8.2-a+dotprod+fp16", "-std=c++17")
             }
         }
     }

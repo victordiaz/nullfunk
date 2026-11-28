@@ -6,6 +6,7 @@
 #include <vector>
 #include <thread>
 #include <algorithm>
+#include <chrono>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "NullfunkLlama", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "NullfunkLlama", __VA_ARGS__)
@@ -48,9 +49,9 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeLoadModel(
         return JNI_FALSE;
     }
 
-    int n_threads = std::max(2, std::min(6, (int) std::thread::hardware_concurrency()));
+    int n_threads = 4; // Tensor G4 has 1x X4 + 3x A720 performance cores
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = 2048;
+    cparams.n_ctx = 1024;
     cparams.n_batch = 512;
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads;
@@ -110,6 +111,7 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeGenerate(
 
     llama_memory_clear(llama_get_memory(g_ctx), true);
 
+    auto t0 = std::chrono::steady_clock::now();
     const int32_t batch_cap = 512;
     for (int32_t off = 0; off < n_tok; off += batch_cap) {
         int32_t chunk = std::min(batch_cap, n_tok - off);
@@ -118,6 +120,9 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeGenerate(
             return env->NewStringUTF("{\"error\":\"prompt decode failed\"}");
         }
     }
+    auto t1 = std::chrono::steady_clock::now();
+    LOGI("Prompt decoded (%d tok) in %lld ms", n_tok,
+         (long long) std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count());
 
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
@@ -126,7 +131,7 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeGenerate(
 
     std::string out;
     out.reserve(512);
-    int limit = std::max(64, std::min(512, (int) max_tokens));
+    int limit = std::max(64, std::min(300, (int) max_tokens));
     int brace_depth = 0;
     bool seen_open = false;
 
@@ -147,6 +152,12 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeGenerate(
                 break;
             }
         }
+        if (i == 0 || (i + 1) % 32 == 0) {
+            auto tn = std::chrono::steady_clock::now();
+            LOGI("Gen tok %d (%lld ms): %.80s", i + 1,
+                 (long long) std::chrono::duration_cast<std::chrono::milliseconds>(tn - t1).count(),
+                 out.c_str());
+        }
         llama_batch next = llama_batch_get_one(&tok, 1);
         if (llama_decode(g_ctx, next) != 0) {
             break;
@@ -154,5 +165,6 @@ Java_ai_technooligarchs_nullfunk_LlamaBridge_nativeGenerate(
     }
 
     llama_sampler_free(smpl);
+    LOGI("Generated %zu chars (prompt=%d tok): %.140s", out.size(), n_tok, out.c_str());
     return env->NewStringUTF(out.c_str());
 }
