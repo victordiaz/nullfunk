@@ -1,131 +1,114 @@
-//! F13 visual generation client for precision cover art, logos, and editable SVG vectors.
-//! Implements the official F13 `POST /v1/generations` SSE streaming wire protocol.
+//! F13 Espresso API client for precision editable SVG vector graphics.
+//! Implements the official Big Berlin Hack F13 Espresso OpenAI-compatible endpoint:
+//! `POST https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions` (`model: "espresso"`).
 
 use anyhow::{Context, Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const DEFAULT_F13_URL: &str = "https://api.f13.com/v1/generations";
+pub const DEFAULT_F13_ESPRESSO_URL: &str =
+    "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
 
 #[derive(Serialize)]
-struct F13GenerationRequest<'a> {
-    prompt: &'a str,
+struct EspressoMessage<'a> {
+    role: &'a str,
+    content: &'a str,
+}
+
+#[derive(Serialize)]
+struct EspressoRequest<'a> {
+    model: &'a str,
+    messages: Vec<EspressoMessage<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    accent: Option<&'a str>,
+    labels: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    photo: Option<bool>,
 }
 
 #[derive(Deserialize)]
-struct F13SseFrame {
-    #[serde(rename = "type")]
-    frame_type: String,
-    text: Option<String>,
-    code: Option<String>,
-    message: Option<String>,
+struct EspressoResponse {
+    choices: Vec<EspressoChoice>,
 }
 
-/// Request precision SVG artwork from the F13 API (HTTPS only, explicit timeout).
-/// Streams SSE `delta` frames from `POST /v1/generations` and returns the assembled SVG bytes.
+#[derive(Deserialize)]
+struct EspressoChoice {
+    message: EspressoMessageContent,
+}
+
+#[derive(Deserialize)]
+struct EspressoMessageContent {
+    content: String,
+}
+
+/// Request a precision SVG vector graphic from F13 Espresso (HTTPS only, 300s timeout, no retries).
 pub async fn generate_cover_art(prompt: &str) -> Result<(Vec<u8>, &'static str)> {
-    generate_svg_with_accent(prompt, None).await
+    generate_svg(prompt, None, None).await
 }
 
-/// Request precision SVG artwork from F13 with an optional `#rrggbb` accent color.
-pub async fn generate_svg_with_accent(
+/// Request a precision SVG vector graphic from F13 Espresso with optional `labels` and `language`.
+pub async fn generate_svg(
     prompt: &str,
-    accent: Option<&str>,
+    labels: Option<bool>,
+    language: Option<&str>,
 ) -> Result<(Vec<u8>, &'static str)> {
     let api_key = std::env::var("F13_API_KEY")
-        .context("F13_API_KEY is not set (add it to .env for F13 cover art)")?;
+        .or_else(|_| std::env::var("ESPRESSO_API_KEY"))
+        .context("F13_API_KEY (or ESPRESSO_API_KEY) is not set in .env")?;
     if api_key.trim().is_empty() {
         bail!("F13_API_KEY is empty");
     }
 
-    let raw_url = std::env::var("F13_API_URL").unwrap_or_else(|_| DEFAULT_F13_URL.to_string());
-    // Auto-upgrade legacy /v1/generate URL to official /v1/generations endpoint.
-    let api_url = if raw_url.ends_with("/v1/generate") {
-        format!("{raw_url}s")
-    } else {
-        raw_url
-    };
+    let api_url =
+        std::env::var("F13_API_URL").unwrap_or_else(|_| DEFAULT_F13_ESPRESSO_URL.to_string());
     if !api_url.starts_with("https://") {
         bail!("Refusing non-HTTPS F13_API_URL '{api_url}'");
     }
 
+    // Per F13 Espresso docs: allow up to 300s, non-streamed JSON response.
     let client = Client::builder()
-        .timeout(Duration::from_secs(90))
+        .timeout(Duration::from_secs(300))
         .build()
         .context("failed to build HTTP client")?;
 
-    let payload = F13GenerationRequest { prompt, accent };
+    let payload = EspressoRequest {
+        model: "espresso",
+        messages: vec![EspressoMessage {
+            role: "user",
+            content: prompt,
+        }],
+        labels,
+        language,
+        photo: None,
+    };
 
     let resp = client
         .post(&api_url)
-        .bearer_auth(api_key)
-        .header(reqwest::header::ACCEPT, "text/event-stream")
+        .bearer_auth(api_key.trim())
         .json(&payload)
         .send()
         .await
-        .context("failed to call F13 API")?;
+        .context("failed to call F13 Espresso API")?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        bail!("F13 API returned HTTP {status}: {body}");
+        bail!("F13 Espresso API returned HTTP {status}: {body}");
     }
 
-    let content_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_lowercase();
-
-    if content_type.contains("image/svg+xml") {
-        return Ok((resp.bytes().await?.to_vec(), "svg"));
-    }
-    if content_type.contains("image/png") {
-        return Ok((resp.bytes().await?.to_vec(), "png"));
-    }
-
-    // Parse SSE stream (delta* -> saved? -> done | error)
-    let body = resp
-        .text()
+    let parsed: EspressoResponse = resp
+        .json()
         .await
-        .context("failed reading F13 SSE stream body")?;
-    let mut svg = String::new();
+        .context("failed to decode F13 Espresso JSON response")?;
 
-    for line in body.lines() {
-        let trimmed = line.trim();
-        let Some(data) = trimmed.strip_prefix("data:") else {
-            continue;
-        };
-        let data = data.trim();
-        if data.is_empty() || data == "[DONE]" {
-            continue;
-        }
-        if let Ok(frame) = serde_json::from_str::<F13SseFrame>(data) {
-            match frame.frame_type.as_str() {
-                "delta" => {
-                    if let Some(chunk) = frame.text {
-                        svg.push_str(&chunk);
-                    }
-                }
-                "error" => {
-                    let code = frame.code.unwrap_or_else(|| "unknown".to_string());
-                    let msg = frame
-                        .message
-                        .unwrap_or_else(|| "generation failed".to_string());
-                    bail!("F13 stream error ({code}): {msg}");
-                }
-                _ => {}
-            }
-        }
-    }
+    let svg = parsed
+        .choices
+        .first()
+        .map(|c| c.message.content.trim())
+        .filter(|s| !s.is_empty())
+        .context("F13 Espresso API returned empty SVG content")?;
 
-    let trimmed_svg = svg.trim();
-    if trimmed_svg.is_empty() {
-        bail!("F13 API stream completed without returning SVG markup");
-    }
-    Ok((trimmed_svg.as_bytes().to_vec(), "svg"))
+    Ok((svg.as_bytes().to_vec(), "svg"))
 }

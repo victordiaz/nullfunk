@@ -13,12 +13,20 @@ struct TavilySearchRequest<'a> {
     search_depth: &'a str,
     max_results: u8,
     include_answer: bool,
+    include_favicon: bool,
+    include_usage: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TavilyUsage {
+    pub credits: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct TavilySearchResponse {
     pub answer: Option<String>,
     pub results: Vec<TavilyResult>,
+    pub usage: Option<TavilyUsage>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -26,6 +34,7 @@ pub struct TavilyResult {
     pub title: String,
     pub url: String,
     pub content: String,
+    pub favicon: Option<String>,
 }
 
 /// Research a musical genre's typical BPM, scales, chord progressions, and drum patterns via Tavily.
@@ -45,9 +54,11 @@ pub async fn research_style(genre: &str) -> Result<TavilySearchResponse> {
         query: format!(
             "{genre} music theory typical BPM tempo scales chord progressions drum groove instrumentation"
         ),
-        search_depth: "basic",
+        search_depth: "advanced",
         max_results: 5,
         include_answer: true,
+        include_favicon: true,
+        include_usage: true,
     };
 
     let resp = client
@@ -79,13 +90,22 @@ pub fn format_context(resp: &TavilySearchResponse) -> String {
     }
     for (idx, r) in resp.results.iter().take(3).enumerate() {
         let snippet: String = r.content.chars().take(280).collect();
+        let favicon_note = r
+            .favicon
+            .as_deref()
+            .map(|f| format!(" [icon: {f}]"))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "[{}] {} ({}): {}\n",
+            "[{}] {} ({}){}: {}\n",
             idx + 1,
             r.title,
             r.url,
+            favicon_note,
             snippet
         ));
+    }
+    if let Some(credits) = resp.usage.as_ref().and_then(|u| u.credits) {
+        out.push_str(&format!("(Tavily credits used: {credits})\n"));
     }
     out
 }
