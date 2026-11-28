@@ -490,36 +490,33 @@ impl eframe::App for NullfunkApp {
 impl NullfunkApp {
     fn render_header_bar(&mut self, ui: &mut egui::Ui, snap: &SessionSnapshot) {
         ui.horizontal(|ui| {
-            // Geometric NF vector monogram (matches assets/nullfunk-icon.svg)
-            draw_nf_monogram(ui, 22.0);
-            ui.add_space(2.0);
-
-            // Ochre NF-01 spec badge
+            // Ochre NF-01 spec badge (matches assets/nullfunk-logo.svg & ui-radio-faceplate.svg)
             egui::Frame::new()
                 .fill(OCHRE_GOLD)
-                .corner_radius(CornerRadius::same(4))
-                .inner_margin(egui::Margin::symmetric(9, 3))
+                .corner_radius(CornerRadius::same(5))
+                .inner_margin(egui::Margin::symmetric(12, 4))
                 .show(ui, |ui| {
                     ui.label(
                         RichText::new("NF-01")
                             .monospace()
                             .strong()
-                            .size(12.5)
+                            .size(13.5)
                             .color(Color32::from_rgb(0x12, 0x13, 0x11)),
                     );
                 });
 
             ui.add_space(4.0);
             ui.label(
-                RichText::new("nullfunk")
+                RichText::new("NULLFUNK")
+                    .monospace()
                     .strong()
-                    .size(17.5)
+                    .size(16.0)
                     .color(BONE_WHITE),
             );
             ui.label(
-                RichText::new("// FIELD RADIO-SYNTH")
+                RichText::new("// AUTONOMOUS RADIO-SYNTH")
                     .monospace()
-                    .size(10.5)
+                    .size(11.0)
                     .color(TEXT_MUTED),
             );
 
@@ -2689,11 +2686,12 @@ fn patch_display_name(patch: &SynthPatch) -> String {
         SynthPatch::LoFiKeys => "Lo-Fi Felt Keys".to_string(),
         SynthPatch::FmBell => "FM Bell".to_string(),
         SynthPatch::GlassPluck => "Glass Pluck (Kalimba)".to_string(),
+        SynthPatch::AcousticPluck => "Acoustic Pluck (Karplus-Strong)".to_string(),
         SynthPatch::Sampler { sample_name, .. } => format!("Sample: {sample_name}"),
     }
 }
 
-fn all_synth_patch_choices() -> [(&'static str, SynthPatch); 10] {
+fn all_synth_patch_choices() -> [(&'static str, SynthPatch); 11] {
     [
         ("Drums (CC0 Kit)", SynthPatch::Drums),
         ("Acid Bass (303)", SynthPatch::AcidBass),
@@ -2702,60 +2700,15 @@ fn all_synth_patch_choices() -> [(&'static str, SynthPatch); 10] {
         ("Warm Pad (Juno)", SynthPatch::WarmPad),
         ("Lo-Fi Felt Keys", SynthPatch::LoFiKeys),
         ("Electric Piano (Rhodes)", SynthPatch::ElectricPiano),
+        ("Acoustic Pluck (Karplus-Strong)", SynthPatch::AcousticPluck),
         ("Glass Pluck (Kalimba)", SynthPatch::GlassPluck),
         ("FM Bell", SynthPatch::FmBell),
         ("SuperSaw", SynthPatch::SuperSaw),
     ]
 }
 
-/// Draws the geometric NULLFUNK `NF` monogram directly with vector primitives
-/// matching `assets/nullfunk-icon.svg`.
-fn draw_nf_monogram(ui: &mut egui::Ui, height: f32) {
-    let scale = height / 92.0;
-    let width = 112.0 * scale;
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
-    let p = ui.painter();
-    let pt = |x: f32, y: f32| {
-        Pos2::new(
-            rect.left() + (x - 8.0) * scale,
-            rect.top() + (y - 10.0) * scale,
-        )
-    };
-
-    p.rect_filled(
-        Rect::from_min_max(pt(8.0, 10.0), pt(24.0, 102.0)),
-        0.0,
-        BONE_WHITE,
-    );
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            pt(8.0, 10.0),
-            pt(29.5, 10.0),
-            pt(80.0, 102.0),
-            pt(58.5, 102.0),
-        ],
-        BONE_WHITE,
-        Stroke::NONE,
-    ));
-    p.rect_filled(
-        Rect::from_min_max(pt(64.0, 10.0), pt(80.0, 102.0)),
-        0.0,
-        BONE_WHITE,
-    );
-    p.rect_filled(
-        Rect::from_min_max(pt(64.0, 10.0), pt(120.0, 26.0)),
-        0.0,
-        BONE_WHITE,
-    );
-    p.rect_filled(
-        Rect::from_min_max(pt(86.0, 48.0), pt(118.0, 64.0)),
-        0.0,
-        OCHRE_GOLD,
-    );
-}
-
 /// Procedurally rasterizes a crisp 64×64 RGBA window icon matching `assets/logo.svg`
-/// (gunmetal tile, ochre corners, pitch-black OLED, NF monogram, TE-orange ON-AIR dot).
+/// (gunmetal tile with centered solar-ochre NF-01 badge).
 fn build_nf01_window_icon() -> egui::IconData {
     const SIZE: usize = 64;
     let mut rgba = vec![0u8; SIZE * SIZE * 4];
