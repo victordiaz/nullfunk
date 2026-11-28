@@ -1,0 +1,17 @@
+[package]
+name = "nullfunk-android"
+version = "0.1.0"
+edition = "2024"
+description = "Android JNI bridge for the NULLFUNK NF-01 pure-Rust audio engine and autonomous radio director"
+license = "MIT"
+
+[lib]
+name = "nullfunk_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+nullfunk-audio-engine = { path = "../audio-engine", default-features = false }
+nullfunk-radio-director = { path = "../radio-director", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

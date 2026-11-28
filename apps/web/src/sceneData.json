@@ -1,0 +1,139 @@
+{
+  "exposure": 0.5,
+  "render": {
+    "width": 1200,
+    "height": 896
+  },
+  "model": "scene/radio_scene.glb",
+  "environment": "scene/environment.hdr",
+  "shots": [
+    {
+      "id": "hero",
+      "label": "Hero",
+      "position": [
+        0.3,
+        1.21,
+        0.78
+      ],
+      "target": [
+        -0.11,
+        0.765,
+        -0.0
+      ],
+      "focus": [
+        -0.06,
+        0.79,
+        0.02
+      ],
+      "lens": 76.0,
+      "fstop": 5.6,
+      "reference": "reference/shot_hero.png",
+      "reframed": false
+    },
+    {
+      "id": "detail",
+      "label": "Detail",
+      "position": [
+        0.07,
+        0.92,
+        0.15
+      ],
+      "target": [
+        -0.005,
+        0.79,
+        -0.035
+      ],
+      "focus": [
+        0.0,
+        0.8,
+        -0.03
+      ],
+      "lens": 100.0,
+      "fstop": 4.0,
+      "reference": "reference/shot_detail.png",
+      "reframed": false
+    },
+    {
+      "id": "topdown",
+      "label": "Top down",
+      "position": [
+        -0.06,
+        1.52,
+        0.02
+      ],
+      "target": [
+        -0.06,
+        0.75,
+        0.02
+      ],
+      "focus": [
+        -0.06,
+        0.79,
+        0.02
+      ],
+      "lens": 62.0,
+      "fstop": 8.0,
+      "reference": "reference/shot_topdown.png",
+      "reframed": true
+    },
+    {
+      "id": "lowangle",
+      "label": "Low angle",
+      "position": [
+        0.54109,
+        0.895,
+        -0.04547
+      ],
+      "target": [
+        -0.05089,
+        0.778,
+        0.01352
+      ],
+      "focus": [
+        -0.03295,
+        0.785,
+        0.01173
+      ],
+      "lens": 80.0,
+      "fstop": 2.8,
+      "reference": "reference/shot_lowangle.png",
+      "reframed": true
+    },
+    {
+      "id": "backlit",
+      "label": "Backlit",
+      "position": [
+        0.23426,
+        0.93,
+        0.59551
+      ],
+      "target": [
+        -0.09833,
+        0.8,
+        -0.05701
+      ],
+      "focus": [
+        -0.06,
+        0.785,
+        0.02
+      ],
+      "lens": 68.0,
+      "fstop": 2.8,
+      "reference": "reference/shot_backlit.png",
+      "reframed": true
+    }
+  ],
+  "radio": {
+    "position": [
+      -0.06,
+      0.75,
+      0.02
+    ],
+    "yawDeg": 50.0,
+    "size": [
+      0.22,
+      0.043,
+      0.118
+    ]
+  }
+}

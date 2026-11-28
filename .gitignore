@@ -27,3 +27,14 @@ distil/models/
 .vscode/
 .idea/
 *.swp
+
+# Node / Web / Android build artifacts
+node_modules/
+apps/web/dist/
+packages/screen/dist-faceplate/
+.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/.cxx/
+*.apk
+*.so

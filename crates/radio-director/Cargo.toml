@@ -1,0 +1,27 @@
+[package]
+name = "nullfunk-radio-director"
+version = "0.1.0"
+edition = "2024"
+description = "Autonomous wasteland station-brain & MCP director for NULLFUNK NF-01 (Team techno-oligarchs · BIG BERLIN HACK)"
+license = "MIT"
+
+[features]
+default = ["native"]
+native = [
+    "dep:clap",
+    "dep:reqwest",
+    "dep:tokio",
+]
+
+[[bin]]
+name = "nullfunk-director"
+path = "src/main.rs"
+required-features = ["native"]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "process", "rt-multi-thread", "signal", "time"], optional = true }

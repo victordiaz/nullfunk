@@ -1,0 +1,17 @@
+[package]
+name = "nullfunk-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "WASM bindings for the NULLFUNK NF-01 pure-Rust audio engine and autonomous radio director"
+license = "MIT"
+
+[lib]
+name = "nullfunk_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nullfunk-audio-engine = { path = "../audio-engine", default-features = false }
+nullfunk-radio-director = { path = "../radio-director", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+wasm-bindgen = "=0.2.100"

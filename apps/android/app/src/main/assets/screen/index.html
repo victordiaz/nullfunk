@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>NULLFUNK NF-01 // Hardware Faceplate</title>
+    <style>
+      :root {
+        --bg: #0c0d10;
+        --chassis: #15171c;
+        --panel: #1b1e25;
+        --border: #2a2e38;
+        --text: #e6ebe8;
+        --muted: #848d96;
+        --accent: #45ff80;
+        --warn: #ff6a2e;
+        --rec: #ff3b30;
+        --mono: 'SF Mono', ui-monospace, Menlo, Monaco, 'Cascadia Mono', monospace;
+        --sans: 'DIN Alternate', 'Helvetica Neue', system-ui, -apple-system, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        min-height: 100%;
+      }
+
+      .nf-shell {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .nf-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 10px;
+        background: var(--chassis);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+
+      .nf-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .nf-led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 10px var(--accent);
+      }
+
+      .nf-status-pill {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        padding: 4px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: #0f1115;
+        color: var(--accent);
+      }
+
+      .nf-status-pill.fallback {
+        color: var(--warn);
+      }
+
+      .nf-bezel {
+        background: #050607;
+        border: 2px solid #262a33;
+        border-radius: 10px;
+        padding: 8px;
+        box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.85), 0 6px 24px rgba(0, 0, 0, 0.45);
+      }
+
+      #nf-screen {
+        display: block;
+        width: 100%;
+        aspect-ratio: 2048 / 448;
+        background: #000;
+        border-radius: 4px;
+      }
+
+      .nf-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      @media (min-width: 820px) {
+        .nf-row.two-col {
+          grid-template-columns: 1.15fr 1fr;
+        }
+      }
+
+      .nf-card {
+        background: var(--chassis);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .nf-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+
+      .nf-btn-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .nf-btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        padding: 7px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.12s, border-color 0.12s, transform 0.08s;
+      }
+
+      .nf-btn:active {
+        transform: translateY(1px);
+      }
+
+      .nf-btn.active {
+        background: var(--accent);
+        color: #061109;
+        border-color: var(--accent);
+        font-weight: 700;
+      }
+
+      .nf-btn.rec.active {
+        background: var(--rec);
+        color: #fff;
+        border-color: var(--rec);
+      }
+
+      .nf-btn.warn {
+        border-color: #543222;
+        color: #ffb894;
+      }
+
+      .nf-genres {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: thin;
+        scrollbar-color: #323846 transparent;
+      }
+
+      .nf-genre-btn {
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 110px;
+        padding: 7px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        cursor: pointer;
+        font-family: var(--mono);
+        text-align: left;
+      }
+
+      .nf-genre-btn .freq {
+        font-size: 10px;
+        color: var(--muted);
+      }
+
+      .nf-genre-btn .name {
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .nf-genre-btn.active {
+        border-color: var(--accent);
+        background: rgba(69, 255, 128, 0.14);
+      }
+
+      .nf-genre-btn.active .freq {
+        color: var(--accent);
+      }
+
+      .nf-macros {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
+      @media (min-width: 560px) {
+        .nf-macros {
+          grid-template-columns: repeat(4, 1fr);
+        }
+      }
+
+      .nf-slider-box {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .nf-slider-label {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+      }
+
+      .nf-slider-label .val {
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .nf-slider-box input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .nf-prompt-form {
+        display: flex;
+        gap: 6px;
+      }
+
+      .nf-prompt-input {
+        flex: 1;
+        min-width: 0;
+        background: #0d0f13;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 12px;
+        padding: 9px 11px;
+        outline: none;
+      }
+
+      .nf-prompt-input:focus {
+        border-color: var(--accent);
+      }
+
+      .nf-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .nf-chip {
+        appearance: none;
+        background: #101318;
+        border: 1px solid #2b313d;
+        color: #c7d1cc;
+        border-radius: 999px;
+        padding: 5px 11px;
+        font-family: var(--mono);
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .nf-chip:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/faceplate-7X_rAwPQ.js"></script>
+  </head>
+  <body>
+    <main class="nf-shell">
+      <header class="nf-topbar">
+        <div class="nf-brand">
+          <span class="nf-led" id="nf-led"></span>
+          <span>NULLFUNK NF-01 // AUTONOMOUS RADIO-SYNTH</span>
+        </div>
+        <div class="nf-status-pill" id="nf-model-status">MOCK PREVIEW</div>
+      </header>
+
+      <section class="nf-bezel">
+        <canvas id="nf-screen" width="2048" height="448"></canvas>
+      </section>
+
+      <section class="nf-row two-col">
+        <div class="nf-card">
+          <div class="nf-card-head">
+            <span>DISPLAY LAYOUT</span>
+            <button class="nf-btn" id="btn-cycle-layout" type="button">CYCLE LAYOUT</button>
+          </div>
+          <div class="nf-btn-group" id="layout-buttons"></div>
+        </div>
+
+        <div class="nf-card">
+          <div class="nf-card-head">
+            <span>OLED PALETTE &amp; TRANSPORT</span>
+            <button class="nf-btn" id="btn-cycle-palette" type="button">CYCLE PALETTE</button>
+          </div>
+          <div class="nf-btn-group" id="palette-buttons"></div>
+          <div class="nf-btn-group" style="margin-top: 2px">
+            <button class="nf-btn" id="btn-seek-prev" type="button">◀ SEEK −</button>
+            <button class="nf-btn active" id="btn-play" type="button">▶ PLAY</button>
+            <button class="nf-btn" id="btn-stop" type="button">■ STOP</button>
+            <button class="nf-btn rec" id="btn-rec" type="button">● REC</button>
+            <button class="nf-btn" id="btn-seek-next" type="button">SEEK + ▶</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="nf-card">
+        <div class="nf-card-head">
+          <span>28-GENRE FM BAND QUICK-TUNE (87.5 – 108.0 MHz)</span>
+          <span id="active-station-meta">94.2 MHz · BERLIN TECHNO</span>
+        </div>
+        <div class="nf-genres" id="genre-strip"></div>
+      </section>
+
+      <section class="nf-row two-col">
+        <div class="nf-card">
+          <div class="nf-card-head">
+            <span>DSP MACROS</span>
+            <span>OFFLINE ENGINE</span>
+          </div>
+          <div class="nf-macros">
+            <label class="nf-slider-box">
+              <span class="nf-slider-label"><span>ENERGY</span><span class="val" id="val-energy">62%</span></span>
+              <input id="slider-energy" type="range" min="0" max="1" step="0.01" value="0.62" />
+            </label>
+            <label class="nf-slider-box">
+              <span class="nf-slider-label"><span>STATIC</span><span class="val" id="val-static">8%</span></span>
+              <input id="slider-static" type="range" min="0" max="1" step="0.01" value="0.08" />
+            </label>
+            <label class="nf-slider-box">
+              <span class="nf-slider-label"><span>TAPE</span><span class="val" id="val-tape">22%</span></span>
+              <input id="slider-tape" type="range" min="0" max="1" step="0.01" value="0.22" />
+            </label>
+            <label class="nf-slider-box">
+              <span class="nf-slider-label"><span>RAIN</span><span class="val" id="val-rain">32%</span></span>
+              <input id="slider-rain" type="range" min="0" max="1" step="0.01" value="0.32" />
+            </label>
+          </div>
+        </div>
+
+        <div class="nf-card">
+          <div class="nf-card-head">
+            <span>SURVIVOR FIELD LOG // DJ DIRECTOR</span>
+            <span>SLM STEERING</span>
+          </div>
+          <form class="nf-prompt-form" id="prompt-form">
+            <input
+              class="nf-prompt-input"
+              id="prompt-input"
+              type="text"
+              placeholder="Transmit field log or mood (e.g. 3 AM ash rain)…"
+              autocomplete="off"
+            />
+            <button class="nf-btn active" type="submit">SEND</button>
+          </form>
+          <div class="nf-chips" id="mood-chips"></div>
+        </div>
+      </section>
+    </main>
+
+  </body>
+</html>

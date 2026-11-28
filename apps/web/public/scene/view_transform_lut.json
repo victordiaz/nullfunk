@@ -1,0 +1,9 @@
+{
+  "size": 33,
+  "evMin": -12.5,
+  "evMax": 4.5,
+  "middleGrey": 0.18,
+  "encoding": "float16 RGB, display sRGB-encoded, r fastest then g then b",
+  "viewTransform": "AgX",
+  "look": "None"
+}
