@@ -18,13 +18,13 @@
 
 ## The Concept
 
-You are the last survivor alive in a post-apocalyptic world. There is no internet, no satellites, and no broadcast towers left standing. The only thing you have is **NULLFUNK NF-01** (*WALL-E meets Teenage Engineering*) — a weathered, battery-powered hardware radio-synth that **locally generates entire radio stations *ad eternum***.
+You are the last survivor alive in a post-apocalyptic world. There is no internet, no satellites, and no broadcast towers left standing. The only thing you have is **NULLFUNK NF-01** (*WALL-E meets Teenage Engineering*) — a weathered, battery-powered hardware radio-synth that **locally generates endless music across 28 richly distinct genres *ad eternum***.
 
-Turn the FM dial across **87.5 – 108.0 MHz** and the dead airwaves come alive:
-- **14 Automated Relic Transmitters + 2 Secret Ghost Frequencies** (`96.4 MHz` Unidentified Harbor Relay & `102.0 MHz` Numbers Station 09), complete with inter-station FM static and analog heterodyne carrier whistles as you tune.
-- **Endless, Organic, Never-Repeating Audio Engine (`labs/audio-engine`)** in pure safe Rust (`#![forbid(unsafe_code)]`) — real CC0 acoustic & vintage drum samples with Catmull-Rom interpolation, shared Markov chord progressions, sampled chord strumming, genre-pocket micro-timing & 8th/16th swing, ghost notes, hi-hat choke groups, legato 303 bass, master bus glue compression, Dattorro plate reverb, and phase-coherent cassette tape wear.
-- **Autonomous Station Brain (`labs/radio-director`)** — a dedicated business-logic crate that simulates a living wasteland world (**Dawn / AshDay / Dusk / Midnight**, **Clear / AshRain / DustWind / IonosphereStorm**, geomagnetic **Solar Kp**, and solar battery trickle-charge), tracks broadcast show arcs and dial memory, and steers the audio engine cleanly over **MCP (stdio JSON-RPC 2.0)**.
-- **Post-Trained 0.8B Offline DJ SLM (Distil Labs `Qwen3.5-0.8B`)** — runs 100% offline on laptop CPU in **<250 ms**. Rather than trying (and failing) to write raw MIDI notes, it acts as a **Radio Director & Show Producer**: translating emotional survivor field logs, weather anomalies, and `AUTO-DJ SHIFT` cues into a strict 17-field `DjDirective` JSON + an understated, haunting in-world radio transmission log.
+Instead of a rigid FM frequency lookup table, NULLFUNK NF-01 maps **any mood, scene, or 2-word synesthetic vibe** (*"salty green"*, *"spicy berlin"*, *"fresh and nice"*, *"velvet rust"*, *"foggy pine"*) directly into genre, harmony, instrumentation, and post-apocalyptic Radio DSP:
+- **28 Deeply-Crafted Genres** — from `ambient`, `dark-ambient`, `drone`, `classical`, `neo-classical`, `lofi-hiphop`, `jazz`, `bossa-nova`, `soul-funk`, `reggae-dub`, `downtempo`, `afrobeat` to `berlin-techno`, `minimal-techno`, `dub-techno`, `acid-house`, `house`, `deep-house`, `melodic-techno`, `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock`, `trap`, `dubstep`, `drum-and-bass`, and `liquid-dnb`.
+- **Studio-Grade Pure Safe Rust Audio Engine (`labs/audio-engine`)** (`#![forbid(unsafe_code)]`) — multi-sampled **`rustysynth` SoundFont2 (`TimGM6mb.sf2`)** acoustic instruments + 38 CC0 WAVs (Catmull-Rom interpolation) + **24 dB/oct ZDF nonlinear Moog/TB-303 ladder filter**, **PolyBLEP PWM**, **7-oscillator JP-8000 SuperSaw**, **2-pair FM Rhodes**, **Juno-106 BBD stereo chorus**, **true-stereo Dattorro plate reverb with 6-tap Early Reflections**, **RE-201 tape dub delay**, **SSL-style soft-knee bus glue compressor**, **2.9 ms lookahead brickwall limiter**, shared Markov harmony, walking jazz bass, Bill Evans rootless voicings, and Brian-Eno polymetric evolution.
+- **Autonomous Station Brain (`labs/radio-director`)** — a dedicated business-logic crate that simulates a living wasteland world (**Dawn / AshDay / Dusk / Midnight**, **Clear / AshRain / DustWind / IonosphereStorm**, geomagnetic **Solar Kp**, and solar battery trickle-charge), tracks broadcast show arcs and mood-ring continuity across all 28 genres, and steers the audio engine cleanly over **MCP (stdio JSON-RPC 2.0)**.
+- **Post-Trained Offline DJ SLMs (Distil Labs `Qwen3-0.6B` / `Qwen3.5-0.8B` / `LFM2.5-1.2B`)** — distilled from `gemini-4-neon`, running 100% offline on laptop CPU, Vulkan GPU (`1.94 s` on GTX 1650), and **Android Pixel 9 Pro** (`labs/android-app`). Outputs a compact, frequency-free **16-field `DjDirective` JSON** + a haunting, understated in-world transmission log (zero DSP jargon).
 
 ---
 
@@ -68,82 +68,58 @@ Instead of cramming LLM HTTP clients and world logic inside the audio engine, NU
 
 ```mermaid
 flowchart TB
-    subgraph L3["Layer 3: Offline Distil Labs SLM (127.0.0.1:8080)"]
-        SLM["Qwen3.5-0.8B GGUF (Q4_K_M, ~520 MB)<br/>~160 tokens · <250 ms CPU · Zero Internet"]
+    subgraph L3["Layer 3: Offline Distil Labs SLM (127.0.0.1:8080 / On-Device Android)"]
+        SLM["Qwen3-0.6B / Qwen3.5-0.8B / LFM2.5-1.2B GGUF<br/>~160 tokens · 1.9 s Vulkan GPU · Zero Internet"]
     end
 
     subgraph L2["Layer 2: labs/radio-director (Business Logic & MCP Client)"]
         WORLD["Wasteland WorldState<br/>Time · Weather · Solar Kp · Battery"]
-        SCHED["ShowScheduler & DialMemory<br/>14 Relic Stations · 2 Ghost Freqs · 5-Phase Arc"]
-        USER["Survivor Field Log<br/>Emotional Prompts & AUTO-DJ Shifts"]
+        SCHED["ShowScheduler & Genre Memory<br/>28 Mood Channels · 5-Phase Arc"]
+        USER["Survivor Field Log<br/>Synesthetic Vibes, Scenes & AUTO-DJ Shifts"]
         FALLBACK["Deterministic Offline Fallback<br/>(Graceful when llama-server is off)"]
         TRANS["JSON-to-MCP Translator<br/>(DjDirective + WorldState → MCP Calls)"]
         WORLD --> TRANS
         SCHED --> USER
         USER -->|"State + Request"| SLM
-        SLM -->|"Raw 17-field DjDirective JSON"| TRANS
+        SLM -->|"Raw 16-field DjDirective JSON"| TRANS
         USER -.->|"if offline"| FALLBACK
         FALLBACK -.-> TRANS
     end
 
     subgraph L1["Layer 1: labs/audio-engine (Pure Safe Rust MCP Server)"]
         MCP["MCP Server: nullfunk-audio-engine<br/>get_radio_state · apply_dj_directive<br/>set_radio_macros · swap_instrument<br/>set_musical_context · set_stem_mix · trigger_transition"]
-        SEQ["Endless Procedural Sequencer<br/>Shared Markov Harmony · 8th/16th Swing<br/>Genre Pockets · Ghost Notes · Motif Evolution"]
-        DSP["Organic Synth, Catmull-Rom Sampler & Radio DSP<br/>Legato 303 · Hi-Hat Choke · Sampled Strumming<br/>Phase-Coherent Tape Wear · Heterodyne Static<br/>Dattorro Plate · Bus Glue Comp · Mono Sub"]
+        SEQ["Endless 28-Genre Procedural Sequencer<br/>Shared Markov Harmony · Polymetric 3/4/5/7 Loops<br/>Walking Jazz Bass · Bill Evans Voicings · Harmonic Drift"]
+        DSP["SoundFont2 + ZDF VA Synths + Studio FX Chain<br/>rustysynth (TimGM6mb.sf2) · 24dB ZDF Ladder · PolyBLEP PWM<br/>JP-8000 SuperSaw · Juno BBD Chorus · RE-201 Tape Delay<br/>True-Stereo Dattorro Plate · SSL Bus Comp · Lookahead Limiter"]
         MCP --> SEQ --> DSP
     end
 
     TRANS ==>|"Stdio JSON-RPC 2.0 (MCP)"| MCP
-    DSP --> OUT["Live Stereo Audio (cpal) · Virtual MIDI · .mid/.wav"]
+    DSP --> OUT["Live Stereo Audio (cpal) · Native 28-Genre GUI · Android App"]
 ```
 
-### Organic Audio DSP & Humanization Signal Chain
+### Organic Audio DSP & Mastering Signal Chain
 
 ```mermaid
 flowchart LR
-    SEQ["Shared-Harmony Sequencer<br/>(Genre Pocket + 8th/16th Swing + Ghost Notes)"] --> VOICES["64-Voice Poly Synth + Catmull-Rom Sampler<br/>(Free-Run Phase · Curved ADSR · Legato 303 · Choke)"]
-    VOICES --> TRACK["Per-Track Chain<br/>(5ms Mute Ramp · Cytomic SVF · Chorus · Sidechain)"]
-    TRACK --> SENDS["180 Hz HPF Sends<br/>(Tape Dub Delay + 18ms Pre-Delay Dattorro Plate)"]
-    TRACK --> BUS["Master Bus<br/>(Macro SVF · Phase-Coherent Tape Wear · Heterodyne Static)"]
+    SEQ["28-Genre Shared-Harmony Sequencer<br/>(Genre Pocket · 8th/16th Swing · Polymetric Drift)"] --> VOICES["SoundFont2 (TimGM6mb.sf2) + ZDF VA Synths + Catmull-Rom WAVs<br/>(24dB Ladder · PWM · 7-Osc SuperSaw · 2-Pair FM Rhodes)"]
+    VOICES --> TRACK["Per-Track Chain<br/>(5ms Mute Ramp · Nonlinear SVF · Juno BBD Chorus · Sidechain)"]
+    TRACK --> SENDS["180 Hz HPF Sends<br/>(RE-201 Space Echo + 6-Tap ER True-Stereo Dattorro Plate)"]
+    TRACK --> BUS["Master Bus<br/>(Macro SVF · Phase-Coherent Tape Wear · Radio Static)"]
     SENDS --> BUS
-    BUS --> GLUE["Master Polish<br/>(120 Hz Side-HPF Mono Sub · 2.5:1 Bus Glue Comp · Soft Limiter)"]
+    BUS --> GLUE["Mastering Polish<br/>(120 Hz Mono Sub · Pultec Tone EQ · SSL Soft-Knee Comp · 2.9ms Lookahead Limiter)"]
 ```
 
 ---
 
-## Why Post-Train `Qwen3.5-0.8B` with Distil Labs?
+## 28-Genre Sonic Universe (v2 Frequency-Free)
 
-| Dimension | Raw LLM MIDI (`MusicPattern`) | Base 0.8B Prompted | **Distil Labs `Qwen3.5-0.8B` (`DjDirective`)** |
-|---|---|---|---|
-| **Output Budget** | ~800–1,500 tokens / 4 bars | Unreliable length, prose chatter | **~160 tokens** strict raw JSON |
-| **Offline CPU Latency** | 4–12 seconds (dead air) | Unpredictable | **<250 ms** on laptop CPU |
-| **Schema & Bounds** | Truncates, off-key notes | Invents invalid enums / fences | **Near-100%** strict 17-field validity |
-| **Musicality** | Hallucinates clashes | Generic mid-range knobs | Correlated genre ↔ BPM ↔ modal scale ↔ DSP |
-| **In-World Voice** | None | Narrates BPM & filter Hz | Haunting, human shortwave operator (`dj_log`) |
-| **Playback Duration** | Loops 4 bars | Static | **Infinite, never-repeating** evolution |
-
----
-
-## Frequency Band Station Map (`87.5 – 108.0 MHz`)
-
-| Frequency | Station Callsign | Genre Slug | Typical BPM | Character |
-|---|---|---|---|---|
-| **88.1 MHz** | `DRIFTWOOD 88 // ASH AMBIENT` | `ambient` | 62–82 | Sustained drones, wine-glasses, cavernous reverb |
-| **89.7 MHz** | `CONSERVATORY RUIN // CHAMBER FM` | `classical` | 68–108 | Strumming upright piano & strings on decaying tape |
-| **91.3 MHz** | `RUSTY TAPE // LO-FI SHELTER` | `lofi-hiphop` | 72–88 | Dusty FM Rhodes 7ths, laid-back swung boom-bap |
-| **92.8 MHz** | `VELVET BUNKER // SMOKE JAZZ` | `jazz` | 88–124 | 8th-swung ride, walking bass, warm tenor sax |
-| **94.2 MHz** | `BUNKER 04 // BERLIN DUST` | `berlin-techno` | 128–142 | Driving 4/4 rumble, hypnotic 16th bass, resonant sweeps |
-| **95.6 MHz** | `SUB-BASEMENT // DUB ECHO` | `dub-techno` | 114–124 | Deep sub pulse, tape-saturated dub delay stabs |
-| *96.4 MHz* | *`UNIDENTIFIED RELAY 09 // HARBOR BEACON`* | *(ghost)* | *66* | *Secret weak-carrier chimes & foghorn drone* |
-| **97.1 MHz** | `ACID REACTOR // 303 SECTOR` | `acid-house` | 122–132 | Legato-gliding 303 acid lines, 909 hats & claps |
-| **98.5 MHz** | `SOLAR ROOFTOP // WAREHOUSE FM` | `house` | 118–128 | Uplifting four-on-the-floor groove, crisp open hats |
-| **100.1 MHz** | `HORIZON RELAY // MELODIC PULSE` | `melodic-techno` | 120–128 | Rolling minor basslines, emotive arps, cinematic pads |
-| **101.7 MHz** | `NEON WASTELAND // OUTRUN 84` | `synthwave` | 100–118 | Gated snare on 2 & 4, octave bass, retro arpeggios |
-| *102.0 MHz* | *`NUMBERS STATION 09 // COLD ARCHIVE`* | *(ghost)* | *70* | *Secret shortwave pulse & wine-glass static* |
-| **103.2 MHz** | `IRON BRIDGE // GRIT ROCK` | `rock` | 108–138 | Driving backbeat, crunchy chords, high-energy bass |
-| **104.8 MHz** | `CONCRETE SUB // 808 TRAP` | `trap` | 132–150 | Half-time 808 snare, booming sub slides, rapid hats |
-| **106.3 MHz** | `FAULTLINE // WOBBLE DUB` | `dubstep` | 138–144 | Half-time stomp, notched midrange, cavernous sub |
-| **107.7 MHz** | `SOLAR FLARE // BREAKCORE DNB` | `drum-and-bass` | 168–178 | Frantic two-step breakbeats, rolling reese bass |
+| Family | Genres (`DjDirective.genre`) | Signature Instruments & Feel |
+|---|---|---|
+| **Atmospheric & Chamber (5)** | `ambient`, `dark-ambient`, `drone`, `classical`, `neo-classical` | SF2 Grand Piano, Cello, Strings, Harp, Pipe Organ, Wine-glasses, beating Reese Drone |
+| **Warm & Organic Grooves (7)** | `lofi-hiphop`, `jazz`, `bossa-nova`, `soul-funk`, `reggae-dub`, `downtempo`, `afrobeat` | SF2 Upright Bass, Rhodes EP, Vibraphone, Nylon Guitar, Clavinet, Brass, Organ skank, RE-201 Dub |
+| **Club & Electronic (7)** | `berlin-techno`, `minimal-techno`, `dub-techno`, `acid-house`, `house`, `deep-house`, `melodic-techno` | 24 dB/oct ZDF Ladder 303 Acid, 909/808 kits, JP-8000 SuperSaw, Juno BBD Chorus |
+| **Retro, Dream & Rock (5)** | `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock` | Juno PWM Pads, DX7 FM Bell, SF2 Overdriven & Steel Guitars, lush wall-of-sound reverb |
+| **Bass & Breakbeat (4)** | `trap`, `dubstep`, `drum-and-bass`, `liquid-dnb` | 808 Sub/Snare, notched wobble, 172 BPM rolling breakbeats, lush Rhodes 9ths |
 
 ---
 
@@ -151,27 +127,25 @@ flowchart LR
 
 ```text
 techno-oligarchs/
-├── README.md                        # Concept, renders, diagrams & quick start
+├── README.md                        # Concept, renders, diagrams, benchmarks & quick start
+├── start-nullfunk.sh                # One-command launcher (Vulkan/CPU llama-server + 28-Genre GUI)
 ├── ARCHITECTURE.md                  # System architecture & security guarantees
 ├── AGENTS.md                        # Coding-agent rules & canonical JSON contracts
 ├── SECURITY.md                      # Aikido security audit checklist
 ├── assets/                          # Logos, hardware renders & F13 UI mockups
-├── distil/                          # Distil Labs "Going Offline" training workspace
-│   ├── use-case.md                  # Autonomous DJ task spec & hardware targets
-│   ├── config.yaml                  # Qwen3.5-0.8B LoRA training & synthgen config
-│   ├── job_description.json         # Canonical system prompt & LLM-as-a-judge rubric
-│   ├── dj_train.jsonl               # 22 validated in-world DjDirective seed examples
-│   ├── generate_teacher_samples.py  # Teacher dataset generator (Gemini / OpenAI / Offline)
-│   └── train.jsonl                  # Legacy MusicPattern seeds (preserved for tests)
+├── distil/                          # Distil Labs "Going Offline" training workspace (v2)
+│   ├── job_description.json         # Canonical 16-field, 28-genre system prompt & judge rubric
+│   ├── dj_train.jsonl               # 30 validated gold seeds covering all 28/28 genres
+│   ├── generate_teacher_samples.py  # Concurrent teacher generator (gemini-4-neon / OpenAI / Offline)
+│   ├── TRAINING_PROMPT.txt          # Ready-to-run 3-model parallel training workflow
+│   ├── hackathon-guide.md           # Adapted Distil Labs CLI & GGUF quantization guide
+│   └── config.yaml                  # LoRA training & evaluation settings
 └── labs/
-    ├── audio-engine/                # Layer 1: Pure safe Rust audio engine & MCP server
-    │   ├── Cargo.toml
-    │   ├── samples/                 # 38 CC0 acoustic & vintage drum WAVs
-    │   └── src/                     # engine/{live,generator,sampler,synth}, mcp/, schema.rs, ui/
-    ├── radio-director/              # Layer 2: Autonomous Station Brain & MCP client
-    │   ├── Cargo.toml
-    │   ├── README.md
-    │   └── src/                     # world.rs, schedule.rs, memory.rs, llm.rs, fallback.rs, translator.rs, mcp_client.rs
+    ├── audio-engine/                # Layer 1: Pure safe Rust 28-genre audio engine, GUI & MCP server
+    │   ├── samples/                 # 38 CC0 WAVs + TimGM6mb.sf2 multi-sampled GM SoundFont2
+    │   └── src/                     # engine/{live,generator,va_dsp,sf2,sampler,synth}, mcp/, schema.rs, ui/
+    ├── radio-director/              # Layer 2: Autonomous 28-genre Station Brain & MCP client
+    ├── android-app/                 # Native Android app (Rust audio engine + on-device llama.cpp)
     ├── visuals/                     # WebGL / Three.js tactical HUD & hardware controller
     └── 3d-model/                    # Blender hardware scene & studio renders
 ```

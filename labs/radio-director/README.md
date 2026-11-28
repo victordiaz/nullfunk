@@ -12,10 +12,10 @@ It sits cleanly **above** [`labs/audio-engine/`](../audio-engine/) and steers it
 An audio engine should be a **deterministic, zero-network instrument** — not a tangled monolith calling LLMs, tracking weather, or deciding show schedules.  
 `labs/radio-director` owns everything that makes a dead-world radio feel **alive, fragile, and human**:
 
-1. **Living Wasteland World Simulation (`world.rs`)** — advances a deterministic day/night cycle (`Dawn`, `AshDay`, `Dusk`, `Midnight`), weather (`Clear`, `AshRain`, `DustWind`, `IonosphereStorm`), geomagnetic `Solar Kp` (`0..9`), and solar trickle-charge battery (`15..100%`), continuously modulating rain, night ambience, FM static floor, and cassette tape creep.
-2. **14 Relic Transmitters + 2 Secret Ghost Frequencies (`schedule.rs`)** — treats the FM dial (`87.5 – 108.0 MHz`) as pre-collapse automated beacons running on solar power, evolving through a 5-phase broadcast show arc (`SignalLock → Drift → Groove → Peak → LateTransmission`).
-3. **Station Dial Memory (`memory.rs`)** — keeps a rolling archive of visited frequencies, keys, BPMs, and transmission logs so autonomous shifts glide smoothly instead of jumping randomly.
-4. **0.8B SLM Orchestration & Graceful Offline Fallback (`llm.rs`, `fallback.rs`)** — formats the exact train-aligned `State: ...\nRequest: ...` prompt for the local Distil Labs `Qwen3.5-0.8B` (`127.0.0.1:8080`, loopback-only), validates & clamps the 17-field `DjDirective` JSON, and falls back seamlessly to an emotional/world-aware offline heuristic if `llama-server` is stopped.
+1. **Living Wasteland World Simulation (`world.rs`)** — advances a deterministic day/night cycle (`Dawn`, `AshDay`, `Dusk`, `Midnight`), weather (`Clear`, `AshRain`, `DustWind`, `IonosphereStorm`), geomagnetic `Solar Kp` (`0..9`), and solar trickle-charge battery (`15..100%`), continuously modulating rain, night ambience, static floor, and cassette tape creep.
+2. **28 Mood/Atmosphere Broadcast Channels (`schedule.rs`)** — frequency-free v2 channel ring spanning all 28 genres (`ambient`, `dark-ambient`, `drone`, `classical`, `neo-classical`, `lofi-hiphop`, `jazz`, `bossa-nova`, `soul-funk`, `reggae-dub`, `downtempo`, `afrobeat`, `berlin-techno`, `minimal-techno`, `dub-techno`, `acid-house`, `house`, `deep-house`, `melodic-techno`, `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock`, `trap`, `dubstep`, `drum-and-bass`, `liquid-dnb`), evolving through a 5-phase broadcast show arc (`SignalLock → Drift → Groove → Peak → LateTransmission`).
+3. **Genre & Mood Continuity Memory (`memory.rs`)** — keeps a rolling archive of visited genres, keys, BPMs, and transmission logs so autonomous shifts glide smoothly between neighboring moods instead of jumping randomly.
+4. **Offline SLM Orchestration & Graceful Fallback (`llm.rs`, `fallback.rs`)** — formats the exact v2 frequency-free `State: <genre> | <bpm> BPM | <key> | energy=<e> | weather=<w>\nRequest: <...>` prompt for local Distil Labs SLMs (`127.0.0.1:8080`, loopback-only), validates & clamps the 16-field `DjDirective` JSON, and falls back seamlessly to a synesthetic/world-aware offline heuristic if `llama-server` is stopped.
 5. **JSON-to-MCP Translation (`translator.rs`, `mcp_client.rs`)** — converts `(DjDirective, WorldState)` into clean, ordered MCP tool calls (`apply_dj_directive`, `set_radio_macros`, and optional `swap_instrument`) over stdio pipes to `labs/audio-engine`.
 
 ---
@@ -32,8 +32,8 @@ sequenceDiagram
     W->>D: World tick / ShowPhase cue / Survivor Field Log
     D->>A: MCP tools/call: get_radio_state
     A-->>D: Compact RadioSnapshot (freq, genre, bpm, key, energy)
-    D->>S: State: 94.2 MHz | berlin-techno | 132 BPM | ...<br/>Request: "3 AM, ash rain, can't sleep"
-    S-->>D: Raw 17-field DjDirective JSON (<250 ms)
+    D->>S: State: lofi-hiphop | 82 BPM | C major | energy=0.40 | weather=AshRain<br/>Request: "salty green"
+    S-->>D: Raw 16-field DjDirective JSON (1.9 s Vulkan GPU)
     Note over D: Validate & clamp all bounds<br/>(fallback heuristic if SLM offline)
     D->>A: MCP tools/call: apply_dj_directive
     D->>A: MCP tools/call: set_radio_macros (rain, night, static, tape)
@@ -55,64 +55,38 @@ stateDiagram-v2
 
 ---
 
-## 14 Relic Transmitters + 2 Secret Ghost Frequencies
-
-| Frequency | Callsign | Genre | Signature Acoustic Relic |
-|---|---|---|---|
-| `88.1 MHz` | `DRIFTWOOD 88 // ASH AMBIENT` | `ambient` | `wine-glasses` (pad) |
-| `89.7 MHz` | `CONSERVATORY RUIN // CHAMBER FM` | `classical` | `upright-piano` (chords) |
-| `91.3 MHz` | `RUSTY TAPE // LO-FI SHELTER` | `lofi-hiphop` | `fm-rhodes` (chords) |
-| `92.8 MHz` | `VELVET BUNKER // SMOKE JAZZ` | `jazz` | `tenor-sax` (lead) |
-| `94.2 MHz` | `BUNKER 04 // BERLIN DUST` | `berlin-techno` | — |
-| `95.6 MHz` | `SUB-BASEMENT // DUB ECHO` | `dub-techno` | — |
-| *`96.4 MHz`* | *`UNIDENTIFIED RELAY 09 // HARBOR BEACON`* | *`ambient` (ghost)* | *`hand-chimes` (arp)* |
-| `97.1 MHz` | `ACID REACTOR // 303 SECTOR` | `acid-house` | — |
-| `98.5 MHz` | `SOLAR ROOFTOP // WAREHOUSE FM` | `house` | — |
-| `100.1 MHz` | `HORIZON RELAY // MELODIC PULSE` | `melodic-techno` | — |
-| `101.7 MHz` | `NEON WASTELAND // OUTRUN 84` | `synthwave` | — |
-| *`102.0 MHz`* | *`NUMBERS STATION 09 // COLD ARCHIVE`* | *`ambient` (ghost)* | *`wine-glasses` (pad)* |
-| `103.2 MHz` | `IRON BRIDGE // GRIT ROCK` | `rock` | — |
-| `104.8 MHz` | `CONCRETE SUB // 808 TRAP` | `trap` | — |
-| `106.3 MHz` | `FAULTLINE // WOBBLE DUB` | `dubstep` | — |
-| `107.7 MHz` | `SOLAR FLARE // BREAKCORE DNB` | `drum-and-bass` | — |
-
----
-
-## CLI Usage & Live Example
+## CLI Usage & Live Example (v2 · 28 Genres)
 
 ```bash
-# 1. Inspect wasteland world state, 14 Relic Stations, and 2 Ghost Frequencies
+# 1. Inspect wasteland world state & all 28 mood/atmosphere channels
 cargo run -- status
 
-# 2. Dry-run a single survivor prompt (no audio hardware needed)
-cargo run -- direct \
-  --prompt "It's 3 AM, ash rain on the roof, I can't sleep — keep me company" \
-  --offline-only --dry-run
+# 2. Dry-run a synesthetic prompt (no audio hardware needed)
+cargo run -- direct --prompt "salty green" --offline-only --dry-run
 
 # 3. Direct the live audio-engine over MCP stdio
 cargo run -- direct \
-  --prompt "It's 3 AM, ash rain on the roof, I can't sleep — keep me company" \
-  --offline-only \
-  --engine-bin ../audio-engine/target/debug/techno-oligarchs
+  --prompt "salty green" \
+  --engine-bin ../audio-engine/target/release/techno-oligarchs
 
 # 4. Run the full autonomous broadcast loop + interactive Survivor Field Log
-cargo run -- run --engine-bin ../audio-engine/target/debug/techno-oligarchs
+cargo run -- run --genre lofi-hiphop --engine-bin ../audio-engine/target/release/techno-oligarchs
 ```
 
-Example output from `cargo run -- direct`:
+Example output from `cargo run -- direct --prompt "salty green"`:
 
 ```text
-=== NULLFUNK NF-01 DIRECTOR (offline-heuristic) ===
+=== NULLFUNK NF-01 DIRECTOR v2 (offline-heuristic) ===
 World: Day 1482 | 02:40 Midnight | AshRain | Solar Kp=4 | Battery 74%
 
 --- SLM User Prompt ---
-State: 94.2 MHz | berlin-techno | 132 BPM | F minor | energy=0.80 | weather=AshRain
-Request: It's 3 AM, ash rain on the roof, I can't sleep — keep me company
+State: lofi-hiphop | 82 BPM | C major | energy=0.40 | weather=AshRain
+Request: salty green
 
 --- Emitted MCP Tool Calls (3) ---
-1. apply_dj_directive  -> 91.3 MHz RUSTY TAPE // LO-FI SHELTER (82 BPM, C major, muted: [lead])
-2. set_radio_macros    -> rain=0.65, night=0.72, radio_static=0.353, tape_wear=0.682
-3. swap_instrument     -> role=chords, instrument=fm-rhodes
+1. apply_dj_directive  -> reggae-dub · SALT HARBOR // KING DUB (92 BPM, D minor)
+2. set_radio_macros    -> rain=0.65, night=0.72, radio_static=0.353, tape_wear=0.482
+3. swap_instrument     -> role=arp, instrument=marimba
 ```
 
 ---
