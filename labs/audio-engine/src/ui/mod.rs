@@ -2841,10 +2841,10 @@ fn draw_faceplate_oled(
         Stroke::new(2.2_f32, TE_ORANGE),
     );
 
-    // --- SECTION 4: 3D Audio-Reactive Wireframe Stage + Dual-Trace Oscilloscope ---
+    // --- SECTION 4: Unified 3D Audio-Displaced Wireframe Sculpture ---
     let scope_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 12.0, y3 + 6.0),
-        Pos2::new(rect.right() - 12.0, rect.bottom() - 22.0),
+        Pos2::new(rect.left() + 10.0, y3 + 4.0),
+        Pos2::new(rect.right() - 10.0, rect.bottom() - 20.0),
     );
     let (vis_low, vis_mid, vis_high) = vis_bands;
     draw_3d_audio_wireframes(
@@ -2857,35 +2857,6 @@ fn draw_faceplate_oled(
         snap.radio.space_macro,
         &snap.radio.scope_wave,
     );
-
-    // Subtle translucent dual-trace oscilloscope gliding across the lower third
-    if snap.radio.scope_wave.len() >= 2 {
-        let n = snap.radio.scope_wave.len();
-        let half_h = scope_rect.height() * 0.28;
-        let cy = scope_rect.bottom() - scope_rect.height() * 0.28;
-        let mut pts_g = Vec::with_capacity(n);
-        let mut pts_b = Vec::with_capacity(n);
-        for (i, &s) in snap.radio.scope_wave.iter().enumerate() {
-            let x = scope_rect.left() + (i as f32 / (n - 1) as f32) * scope_rect.width();
-            pts_g.push(Pos2::new(x, cy - s.clamp(-1.0, 1.0) * half_h));
-            let s_prev = snap.radio.scope_wave[(i + n - 3) % n];
-            pts_b.push(Pos2::new(x, cy - s_prev.clamp(-1.0, 1.0) * half_h * 0.55));
-        }
-        p.add(egui::Shape::line(
-            pts_b,
-            Stroke::new(
-                1.2_f32,
-                Color32::from_rgba_unmultiplied(0x5B, 0x8C, 0xFF, 115),
-            ),
-        ));
-        p.add(egui::Shape::line(
-            pts_g,
-            Stroke::new(
-                1.5_f32,
-                Color32::from_rgba_unmultiplied(0x4A, 0xDE, 0x80, 155),
-            ),
-        ));
-    }
     let peak_db = if snap.radio.meter_l.max(snap.radio.meter_r) > 1e-4 {
         20.0 * snap.radio.meter_l.max(snap.radio.meter_r).log10()
     } else {
@@ -2906,9 +2877,9 @@ fn draw_faceplate_oled(
     p.text(
         Pos2::new(rect.right() - 18.0, rect.bottom() - 16.0),
         egui::Align2::RIGHT_TOP,
-        "3D VECTOR STAGE · LIVE SCOPE",
+        "3D HARMONIC MESH",
         egui::FontId::monospace(9.5),
-        AMBER_OLED,
+        TEXT_MUTED,
     );
 
     // Interactive OLED zones: drag FM dial (Section 2) or SVF curve (Section 3 right)
@@ -2971,9 +2942,11 @@ fn extract_3band_energy(wave: &[f32], meter_peak: f32) -> (f32, f32, f32) {
 /// Render a 3D perspective wireframe polyhedron stage inside the main OLED:
 /// - Subtle 3D perspective horizon grid
 /// - Left: Rotating 3D Octahedron / Double-Pyramid pulsing & twisting with LOW / KICK (OP-1 Blue)
-/// - Center: Tall Rotating 3D Square Pyramid + inner echo warping with MID / HARMONY (Phosphor Green)
-/// - Right: Spinning 3D Crystal Tetrahedron spiking with HIGH / AIR transients (Amber + Bone White)
-/// - Orbit: Tilted 3D Hexagonal Halo expanding with SPACE / REVERB (TE Orange)
+/// Render ONE iconic, CRT-styled 3D audio-extruded wireframe sphere in the NF-01 hardware palette:
+/// - Clean 16x28 spherical quad wireframe (no pinched pole cone, zero background dust noise)
+/// - Dramatic multi-frequency terraced + organic radial displacement driven by LOW, MID, HIGH & live waveform
+/// - NF-01 color gradient: cool OP-1 Blue recessed core -> Warm Ochre / Amber -> glowing TE Orange extruded cliffs
+/// - Signature CRT RGB chromatic aberration fringing on bright foreground & displaced silhouettes
 #[allow(clippy::too_many_arguments)]
 fn draw_3d_audio_wireframes(
     p: &egui::Painter,
@@ -2986,92 +2959,23 @@ fn draw_3d_audio_wireframes(
     wave: &[f32],
 ) {
     let cp = p.with_clip_rect(rect);
+    let center = rect.center();
+    let scale = (rect.height() * 0.37)
+        .min(rect.width() * 0.21)
+        .clamp(34.0, 86.0);
 
-    // 1. Subtle 3D perspective horizon grid receding into the pure-black OLED
-    let horizon_y = rect.top() + rect.height() * 0.54;
-    let grid_col = Color32::from_rgba_unmultiplied(0x2A, 0x35, 0x2C, 90);
-    for i in 1..=4 {
-        let frac = (i as f32 / 4.0).powf(1.55);
-        let y = horizon_y + frac * (rect.bottom() - horizon_y);
-        cp.line_segment(
-            [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-            Stroke::new(0.8_f32, grid_col),
-        );
-    }
-    let vp_x = rect.center().x;
-    for k in -4..=4 {
-        let bot_x = vp_x + (k as f32) * (rect.width() * 0.17);
-        let top_x = vp_x + (k as f32) * (rect.width() * 0.045);
-        cp.line_segment(
-            [Pos2::new(top_x, horizon_y), Pos2::new(bot_x, rect.bottom())],
-            Stroke::new(0.8_f32, grid_col),
-        );
-    }
+    // Smooth 3D rotation with organic audio-reactive tilt
+    let rx = 0.48 + (t * 0.27).sin() * 0.42 + low * 0.22;
+    let ry = t * 0.56;
+    let rz = (t * 0.19).cos() * 0.24;
+    let (sx, cx) = rx.sin_cos();
+    let (sy, cy) = ry.sin_cos();
+    let (sz, cz) = rz.sin_cos();
+    let cam_dist = 4.2_f32;
 
-    let project_poly = |center: Pos2,
-                        scale: f32,
-                        rot: (f32, f32, f32),
-                        verts: &[[f32; 3]],
-                        edges: &[(usize, usize)],
-                        color: Color32,
-                        stroke_w: f32| {
-        let (rx, ry, rz) = rot;
-        let (sx, cx) = rx.sin_cos();
-        let (sy, cy) = ry.sin_cos();
-        let (sz, cz) = rz.sin_cos();
-        let cam_dist = 3.6_f32;
+    const RINGS: usize = 16;
+    const SEGS: usize = 28;
 
-        let mut proj: Vec<(Pos2, f32)> = Vec::with_capacity(verts.len());
-        for &[vx, vy, vz] in verts {
-            // Rotate X
-            let y1 = vy * cx - vz * sx;
-            let z1 = vy * sx + vz * cx;
-            // Rotate Y
-            let x2 = vx * cy + z1 * sy;
-            let z2 = -vx * sy + z1 * cy;
-            // Rotate Z
-            let x3 = x2 * cz - y1 * sz;
-            let y3 = x2 * sz + y1 * cz;
-
-            let depth = (cam_dist + z2).max(0.8);
-            let persp = (cam_dist / depth) * scale;
-            proj.push((Pos2::new(center.x + x3 * persp, center.y - y3 * persp), z2));
-        }
-
-        // Subtle outer phosphor glow pass + crisp foreground depth-shaded edges
-        for &(a, b) in edges {
-            let (pa, za) = proj[a];
-            let (pb, zb) = proj[b];
-            let z_avg = (za + zb) * 0.5;
-            let depth_fade = ((1.35 - z_avg * 0.35).clamp(0.35, 1.0) * 255.0) as u8;
-            let glow_a = (f32::from(depth_fade) * 0.24) as u8;
-            cp.line_segment(
-                [pa, pb],
-                Stroke::new(
-                    stroke_w + 2.2,
-                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), glow_a),
-                ),
-            );
-            cp.line_segment(
-                [pa, pb],
-                Stroke::new(
-                    stroke_w,
-                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), depth_fade),
-                ),
-            );
-        }
-        // Bright vertex nodes
-        for &(pt, z) in &proj {
-            if z < 0.8 {
-                cp.circle_filled(pt, 1.8, color);
-            }
-        }
-    };
-
-    let base_scale = (rect.height() * 0.34)
-        .min(rect.width() * 0.13)
-        .clamp(24.0, 56.0);
-    let cy = rect.top() + rect.height() * 0.48;
     let w_sample = |idx: usize| -> f32 {
         if wave.is_empty() {
             0.0
@@ -3080,155 +2984,135 @@ fn draw_3d_audio_wireframes(
         }
     };
 
-    // 2. Orbiting Background Halo (SPACE / REVERB — TE Orange)
-    let halo_r = 1.25 + space * 0.55 + (low + mid) * 0.22;
-    let mut halo_verts = Vec::with_capacity(6);
-    let mut halo_edges = Vec::with_capacity(6);
-    for i in 0..6 {
-        let a = (i as f32) * (TAU / 6.0);
-        let warp = 1.0 + w_sample(i * 19) * 0.18 * (0.4 + mid);
-        halo_verts.push([
-            a.cos() * halo_r * warp,
-            a.sin() * 0.28,
-            a.sin() * halo_r * warp,
-        ]);
-        halo_edges.push((i, (i + 1) % 6));
+    // High-impact multi-frequency displacement field (terraced architectural fins + harmonic waves)
+    let mut grid = Vec::with_capacity((RINGS + 1) * SEGS);
+    let drive_lo = (0.35 + low * 1.45).clamp(0.25, 1.85);
+    let drive_mid = (0.28 + mid * 1.40).clamp(0.20, 1.80);
+    let drive_hi = (0.22 + high * 1.55).clamp(0.15, 1.85);
+
+    for r in 0..=RINGS {
+        let v = (r as f32) / (RINGS as f32);
+        // Smooth open polar caps (0.10*PI..0.90*PI) — eliminates any pinched cone spike
+        let phi = 0.10 * PI + v * (0.80 * PI);
+        let (sin_phi, cos_phi) = phi.sin_cos();
+        let ring_band = r / 3;
+
+        for s in 0..SEGS {
+            let u = (s as f32) / (SEGS as f32);
+            let theta = u * TAU;
+            let (sin_th, cos_th) = theta.sin_cos();
+            let wedge = s / 4;
+
+            // Orbiting terraced sector gates for bold brutalist radial cliffs
+            let lo_gate = ((wedge as f32 * 1.3 + t * 0.75).sin() > 0.14
+                && (ring_band == 1 || ring_band == 2 || ring_band == 3))
+                as u8 as f32;
+            let mid_gate = ((wedge as f32 * 2.1 - t * 1.05).cos() > 0.10
+                && (ring_band == 2 || ring_band == 3 || ring_band == 4))
+                as u8 as f32;
+            let hi_gate =
+                ((s % 6 < 3) && (ring_band == 0 || ring_band == 4 || ring_band == 5)) as u8 as f32;
+
+            // Organic spherical-harmonic wave + live waveform displacement across the whole mesh
+            let w_val = w_sample((wedge * 17 + ring_band * 23 + s * 3) % 128);
+            let harm_low = (2.0 * theta + t * 1.1).cos() * (2.0 * phi - t * 0.7).sin();
+            let harm_mid = (3.0 * theta - t * 1.6).sin() * (4.0 * phi + t * 1.2).cos();
+            let harm_hi = (6.0 * theta + t * 2.8).sin() * (5.0 * phi).cos();
+
+            let terraced = lo_gate * (0.58 * drive_lo + 0.38 * w_val.abs())
+                + mid_gate * (0.48 * drive_mid + 0.34 * w_val.abs())
+                + hi_gate * (0.42 * drive_hi * (0.45 + w_val.abs()));
+            let stepped = (terraced * 4.5).round() / 4.5;
+
+            let organic = harm_low * 0.24 * drive_lo
+                + harm_mid * 0.22 * drive_mid
+                + harm_hi * 0.16 * drive_hi
+                + w_val * 0.18 * (0.4 + mid + high);
+
+            let base_r = 0.88 + space * 0.10;
+            let rad = (base_r + stepped + organic).clamp(0.55, 2.45);
+            let extrude_norm = ((rad - base_r) / 1.15).clamp(0.0, 1.0);
+
+            let vx = sin_phi * cos_th * rad;
+            let vy = cos_phi * rad;
+            let vz = sin_phi * sin_th * rad;
+
+            // 3D Rotation (X -> Y -> Z)
+            let y1 = vy * cx - vz * sx;
+            let z1 = vy * sx + vz * cx;
+            let x2 = vx * cy + z1 * sy;
+            let z2 = -vx * sy + z1 * cy;
+            let x3 = x2 * cz - y1 * sz;
+            let y3 = x2 * sz + y1 * cz;
+
+            let depth = (cam_dist + z2).max(0.85);
+            let persp = (cam_dist / depth) * scale;
+            let screen = Pos2::new(center.x + x3 * persp, center.y - y3 * persp);
+            grid.push((screen, z2, extrude_norm));
+        }
     }
-    project_poly(
-        Pos2::new(rect.center().x, cy + 4.0),
-        base_scale * 1.15,
-        (
-            0.45 + (t * 0.25).sin() * 0.18,
-            t * 0.42,
-            (t * 0.3).cos() * 0.12,
-        ),
-        &halo_verts,
-        &halo_edges,
-        Color32::from_rgba_unmultiplied(0xFF, 0x57, 0x22, 175),
-        1.2,
-    );
 
-    // 3. LEFT POLYHEDRON: 3D Octahedron / Double-Pyramid reacting to LOW / KICK (OP-1 Blue)
-    let lo_grow = 0.82 + low * 0.68;
-    let lo_twist = (t * 1.6).sin() * low * 0.32;
-    let oct_verts: [[f32; 3]; 6] = [
-        [lo_twist * 0.3, 1.22 * lo_grow, 0.0],
-        [-lo_twist * 0.3, -1.15 * lo_grow, 0.0],
-        [0.92 * lo_grow, lo_twist * 0.2, 0.0],
-        [-0.92 * lo_grow, -lo_twist * 0.2, 0.0],
-        [0.0, -lo_twist * 0.2, 0.92 * lo_grow],
-        [0.0, lo_twist * 0.2, -0.92 * lo_grow],
-    ];
-    const OCT_EDGES: [(usize, usize); 12] = [
-        (0, 2),
-        (0, 3),
-        (0, 4),
-        (0, 5),
-        (1, 2),
-        (1, 3),
-        (1, 4),
-        (1, 5),
-        (2, 4),
-        (4, 3),
-        (3, 5),
-        (5, 2),
-    ];
-    project_poly(
-        Pos2::new(
-            rect.left() + rect.width() * 0.21,
-            cy + (t * 0.9).sin() * 4.0,
-        ),
-        base_scale,
-        (0.38 + low * 0.35, t * 0.85, (t * 0.5).sin() * 0.25),
-        &oct_verts,
-        &OCT_EDGES,
-        OP1_BLUE,
-        1.65,
-    );
+    // Collect all quad wireframe edges for true back-to-front depth sorting
+    let mut edges: Vec<(Pos2, Pos2, f32, f32)> = Vec::with_capacity(RINGS * SEGS * 2 + SEGS);
+    let idx = |r: usize, s: usize| r * SEGS + (s % SEGS);
 
-    // 4. CENTER POLYHEDRON: Tall 3D Pyramid + Inner Harmonic Echo reacting to MID (Phosphor Green)
-    let mid_h = 1.28 + mid * 0.78;
-    let mid_w = 0.92 + low * 0.28;
-    let w0 = w_sample(16) * (0.25 + mid * 0.45);
-    let w1 = w_sample(48) * (0.25 + mid * 0.45);
-    let w2 = w_sample(80) * (0.25 + mid * 0.45);
-    let w3 = w_sample(112) * (0.25 + mid * 0.45);
-    let pyr_verts: [[f32; 3]; 5] = [
-        [w0 * 0.5, mid_h, w1 * 0.5],
-        [-mid_w + w0 * 0.3, -0.78, -mid_w],
-        [mid_w + w1 * 0.3, -0.78, -mid_w],
-        [mid_w + w2 * 0.3, -0.78, mid_w],
-        [-mid_w + w3 * 0.3, -0.78, mid_w],
-    ];
-    const PYR_EDGES: [(usize, usize); 8] = [
-        (0, 1),
-        (0, 2),
-        (0, 3),
-        (0, 4),
-        (1, 2),
-        (2, 3),
-        (3, 4),
-        (4, 1),
-    ];
-    let center_pos = Pos2::new(rect.center().x, cy - 2.0 + (t * 0.7 + 1.2).sin() * 4.0);
-    let mid_rot = (
-        0.32 + (t * 0.55).sin() * 0.28,
-        -t * 1.05,
-        mid * 0.25 * (t * 1.4).cos(),
-    );
-    project_poly(
-        center_pos,
-        base_scale * 1.08,
-        mid_rot,
-        &pyr_verts,
-        &PYR_EDGES,
-        PHOSPHOR_GREEN,
-        1.8,
-    );
-    // Inner counter-rotating harmonic core pyramid
-    project_poly(
-        center_pos,
-        base_scale * (0.50 + mid * 0.22),
-        (-mid_rot.0, -mid_rot.1 * 1.4, mid_rot.2),
-        &pyr_verts,
-        &PYR_EDGES,
-        AMBER_OLED,
-        1.1,
-    );
+    for r in 0..=RINGS {
+        for s in 0..SEGS {
+            let (p0, z0, e0) = grid[idx(r, s)];
+            let (p1, z1, e1) = grid[idx(r, s + 1)];
+            edges.push((p0, p1, (z0 + z1) * 0.5, e0.max(e1)));
+            if r < RINGS {
+                let (p2, z2, e2) = grid[idx(r + 1, s)];
+                edges.push((p0, p2, (z0 + z2) * 0.5, e0.max(e2)));
+            }
+        }
+    }
 
-    // 5. RIGHT POLYHEDRON: Spinning 3D Crystal Tetrahedron spiking with HIGH / AIR (Bone White + Ochre)
-    let hi_s = 0.85 + high * 0.72;
-    let hi_jit = w_sample(96) * high * 0.38;
-    let tet_verts: [[f32; 3]; 4] = [
-        [hi_jit, 1.18 * hi_s, -hi_jit * 0.5],
-        [-1.02 * hi_s, -0.75 * hi_s, -0.58 * hi_s],
-        [1.02 * hi_s, -0.75 * hi_s, -0.58 * hi_s],
-        [0.0, -0.75 * hi_s, 1.15 * hi_s],
-    ];
-    const TET_EDGES: [(usize, usize); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (2, 3), (3, 1)];
-    let right_pos = Pos2::new(
-        rect.left() + rect.width() * 0.79,
-        cy + (t * 1.1 + 2.4).sin() * 4.0,
-    );
-    project_poly(
-        right_pos,
-        base_scale * 0.96,
-        (0.42 + t * 0.65, t * (1.35 + high * 0.8), t * 0.55),
-        &tet_verts,
-        &TET_EDGES,
-        BONE_WHITE,
-        1.65,
-    );
-    // Outer ochre wireframe echo spinning inversely on high transients
-    if high > 0.08 {
-        project_poly(
-            right_pos,
-            base_scale * (1.12 + high * 0.25),
-            (-0.35 - t * 0.5, -t * 1.1, t * 0.4),
-            &tet_verts,
-            &TET_EDGES,
-            OCHRE_GOLD,
-            1.0,
+    edges.sort_by(|a, b| b.2.total_cmp(&a.2));
+
+    // Helper for smooth RGB interpolation across the NF-01 hardware palette
+    let lerp_rgb = |a: Color32, b: Color32, f: f32| -> (u8, u8, u8) {
+        let k = f.clamp(0.0, 1.0);
+        let ch = |c0: u8, c1: u8| (f32::from(c0) + (f32::from(c1) - f32::from(c0)) * k) as u8;
+        (ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
+    };
+
+    for (pa, pb, z_avg, ext) in edges {
+        let depth_t = ((1.55 - z_avg) / 3.1).clamp(0.0, 1.0);
+        let alpha = ((0.11 + depth_t * depth_t * 0.86) * 255.0) as u8;
+        let stroke_w = 0.70 + depth_t * 0.75 + ext * 0.45;
+
+        // NF-01 GUI color gradient driven by radial displacement:
+        // Recessed base: OP-1 Blue -> Mid ridges: Warm Ochre/Amber -> Peak extruded cliffs: TE Orange
+        let (cr, cg, cb) = if ext < 0.45 {
+            lerp_rgb(OP1_BLUE, OCHRE_GOLD, ext / 0.45)
+        } else {
+            lerp_rgb(AMBER_OLED, TE_ORANGE, (ext - 0.45) / 0.55)
+        };
+
+        // CRT Chromatic Aberration fringing on foreground & extruded edges (green-cyan left, TE-orange right)
+        if depth_t > 0.48 && (ext > 0.16 || depth_t > 0.74) {
+            let ca = 1.3 + ext * 1.8;
+            let ca_alpha = ((depth_t * (0.24 + ext * 0.42)) * 255.0).min(145.0) as u8;
+            cp.line_segment(
+                [Pos2::new(pa.x - ca, pa.y), Pos2::new(pb.x - ca, pb.y)],
+                Stroke::new(
+                    stroke_w,
+                    Color32::from_rgba_unmultiplied(0x4A, 0xDE, 0x80, ca_alpha),
+                ),
+            );
+            cp.line_segment(
+                [Pos2::new(pa.x + ca, pa.y), Pos2::new(pb.x + ca, pb.y)],
+                Stroke::new(
+                    stroke_w,
+                    Color32::from_rgba_unmultiplied(0xFF, 0x57, 0x22, ca_alpha),
+                ),
+            );
+        }
+
+        cp.line_segment(
+            [pa, pb],
+            Stroke::new(stroke_w, Color32::from_rgba_unmultiplied(cr, cg, cb, alpha)),
         );
     }
 }
