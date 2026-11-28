@@ -6,7 +6,11 @@
 //! - Per-track resonant SVF filter + tempo-synced ping-pong dub delay + stereo Schroeder reverb
 //! - Bar-quantized or immediate Ableton-style clip launcher
 
+#[cfg(feature = "desktop")]
 use anyhow::{Context, Result, anyhow, bail};
+#[cfg(not(feature = "desktop"))]
+use anyhow::{Result, anyhow, bail};
+#[cfg(feature = "desktop")]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -4376,20 +4380,36 @@ impl SessionState {
 /// Thread-safe handle to the real-time audio engine (and optional `cpal` output stream).
 pub struct LiveEngine {
     pub state: Arc<Mutex<SessionState>>,
+    #[cfg(feature = "desktop")]
     _stream: Option<cpal::Stream>,
     audio_active: bool,
 }
 
 impl LiveEngine {
+    pub fn start_with_sample_rate(sample_rate: u32) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(SessionState::new(sample_rate))),
+            #[cfg(feature = "desktop")]
+            _stream: None,
+            audio_active: false,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn render_stereo_buffer(&self, out: &mut [f32]) {
+        if let Ok(mut guard) = self.state.lock() {
+            guard.process_stereo_buffer(out);
+        } else {
+            out.fill(0.0);
+        }
+    }
+
     pub fn start(enable_audio: bool) -> Self {
         if !enable_audio {
-            return Self {
-                state: Arc::new(Mutex::new(SessionState::new(SAMPLE_RATE))),
-                _stream: None,
-                audio_active: false,
-            };
+            return Self::start_with_sample_rate(SAMPLE_RATE);
         }
 
+        #[cfg(feature = "desktop")]
         match start_cpal_stream() {
             Ok((state, stream)) => Self {
                 state,
@@ -4398,12 +4418,13 @@ impl LiveEngine {
             },
             Err(err) => {
                 eprintln!("[live-engine] Audio output unavailable ({err}); running headless.");
-                Self {
-                    state: Arc::new(Mutex::new(SessionState::new(SAMPLE_RATE))),
-                    _stream: None,
-                    audio_active: false,
-                }
+                Self::start_with_sample_rate(SAMPLE_RATE)
             }
+        }
+
+        #[cfg(not(feature = "desktop"))]
+        {
+            Self::start_with_sample_rate(SAMPLE_RATE)
         }
     }
 
@@ -5323,6 +5344,7 @@ impl LiveEngine {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
     let host = cpal::default_host();
     let device = host
@@ -5353,6 +5375,7 @@ fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
     Ok((state, stream))
 }
 
+#[cfg(feature = "desktop")]
 fn build_stream_with_config(
     device: &cpal::Device,
     sample_format: cpal::SampleFormat,
@@ -5428,6 +5451,7 @@ fn build_stream_with_config(
     Ok(stream)
 }
 
+#[cfg(feature = "desktop")]
 fn write_channels_f32(out: &mut [f32], stereo: &[f32], channels: usize) {
     let ch = channels.max(1);
     for (frame_idx, chunk) in out.chunks_mut(ch).enumerate() {
@@ -5445,6 +5469,7 @@ fn write_channels_f32(out: &mut [f32], stereo: &[f32], channels: usize) {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn write_channels_i16(out: &mut [i16], stereo: &[f32], channels: usize) {
     let ch = channels.max(1);
     for (frame_idx, chunk) in out.chunks_mut(ch).enumerate() {
@@ -5462,6 +5487,7 @@ fn write_channels_i16(out: &mut [i16], stereo: &[f32], channels: usize) {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn write_channels_u16(out: &mut [u16], stereo: &[f32], channels: usize) {
     let ch = channels.max(1);
     for (frame_idx, chunk) in out.chunks_mut(ch).enumerate() {

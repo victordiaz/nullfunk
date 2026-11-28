@@ -1,0 +1,19 @@
+[package]
+name = "nullfunk-android"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "nullfunk_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+serde = "1.0"
+serde_json = "1.0"
+techno-oligarchs = { path = "../../audio-engine", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"

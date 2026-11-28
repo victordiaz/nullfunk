@@ -1,6 +1,7 @@
 pub mod generator;
 pub mod live;
 pub mod midi;
+#[cfg(feature = "desktop")]
 pub mod midi_in;
 pub mod sampler;
 pub mod sf2;
