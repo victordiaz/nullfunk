@@ -1,0 +1,43 @@
+base:
+  task: question-answering
+  student_model_name: Qwen3.5-2B
+  teacher_model_name: zai.glm-5.3-low-thinking
+  llm_num_parallel_requests: 32
+tuning:
+  num_train_epochs: 2
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+synthgen:
+  train_generation_target: 0
+  test_generation_target: 128
+  output_is_json: true
+  mutators:
+    - name: mood
+      values:
+        - "an energized or excited mood"
+        - "a calm, relaxed or lazy mood"
+        - "a sad, melancholic or nostalgic mood"
+        - "an anxious, tense or angry mood"
+        - "a happy, playful or in-love mood"
+        - "a mixed mood, such as tired but hopeful"
+      target_distribution: [2, 2, 2, 1, 2, 1]
+    - name: situation
+      values:
+        - "walking or running in the street"
+        - "at home: cooking, cleaning, in bed or at a window"
+        - "travelling: on a train, bus, plane or driving"
+        - "outdoors in nature: beach, forest, mountain, park"
+        - "working, studying or at a party or café"
+      target_distribution: [2, 2, 2, 2, 2]
+    - name: style
+      values:
+        - "a short phrase, under 12 words"
+        - "one or two casual sentences that mention the weather"
+        - "a longer, rambling description of three or four sentences"
+        - "written in Spanish"
+      target_distribution: [2, 3, 2, 1]
+  validation_instructions: >-
+    Reject the example if the output is not a JSON object with the keys of the task description, if any note
+    is not [pitch, start_beat, duration_beats, velocity] with pitch and velocity 0-127, if any note ends after
+    bars times beats per bar, if drums are not on channel 9, if there is no melody track, if the melody is
+    mostly outside the stated key, or if tempo, key and instruments plainly do not fit the description.

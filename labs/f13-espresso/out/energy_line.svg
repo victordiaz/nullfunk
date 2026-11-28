@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-labelledby="dvb292ac-t dvb292ac-d" font-family="Saans, 'Helvetica Neue', Helvetica, Arial, sans-serif" style="font-variant-numeric:tabular-nums">
+<title id="dvb292ac-t">Home solar output by hour</title>
+<desc id="dvb292ac-d">Line chart: Home solar output by hour. 8 categories, 6h to 20h. Highest 12h at 4.4; lowest 6h at 0. Solar output held from 0 in 6h to 0 in 20h.</desc>
+<rect width="640" height="400" fill="#ffffff" data-role="background"/>
+<!--Title--><g data-part="title" data-role="title"><title>Title</title>
+<text x="320" y="31.4" font-size="15" font-weight="500" fill="#000000" text-anchor="middle" data-role="title">Home solar output by hour</text>
+</g>
+<!--Subtitle--><g data-part="subtitle" data-role="caption"><title>Subtitle</title>
+<text x="320" y="47.36" font-size="11" fill="#5c5c5c" text-anchor="middle" data-role="caption">Output, 6h–20h</text>
+</g>
+<!--Y axis: Solar output--><g data-part="y-axis" data-role="axis-title"><title>Y axis: Solar output</title>
+<text x="20" y="72.36" font-size="11" fill="#000000" data-role="axis-title">Solar output</text>
+</g>
+<!--Gridlines--><g data-part="gridlines" data-role="grid"><title>Gridlines</title>
+<line x1="34.97" y1="304.91" x2="620" y2="304.91" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>
+<line x1="34.97" y1="250.18" x2="620" y2="250.18" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>
+<line x1="34.97" y1="195.46" x2="620" y2="195.46" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>
+<line x1="34.97" y1="140.73" x2="620" y2="140.73" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>
+<line x1="34.97" y1="86" x2="620" y2="86" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>
+</g>
+<!--X axis--><g data-part="x-axis" data-role="axis"><title>X axis</title>
+<line x1="34.97" y1="359.64" x2="620" y2="359.64" stroke="#000000" stroke-width="1"/>
+</g>
+<!--Y axis: Solar output--><g data-part="y-axis" data-role="axis"><title>Y axis: Solar output</title>
+<line x1="34.97" y1="86" x2="34.97" y2="359.64" stroke="#000000" stroke-width="1"/>
+<line x1="30.97" y1="359.64" x2="34.97" y2="359.64" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="363.61" font-size="11" fill="#000000" text-anchor="end" data-role="tick">0</text>
+<line x1="30.97" y1="304.91" x2="34.97" y2="304.91" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="308.88" font-size="11" fill="#000000" text-anchor="end" data-role="tick">1</text>
+<line x1="30.97" y1="250.18" x2="34.97" y2="250.18" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="254.15" font-size="11" fill="#000000" text-anchor="end" data-role="tick">2</text>
+<line x1="30.97" y1="195.46" x2="34.97" y2="195.46" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="199.42" font-size="11" fill="#000000" text-anchor="end" data-role="tick">3</text>
+<line x1="30.97" y1="140.73" x2="34.97" y2="140.73" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="144.69" font-size="11" fill="#000000" text-anchor="end" data-role="tick">4</text>
+<line x1="30.97" y1="86" x2="34.97" y2="86" stroke="#000000" stroke-width="1"/>
+<text x="26.97" y="89.97" font-size="11" fill="#000000" text-anchor="end" data-role="tick">5</text>
+</g>
+<!--Solar output--><g data-part="series-solar-output" data-role="series"><title>Solar output</title>
+<path d="M40.97 359.64L122.83 293.97L204.7 189.98L286.56 118.84L368.42 140.73L450.28 217.35L532.14 310.38L614 359.64" fill="none" stroke="#ffcf22" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40.97 359.64L122.83 293.97L204.7 189.98L286.56 118.84L368.42 140.73L450.28 217.35L532.14 310.38L614 359.64" fill="none" stroke="#000000" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="40.97" cy="359.64" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="6h" data-role="point"/>
+<circle cx="122.83" cy="293.97" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="8h" data-role="point"/>
+<circle cx="204.7" cy="189.98" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="10h" data-role="point"/>
+<circle cx="286.56" cy="118.84" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="12h" data-role="point"/>
+<circle cx="368.42" cy="140.73" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="14h" data-role="point"/>
+<circle cx="450.28" cy="217.35" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="16h" data-role="point"/>
+<circle cx="532.14" cy="310.38" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="18h" data-role="point"/>
+<circle cx="614" cy="359.64" r="3" fill="#ffcf22" stroke="#000000" stroke-width="1" data-part="20h" data-role="point"/>
+</g>
+<!--6h
+0--><rect x="34.97" y="86" width="46.93" height="273.64" fill="transparent" data-part="6h"><title>6h
+0</title></rect>
+<!--8h
+1.2--><rect x="81.9" y="86" width="81.86" height="273.64" fill="transparent" data-part="8h"><title>8h
+1.2</title></rect>
+<!--10h
+3.1--><rect x="163.77" y="86" width="81.86" height="273.64" fill="transparent" data-part="10h"><title>10h
+3.1</title></rect>
+<!--12h
+4.4--><rect x="245.63" y="86" width="81.86" height="273.64" fill="transparent" data-part="12h"><title>12h
+4.4</title></rect>
+<!--14h
+4--><rect x="327.49" y="86" width="81.86" height="273.64" fill="transparent" data-part="14h"><title>14h
+4</title></rect>
+<!--16h
+2.6--><rect x="409.35" y="86" width="81.86" height="273.64" fill="transparent" data-part="16h"><title>16h
+2.6</title></rect>
+<!--18h
+0.9--><rect x="491.21" y="86" width="81.86" height="273.64" fill="transparent" data-part="18h"><title>18h
+0.9</title></rect>
+<!--20h
+0--><rect x="573.07" y="86" width="46.93" height="273.64" fill="transparent" data-part="20h"><title>20h
+0</title></rect>
+<!--X axis--><g data-part="x-axis" data-role="axis"><title>X axis</title>
+<line x1="40.97" y1="359.64" x2="40.97" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="122.83" y1="359.64" x2="122.83" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="204.7" y1="359.64" x2="204.7" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="286.56" y1="359.64" x2="286.56" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="368.42" y1="359.64" x2="368.42" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="450.28" y1="359.64" x2="450.28" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="532.14" y1="359.64" x2="532.14" y2="363.64" stroke="#000000" stroke-width="1"/>
+<line x1="614" y1="359.64" x2="614" y2="363.64" stroke="#000000" stroke-width="1"/>
+</g>
+<!--X axis--><g data-part="x-axis" data-role="tick"><title>X axis</title>
+<text x="40.97" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">6h</text>
+<text x="122.83" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">8h</text>
+<text x="204.7" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">10h</text>
+<text x="286.56" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">12h</text>
+<text x="368.42" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">14h</text>
+<text x="450.28" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">16h</text>
+<text x="532.14" y="376" font-size="11" fill="#000000" text-anchor="middle" data-role="tick">18h</text>
+<text x="620" y="376" font-size="11" fill="#000000" text-anchor="end" data-role="tick">20h</text>
+</g>
+</svg>

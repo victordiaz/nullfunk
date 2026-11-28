@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-labelledby="dvae2e6e-t dvae2e6e-d" font-family="Saans, 'Helvetica Neue', Helvetica, Arial, sans-serif" style="font-variant-numeric:tabular-nums">
+<title id="dvae2e6e-t">Roof area by orientation</title>
+<desc id="dvae2e6e-d">Donut chart: Roof area by orientation. 4 parts of 100: South 42%, East 18%, West 22%, North 18%. Largest: South.</desc>
+<rect width="640" height="400" fill="#ffffff" data-role="background"/>
+<!--Title--><g data-part="title" data-role="title"><title>Title</title>
+<text x="320" y="31.4" font-size="15" font-weight="500" fill="#000000" text-anchor="middle" data-role="title">Roof area by orientation</text>
+</g>
+<!--Subtitle--><g data-part="subtitle" data-role="caption"><title>Subtitle</title>
+<text x="320" y="47.36" font-size="11" fill="#5c5c5c" text-anchor="middle" data-role="caption">Share of total roof area</text>
+</g>
+<!--South: 42 (42%)--><path d="M319.49 72A150 150 0 0 1 391.76 353.45L362.85 300.87A90 90 0 0 0 319.49 132Z" fill="#ffcf22" stroke="#000000" stroke-width="1.5" stroke-linejoin="round" data-part="south" data-role="series"><title>South: 42 (42%)</title></path>
+<!--East: 18 (18%)--><path d="M391.76 353.45A150 150 0 0 1 231.33 343.35L266.59 294.81A90 90 0 0 0 362.85 300.87Z" fill="#ffffff" stroke="#000000" stroke-width="1.5" stroke-linejoin="round" data-part="east" data-role="series"><title>East: 18 (18%)</title></path>
+<!--West: 22 (22%)--><path d="M231.33 343.35A150 150 0 0 1 183.77 158.13L238.06 183.68A90 90 0 0 0 266.59 294.81Z" fill="#ffffff" stroke="#000000" stroke-width="1.5" stroke-linejoin="round" data-part="west" data-role="series"><title>West: 22 (22%)</title></path>
+<!--North: 18 (18%)--><path d="M183.77 158.13A150 150 0 0 1 319.49 72L319.49 132A90 90 0 0 0 238.06 183.68Z" fill="#ffffff" stroke="#000000" stroke-width="1.5" stroke-linejoin="round" data-part="north" data-role="series"><title>North: 18 (18%)</title></path>
+<!--South: 42 (42%)--><g data-part="south" data-role="label"><title>South: 42 (42%)</title>
+<path d="M464.78 184.7L472.92 181.21L489.49 181.21" fill="none" stroke="#000000" stroke-width="0.75" stroke-linejoin="round" data-role="leader"/>
+<text x="493.49" y="185.18" font-size="11" fill="#000000" text-anchor="start" data-role="label">South <tspan fill="#5c5c5c" data-role="value">42%</tspan></text>
+</g>
+<!--North: 18 (18%)--><g data-part="north" data-role="label"><title>North: 18 (18%)</title>
+<path d="M239.12 95.35L234.62 83.53L149.49 83.53" fill="none" stroke="#000000" stroke-width="0.75" stroke-linejoin="round" data-role="leader"/>
+<text x="145.49" y="87.5" font-size="11" fill="#000000" text-anchor="end" data-role="label">North <tspan fill="#5c5c5c" data-role="value">18%</tspan></text>
+</g>
+<!--West: 22 (22%)--><g data-part="west" data-role="label"><title>West: 22 (22%)</title>
+<path d="M174.21 259.3L166.07 262.79L149.49 262.79" fill="none" stroke="#000000" stroke-width="0.75" stroke-linejoin="round" data-role="leader"/>
+<text x="145.49" y="266.75" font-size="11" fill="#000000" text-anchor="end" data-role="label">West <tspan fill="#5c5c5c" data-role="value">22%</tspan></text>
+</g>
+<!--East: 18 (18%)--><g data-part="east" data-role="label"><title>East: 18 (18%)</title>
+<path d="M310.08 371.7L309.55 374L149.49 374" fill="none" stroke="#000000" stroke-width="0.75" stroke-linejoin="round" data-role="leader"/>
+<text x="145.49" y="377.97" font-size="11" fill="#000000" text-anchor="end" data-role="label">East <tspan fill="#5c5c5c" data-role="value">18%</tspan></text>
+</g>
+<!--Total: 100--><g data-part="total" data-role="value"><title>Total: 100</title>
+<text x="319.49" y="221" font-size="13" font-weight="500" fill="#000000" text-anchor="middle" data-role="value">100</text>
+<text x="319.49" y="235" font-size="11" fill="#5c5c5c" text-anchor="middle" data-role="label">Total</text>
+</g>
+</svg>

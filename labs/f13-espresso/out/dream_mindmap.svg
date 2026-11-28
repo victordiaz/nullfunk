@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 235" width="640" height="235" role="img" aria-labelledby="dv0e141e-t dv0e141e-d" font-family="Saans, 'Helvetica Neue', Helvetica, Arial, sans-serif" style="font-variant-numeric:tabular-nums">
+<title id="dv0e141e-t">A dream</title>
+<desc id="dv0e141e-d">Tree diagram: A dream. 6 nodes in 1 level below the root, from A dream. A dream → Falling, A red door, My grandmother, The sea, Being late for an exam.</desc>
+<rect width="640" height="235" fill="#ffffff" data-role="background"/>
+<!--Title--><g data-part="title" data-role="title"><title>Title</title>
+<text x="320" y="31.4" font-size="15" font-weight="500" fill="#000000" text-anchor="middle" data-role="title">A dream</text>
+</g>
+<g transform="translate(188.72 49.07)"><g stroke-linecap="square"><!--A dream → Falling--><g data-part="a-dream.falling"><title>A dream → Falling</title>
+<path d="M143.8 59.87L172.15 32" fill="none" stroke="#000000" stroke-width="1.5"/>
+</g><!--A dream → A red door--><g data-part="a-dream.a-red-door"><title>A dream → A red door</title>
+<path d="M158.53 83.06L189.56 90.26" fill="none" stroke="#000000" stroke-width="1.5"/>
+</g><!--A dream → My grandmother--><g data-part="a-dream.my-grandmother"><title>A dream → My grandmother</title>
+<path d="M127.53 91.87L127.53 133.87" fill="none" stroke="#000000" stroke-width="1.5"/>
+</g><!--A dream → The sea--><g data-part="a-dream.the-sea"><title>A dream → The sea</title>
+<path d="M96.53 83.06L58 92" fill="none" stroke="#000000" stroke-width="1.5"/>
+</g><!--A dream → Being late for an exam--><g data-part="a-dream.being-late-for-an-exam"><title>A dream → Being late for an exam</title>
+<path d="M111.25 59.87L82.91 32" fill="none" stroke="#000000" stroke-width="1.5"/>
+</g></g><!--A dream--><g data-part="a-dream"><title>A dream</title><rect x="96.53" y="59.87" width="62" height="32" fill="#ffcf22" stroke="#000000" stroke-width="1.5"/><text x="127.53" y="79.83" font-size="11" fill="#000000" text-anchor="middle" data-role="label">A dream</text></g><!--Falling--><g data-part="falling"><title>Falling</title><rect x="162.42" y="0" width="52" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/><text x="188.42" y="19.97" font-size="11" fill="#000000" text-anchor="middle" data-role="label">Falling</text></g><!--A red door--><g data-part="a-red-door"><title>A red door</title><rect x="189.56" y="82.73" width="73" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/><text x="226.06" y="102.7" font-size="11" fill="#000000" text-anchor="middle" data-role="label">A red door</text></g><!--My grandmother--><g data-part="my-grandmother"><title>My grandmother</title><rect x="75.53" y="133.87" width="104" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/><text x="127.53" y="153.83" font-size="11" fill="#000000" text-anchor="middle" data-role="label">My grandmother</text></g><!--The sea--><g data-part="the-sea"><title>The sea</title><rect x="0" y="82.73" width="58" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/><text x="29" y="102.7" font-size="11" fill="#000000" text-anchor="middle" data-role="label">The sea</text></g><!--Being late for an exam--><g data-part="being-late-for-an-exam"><title>Being late for an exam</title><rect x="2.13" y="0" width="129" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/><text x="66.63" y="19.97" font-size="11" fill="#000000" text-anchor="middle" data-role="label">Being late for an exam</text></g></g>
+</svg>
