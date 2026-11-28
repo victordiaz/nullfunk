@@ -5,6 +5,7 @@ import { useControls, folder } from 'leva';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { sceneData } from '../sceneData';
+import { lineAt, SPOTS, tour, type Beat, type Role } from '../tour';
 
 /**
  * A scaled-down holographic presenter standing next to the radio.
@@ -15,14 +16,81 @@ import { sceneData } from '../sceneData';
  * figure "presents" it wherever the radio sits.
  */
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`;
+// presenter figures:
+// - victor & imanol: Meshy AI models (~10k triangles, base-colour texture) rigged by Meshy on a
+//   Mixamo skeleton with 10 talking/listening clips from its animation library
+//   (labs/3d-model/characters/rig_meshy_character.py → tools/meshy3d.py animate)
+// - imanol-meshy is the Mixamo-rigged Meshy download of Imanol (2 clips)
+const MODELS = {
+  victor: `${import.meta.env.BASE_URL}models/victor.glb`,
+  'imanol-meshy': `${import.meta.env.BASE_URL}models/imanol-meshy.glb`,
+  imanol: `${import.meta.env.BASE_URL}models/imanol.glb`,
+} as const;
 
-// ── hologram shader (works on skinned meshes) ───────────────────────────────
+const PROCEDURAL_IDLE = 'Procedural Idle';
+
+// ── "Explain" mode: a scripted two-person explanation of the radio ───────────
+// Victor (A) and Imanol (B) follow the narration in src/tour.ts: the speaker talks with
+// gestures and presents the radio, the listener turns to them, listens and agrees. Clips come
+// from Meshy's animation library (tools/meshy3d.py animate), matched by name.
+const EXPLAIN = 'Explain (auto)';
+const BEAT_CLIPS: Record<Beat, string> = {
+  wave: 'bigwavehello',
+  chat: 'standandchat',
+  passionate: 'talkpassionately',
+  raised: 'talkwithlefthandraised',
+  open: 'talkwithhandsopen',
+  rightOpen: 'talkwithrighthandopen',
+  listen: 'listeninggesture',
+  agree: 'agreegesture',
+  shrug: 'shrug',
+  idle: 'idle',
+};
+const LISTENING: Beat[] = ['listen', 'agree', 'idle'];
+/**
+ * Motion-capture clips carry the actor's floor position (Meshy's wave/chat clips stand up to
+ * 0.5 m off centre, others drift): keep each presenter on its puck by removing the hips'
+ * horizontal offset and drift (start→end trend), keeping its sway and vertical motion.
+ */
+function pinRootMotion(clips: THREE.AnimationClip[], scene: THREE.Object3D) {
+  for (const clip of clips) {
+    if (clip.userData?.pinned) continue;
+    clip.userData = { ...clip.userData, pinned: true };
+    for (const track of clip.tracks) {
+      if (!/hips\.position$/i.test(track.name)) continue;
+      const v = track.values;
+      const n = v.length / 3;
+      if (n < 2) continue;
+      const bone = scene.getObjectByName(track.name.replace(/\.position$/, ''));
+      const rest = bone ? bone.position : new THREE.Vector3();
+      const restArr = [rest.x, rest.y, rest.z];
+      // the vertical axis is the one carrying the hip height (largest mean magnitude)
+      const mean = [0, 1, 2].map((a) => Math.abs(Array.from({ length: n }, (_, i) => v[i * 3 + a]).reduce((s, x) => s + x, 0) / n));
+      const up = mean.indexOf(Math.max(...mean));
+      for (const a of [0, 1, 2]) {
+        if (a === up) continue;
+        const a0 = v[a];
+        const a1 = v[(n - 1) * 3 + a];
+        for (let i = 0; i < n; i++) v[i * 3 + a] += restArr[a] - (a0 + ((a1 - a0) * i) / (n - 1));
+      }
+    }
+  }
+}
+
+/** 'Armature|Talk_with_Hands_Open|baselayer' → 'talkwithhandsopen' */
+const clipKey = (name: string) =>
+  name.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^armature/, '').replace(/baselayer$/, '');
+function findClip(clips: THREE.AnimationClip[], key: string) {
+  return clips.find((c) => clipKey(c.name) === key) ?? clips.find((c) => clipKey(c.name).includes(key));
+}
+
+// ── hologram shader (works on skinned meshes, blends model color + holo tint) ──
 const vertexShader = /* glsl */ `
   #include <common>
   #include <skinning_pars_vertex>
   uniform float uTime;
   uniform float uGlitch;
+  varying vec2 vUv;
   varying vec3 vNormalV;
   varying vec3 vViewPos;
   varying vec3 vWorldPos;
@@ -30,6 +98,7 @@ const vertexShader = /* glsl */ `
   float hash11(float n) { return fract(sin(n) * 43758.5453123); }
 
   void main() {
+    vUv = uv;
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
@@ -54,6 +123,10 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 uColor;
+  uniform vec3 uBaseColor;
+  uniform sampler2D uMap;
+  uniform float uHasMap;
+  uniform float uColorMix;
   uniform float uTime;
   uniform float uIntensity;
   uniform float uFlicker;
@@ -61,6 +134,7 @@ const fragmentShader = /* glsl */ `
   uniform float uScanDensity;
   uniform float uBaseY;
   uniform float uHeight;
+  varying vec2 vUv;
   varying vec3 vNormalV;
   varying vec3 vViewPos;
   varying vec3 vWorldPos;
@@ -70,27 +144,56 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalV);
     vec3 v = normalize(vViewPos);
-    float fresnel = pow(1.0 - abs(dot(n, v)), 2.2);
+    float ndotv = abs(dot(n, v));
+    // tight silhouette rim so cyan glow frames the figure without washing out front colors
+    float fresnel = pow(1.0 - ndotv, 3.0);
 
     float h = clamp((vWorldPos.y - uBaseY) / uHeight, 0.0, 1.0);
-    float scan = 0.55 + 0.45 * sin((vWorldPos.y * uScanDensity - uTime * uScanSpeed) * 6.28318);
+    float scan = 0.72 + 0.28 * sin((vWorldPos.y * uScanDensity - uTime * uScanSpeed) * 6.28318);
     // a brighter band sweeping up the body
-    float sweep = 1.0 - smoothstep(0.0, 0.06, abs(fract(uTime * 0.18) - h));
+    float sweep = 1.0 - smoothstep(0.0, 0.05, abs(fract(uTime * 0.18) - h));
     float flick = 1.0 - uFlicker * (0.45 * step(0.93, hash11(floor(uTime * 20.0))) + 0.08 * sin(uTime * 53.0));
+    float footFade = smoothstep(0.0, 0.08, h); // dissolve into the projector at the feet
 
-    float a = (0.16 + 1.25 * fresnel) * scan + sweep * 0.55;
-    a *= flick;
-    a *= smoothstep(0.0, 0.08, h); // dissolve into the projector at the feet
-    gl_FragColor = vec4(uColor * a * uIntensity, 1.0);
+    // sample original model color (texture and/or material base color)
+    vec3 modelCol = uBaseColor;
+    if (uHasMap > 0.5) {
+      modelCol *= texture2D(uMap, vUv).rgb;
+    }
+    // gentle saturation boost + view-aligned shading so skin, clothes & folds read vividly
+    float luma = dot(modelCol, vec3(0.299, 0.587, 0.114));
+    modelCol = mix(vec3(luma), modelCol, 1.25);
+    float shade = 0.65 + 0.45 * ndotv;
+
+    // blend rich model colors with hologram tint, plus crisp cyan rim & scan sweep
+    vec3 monoHolo = uColor * (0.35 + 1.1 * fresnel);
+    vec3 coloredBody = modelCol * shade;
+    vec3 bodyCol = mix(monoHolo, coloredBody, uColorMix);
+    // subtle holo tint on the body + bright fresnel edge + sweeping scanline highlight
+    vec3 holoRim = uColor * (fresnel * 0.85 + sweep * 0.45);
+    float boost = mix(uIntensity * 0.65, 0.72 + 0.18 * uIntensity, uColorMix);
+    vec3 col = (bodyCol * scan + holoRim) * boost * flick;
+
+    float alpha = clamp(((0.68 + 0.28 * fresnel) * scan + sweep * 0.25) * flick * footFade, 0.0, 0.94);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
-function makeHoloMaterial() {
+function makeHoloMaterial(sourceMat?: THREE.Material | THREE.Material[]) {
+  const src = Array.isArray(sourceMat) ? sourceMat[0] : sourceMat;
+  const std = src as THREE.MeshStandardMaterial | undefined;
+  const map = std?.map ?? null;
+  const baseColor = std?.color ? std.color.clone() : new THREE.Color('#ffffff');
+
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms: {
       uColor: { value: new THREE.Color('#5ef2ff') },
+      uBaseColor: { value: baseColor },
+      uMap: { value: map },
+      uHasMap: { value: map ? 1 : 0 },
+      uColorMix: { value: 0.85 },
       uTime: { value: 0 },
       uIntensity: { value: 2.2 },
       uFlicker: { value: 0.6 },
@@ -101,9 +204,9 @@ function makeHoloMaterial() {
       uHeight: { value: 0.18 },
     },
     transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    depthWrite: true,
+    blending: THREE.NormalBlending,
+    side: THREE.FrontSide,
   });
 }
 
@@ -141,10 +244,32 @@ const glowFragment = /* glsl */ `
   }
 `;
 
-const ARM_BONES = {
-  L: ['DEF-upper_arm.L', 'DEF-forearm.L', 'DEF-hand.L'],
-  R: ['DEF-upper_arm.R', 'DEF-forearm.R', 'DEF-hand.R'],
-};
+const RIG_SCHEMAS = [
+  // Rigify / Quaternius
+  {
+    L: ['DEF-upper_arm.L', 'DEF-forearm.L', 'DEF-hand.L'],
+    R: ['DEF-upper_arm.R', 'DEF-forearm.R', 'DEF-hand.R'],
+    spine: 'DEF-spine.001',
+    chest: 'DEF-spine.002',
+    head: 'DEF-head',
+  },
+  // Mixamo (Meshy AI)
+  {
+    L: ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+    R: ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand'],
+    spine: 'mixamorig:Spine1',
+    chest: 'mixamorig:Spine2',
+    head: 'mixamorig:Head',
+  },
+  // Mixamo names without prefix
+  {
+    L: ['LeftArm', 'LeftForeArm', 'LeftHand'],
+    R: ['RightArm', 'RightForeArm', 'RightHand'],
+    spine: 'Spine1',
+    chest: 'Spine2',
+    head: 'Head',
+  },
+] as const;
 
 /** Rotate `bone` (in world space) so its +Y axis points at `target`, blended by `weight`. */
 function aimBone(bone: THREE.Bone, target: THREE.Vector3, weight: number) {
@@ -163,18 +288,37 @@ function aimBone(bone: THREE.Bone, target: THREE.Vector3, weight: number) {
   bone.updateMatrixWorld(true);
 }
 
-export function Hologram() {
-  const gltf = useGLTF(MODEL_URL);
-  const clipNames = useMemo(() => gltf.animations.map((a) => a.name), [gltf]);
+type FigureName = keyof typeof MODELS;
 
-  const c = useControls('Hologram', {
+interface PresenterSlot {
+  /** debug-panel folder name */
+  label: string;
+  figure: FigureName;
+  /** position along the radio's long axis (m, + = knob end) and across it (+ = behind) */
+  along: number;
+  across: number;
+  /** 0..1: where in the idle clip this presenter starts, so the two don't move in lockstep */
+  phase: number;
+  /** part in the Explain script */
+  role: Role;
+}
+
+/**
+ * The presenters standing on the table: Victor and Imanol at the two ends of the radio.
+ */
+const PRESENTERS: PresenterSlot[] = [
+  { label: 'Presenter · Victor', figure: 'victor', ...SPOTS.A, phase: 0, role: 'A' },
+  { label: 'Presenter · Imanol', figure: 'imanol', ...SPOTS.B, phase: 0.45, role: 'B' },
+];
+
+/** Shared look of all hologram presenters. */
+function useHoloStyle() {
+  return useControls('Hologram', {
     enabled: true,
     color: '#5ef2ff',
+    colorMix: { value: 0.85, min: 0, max: 1, step: 0.01, label: 'model color' },
     intensity: { value: 2.2, min: 0, max: 6, step: 0.1 },
     height: { value: 0.18, min: 0.08, max: 0.35, step: 0.005, label: 'height (m)' },
-    animation: { value: 'Idle_Talking_Loop', options: clipNames },
-    present: { value: true, label: 'present radio' },
-    armWeight: { value: 0.85, min: 0, max: 1, step: 0.01, label: 'arm weight' },
     effects: folder({
       flicker: { value: 0.6, min: 0, max: 1, step: 0.01 },
       glitch: true,
@@ -183,31 +327,112 @@ export function Hologram() {
       beam: true,
       particles: true,
     }),
-    placement: folder({
-      along: { value: 0.23, min: -0.4, max: 0.4, step: 0.005, label: 'along radio (m)' },
-      across: { value: 0, min: -0.3, max: 0.3, step: 0.005, label: 'across radio (m)' },
-      turn: { value: 0.7, min: 0, max: 1, step: 0.01, label: 'face radio ↔ camera' },
-    }),
   });
+}
+
+export function Hologram() {
+  return (
+    <>
+      {PRESENTERS.map((slot) => (
+        <HologramPresenter key={slot.label} slot={slot} />
+      ))}
+    </>
+  );
+}
+
+function HologramPresenter({ slot }: { slot: PresenterSlot }) {
+  const { figure: figureName } = useControls(slot.label, {
+    figure: { value: slot.figure, options: Object.keys(MODELS) as FigureName[] },
+  });
+  const gltf = useGLTF(MODELS[figureName]);
+  const canExplain = useMemo(() => {
+    const ok = !!findClip(gltf.animations, BEAT_CLIPS.open);
+    if (ok) pinRootMotion(gltf.animations, gltf.scene);
+    return ok;
+  }, [gltf]);
+  const clipNames = useMemo(
+    () => [...(canExplain ? [EXPLAIN] : []), PROCEDURAL_IDLE, ...gltf.animations.map((a) => a.name)],
+    [gltf, canExplain],
+  );
+  const defaultClip = canExplain
+    ? EXPLAIN
+    : clipNames.includes('Idle_Talking_Loop')
+      ? 'Idle_Talking_Loop'
+      : PROCEDURAL_IDLE;
+
+  const { animation } = useControls(
+    slot.label,
+    {
+      animation: { value: defaultClip, options: clipNames },
+    },
+    [figureName, clipNames, defaultClip],
+  );
+
+  const style = useHoloStyle();
+  const placement = useControls(slot.label, {
+    show: true,
+    present: { value: true, label: 'present radio' },
+    armWeight: { value: 0.85, min: 0, max: 1, step: 0.01, label: 'arm weight' },
+    along: { value: slot.along, min: -0.4, max: 0.4, step: 0.005, label: 'along radio (m)' },
+    across: { value: slot.across, min: -0.3, max: 0.3, step: 0.005, label: 'across radio (m)' },
+    turn: { value: 0.6, min: 0, max: 1, step: 0.01, label: 'face radio ↔ camera' },
+  });
+  const c = { ...style, ...placement, enabled: style.enabled && placement.show };
 
   // independent copy of the skinned model
   const figure = useMemo(() => cloneSkinned(gltf.scene) as THREE.Object3D, [gltf]);
-  const material = useMemo(makeHoloMaterial, []);
   const root = useRef<THREE.Group>(null);
-  const { actions } = useAnimations(gltf.animations, root);
+  const { actions, mixer } = useAnimations(gltf.animations, root);
 
-  // apply the hologram material to every mesh; measure the model once
-  const baseHeight = useMemo(() => {
+  // capture initial rest pose so Procedural Idle can cleanly reset bones each frame
+  const restPose = useMemo(() => {
+    const map = new Map<THREE.Bone, THREE.Quaternion>();
     figure.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.material = material;
-        m.frustumCulled = false;
+      if ((o as THREE.Bone).isBone) {
+        map.set(o as THREE.Bone, o.quaternion.clone());
       }
     });
-    const box = new THREE.Box3().setFromObject(figure);
-    return box.max.y - box.min.y || 1.8;
-  }, [figure, material]);
+    return map;
+  }, [figure]);
+
+  // apply a hologram material to every mesh (preserving each mesh's texture/color); measure skinned bounds once
+  const { baseHeight, holoMaterials } = useMemo(() => {
+    figure.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const mats: THREE.ShaderMaterial[] = [];
+    figure.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isMesh) {
+        // stash the original material so React StrictMode re-runs still see the mesh's texture & color
+        const orig: THREE.Material | THREE.Material[] = (m.userData.origMaterial ??= m.material);
+        if (Array.isArray(orig)) {
+          const cloned = orig.map((sub) => {
+            const hm = makeHoloMaterial(sub);
+            mats.push(hm);
+            return hm;
+          });
+          m.material = cloned;
+        } else {
+          const hm = makeHoloMaterial(orig);
+          mats.push(hm);
+          m.material = hm;
+        }
+        m.frustumCulled = false;
+        if (m.isSkinnedMesh) {
+          m.skeleton.update();
+          m.computeBoundingBox();
+          if (m.boundingBox) {
+            box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));
+          }
+        } else {
+          box.expandByObject(m);
+        }
+      }
+    });
+    return { baseHeight: box.isEmpty() ? 1.8 : box.max.y - box.min.y || 1.8, holoMaterials: mats };
+  }, [figure]);
+
+  useEffect(() => () => holoMaterials.forEach((m) => m.dispose()), [holoMaterials]);
 
   // placement relative to the radio (its local axes), facing between radio and camera
   const radio = sceneData.radio;
@@ -221,12 +446,28 @@ export function Hologram() {
 
   const camera = useThree((s) => s.camera);
 
+  // Explain mode state: current beat, smoothed presenting weight and facing
+  const explain = useRef<{ beat: Beat | null; present: number; yaw: number | null }>({ beat: null, present: 0, yaw: null });
+  const otherPos = useMemo(() => {
+    const other = PRESENTERS.find((s) => s !== slot) ?? slot;
+    const local = new THREE.Vector3(other.along, 0, -other.across).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    return radioPos.clone().add(local).setY(tableY);
+  }, [slot, yaw, radioPos, tableY]);
+
   useEffect(() => {
-    const name = c.animation as string;
+    const name = animation as string;
+    explain.current.beat = null;
+    if (name === EXPLAIN) return; // driven per frame by the script
+    explain.current.yaw = null;
+    if (name === PROCEDURAL_IDLE) {
+      mixer.stopAllAction();
+      return;
+    }
     const a = actions[name];
     Object.values(actions).forEach((x) => x?.fadeOut(0.3));
     a?.reset().fadeIn(0.3).play();
-  }, [actions, c.animation]);
+    if (a) a.time = slot.phase * a.getClip().duration;
+  }, [actions, mixer, animation, figure, slot.phase]);
 
   // particles rising from the projector
   const particles = useMemo(() => {
@@ -276,12 +517,19 @@ export function Hologram() {
   );
 
   const bones = useMemo(() => {
-    // GLTFLoader sanitizes node names (e.g. 'DEF-upper_arm.L' → 'DEF-upper_armL')
+    // GLTFLoader sanitizes node names (e.g. 'DEF-upper_arm.L' → 'DEF-upper_armL', 'mixamorig:LeftArm' → 'mixamorigLeftArm')
     const find = (n: string) => figure.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)) as THREE.Bone | undefined;
-    return { L: ARM_BONES.L.map(find), R: ARM_BONES.R.map(find) };
+    const schema = RIG_SCHEMAS.find((s) => find(s.L[0]) || find(s.R[0])) ?? RIG_SCHEMAS[0];
+    return {
+      L: schema.L.map(find),
+      R: schema.R.map(find),
+      spine: find(schema.spine),
+      chest: find(schema.chest),
+      head: find(schema.head),
+    };
   }, [figure]);
 
-  useFrame((state) => {
+  useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     const scale = c.height / baseHeight;
     const g = root.current;
@@ -289,15 +537,75 @@ export function Hologram() {
     g.position.copy(pos);
     g.scale.setScalar(scale);
 
-    // face a blend of the camera and the radio (the rig's front is +Z)
+    // Explain mode: play this presenter's beat of the script
+    const explaining = animation === EXPLAIN;
+    const step = explaining ? lineAt(tour.now).line : null;
+    const beat = step ? step[slot.role] : null;
+    if (beat && beat !== explain.current.beat) {
+      explain.current.beat = beat;
+      const clip = findClip(gltf.animations, BEAT_CLIPS[beat]);
+      const next = clip ? actions[clip.name] : null;
+      Object.values(actions).forEach((x) => x !== next && x?.fadeOut(0.6));
+      next?.reset().fadeIn(0.6).play();
+    }
+    const listening = beat ? LISTENING.includes(beat) : false;
+    const wantPresent = explaining ? (step?.present === slot.role ? 1 : 0) : c.present ? 1 : 0;
+    explain.current.present = THREE.MathUtils.damp(explain.current.present, wantPresent, 2.5, dt);
+
+    // facing (the rig's front is +Z): a blend of the camera and the radio; while listening in
+    // Explain mode, turn toward the other presenter
     const toCam = camera.position.clone().sub(pos).setY(0).normalize();
     const toRadio = radioPos.clone().sub(pos).setY(0).normalize();
-    const dir = toRadio.lerp(toCam, c.turn).normalize();
-    g.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+    const toOther = otherPos.clone().sub(pos).setY(0).normalize();
+    const dir = (explaining && listening ? toOther.lerp(toCam, 0.3) : toRadio.lerp(toCam, c.turn)).normalize();
+    const wantYaw = Math.atan2(dir.x, dir.z);
+    if (explaining && explain.current.yaw !== null) {
+      const diff = Math.atan2(Math.sin(wantYaw - explain.current.yaw), Math.cos(wantYaw - explain.current.yaw));
+      explain.current.yaw += diff * (1 - Math.exp(-3 * dt));
+    } else {
+      explain.current.yaw = wantYaw;
+    }
+    g.rotation.set(0, explain.current.yaw, 0);
     g.updateMatrixWorld(true);
 
+    // procedural idle: relax from T-pose + subtle breathing/sway when no idle clip is playing
+    if (animation === PROCEDURAL_IDLE) {
+      restPose.forEach((q, bone) => bone.quaternion.copy(q));
+      const breath = Math.sin(t * 1.4);
+      const sway = Math.sin(t * 0.7);
+      if (bones.spine) {
+        bones.spine.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(breath * 0.018, sway * 0.025, 0)));
+      }
+      if (bones.chest) {
+        bones.chest.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(breath * 0.022, sway * 0.02, 0)));
+      }
+      if (bones.head) {
+        bones.head.quaternion.multiply(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(t * 1.4 + 0.6) * 0.025, Math.sin(t * 0.9) * 0.045, 0)),
+        );
+      }
+      g.updateMatrixWorld(true);
+
+      // drop arms from T-pose into a relaxed standing posture (radio-side arm is overridden below)
+      const relaxArm = (arm: (THREE.Bone | undefined)[], sideSign: number) => {
+        const [upper, fore] = arm;
+        if (!upper || !fore) return;
+        const elbowWorld = g.localToWorld(
+          new THREE.Vector3(sideSign * 0.24 * baseHeight, (0.56 + breath * 0.008) * baseHeight, 0.03 * baseHeight),
+        );
+        const handWorld = g.localToWorld(
+          new THREE.Vector3(sideSign * 0.20 * baseHeight, (0.43 + breath * 0.01) * baseHeight, 0.12 * baseHeight),
+        );
+        aimBone(upper, elbowWorld, 0.92);
+        aimBone(fore, handWorld, 0.9);
+      };
+      relaxArm(bones.L, 1);
+      relaxArm(bones.R, -1);
+    }
+
     // present: aim the arm nearest the radio at a point above the radio
-    if (c.present && c.armWeight > 0) {
+    const armWeight = c.armWeight * explain.current.present;
+    if (armWeight > 0.01) {
       const target = radioPos.clone().add(new THREE.Vector3(0, c.height * 0.55, 0));
       const side = (b?: THREE.Bone) => (b ? b.getWorldPosition(new THREE.Vector3()).distanceTo(radioPos) : Infinity);
       const arm = side(bones.L[0]) < side(bones.R[0]) ? bones.L : bones.R;
@@ -305,23 +613,26 @@ export function Hologram() {
       if (upper && fore) {
         // upper arm out and slightly raised, forearm extended toward the device, open palm
         const shoulderAim = target.clone().add(new THREE.Vector3(0, c.height * 0.1, 0));
-        aimBone(upper, shoulderAim, c.armWeight);
-        aimBone(fore, target, c.armWeight * 0.9);
+        aimBone(upper, shoulderAim, armWeight);
+        aimBone(fore, target, armWeight * 0.9);
       }
     }
 
     // uniforms
     const col = new THREE.Color(c.color);
-    const u = material.uniforms;
-    u.uTime.value = t;
-    u.uColor.value.copy(col);
-    u.uIntensity.value = c.intensity;
-    u.uFlicker.value = c.flicker;
-    u.uGlitch.value = c.glitch ? 1 : 0;
-    u.uScanSpeed.value = c.scanSpeed;
-    u.uScanDensity.value = c.scanDensity;
-    u.uBaseY.value = tableY;
-    u.uHeight.value = c.height;
+    for (const mat of holoMaterials) {
+      const u = mat.uniforms;
+      u.uTime.value = t;
+      u.uColor.value.copy(col);
+      u.uColorMix.value = c.colorMix;
+      u.uIntensity.value = c.intensity;
+      u.uFlicker.value = c.flicker;
+      u.uGlitch.value = c.glitch ? 1 : 0;
+      u.uScanSpeed.value = c.scanSpeed;
+      u.uScanDensity.value = c.scanDensity;
+      u.uBaseY.value = tableY;
+      u.uHeight.value = c.height;
+    }
     for (const m of [beamMat, glowMat]) {
       m.uniforms.uTime.value = t;
       m.uniforms.uColor.value.copy(col);
@@ -373,4 +684,4 @@ export function Hologram() {
   );
 }
 
-useGLTF.preload(MODEL_URL);
+Object.values(MODELS).forEach((url) => useGLTF.preload(url));

@@ -20,9 +20,10 @@ interface ViewerProps {
   shot: Shot;
   depthOfField: boolean;
   glow: boolean;
+  tourActive: boolean;
 }
 
-export function Viewer({ shot, depthOfField, glow }: ViewerProps) {
+export function Viewer({ shot, depthOfField, glow, tourActive }: ViewerProps) {
   return (
     <>
       <Canvas
@@ -38,9 +39,9 @@ export function Viewer({ shot, depthOfField, glow }: ViewerProps) {
           <Environment files={asset(sceneData.environment)} environmentIntensity={exposureScale} />
           <Radio url={asset(sceneData.model)} exposure={exposureScale} />
           <Hologram />
-          <Effects shot={shot} depthOfField={depthOfField} glow={glow} />
+          <Effects shot={shot} depthOfField={depthOfField} glow={glow} tourActive={tourActive} />
         </Suspense>
-        <CameraRig shot={shot} />
+        <CameraRig shot={shot} tourActive={tourActive} />
       </Canvas>
       <LoadingOverlay />
     </>

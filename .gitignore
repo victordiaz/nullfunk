@@ -9,9 +9,12 @@ output/
 .venv/
 __pycache__/
 *.pyc
+models/
+!labs/3d-viewer/public/models/
 distil/models/
 *.tar
 *.gguf
+*.gguf.*
 *.safetensors
 
 # Environment & Secrets (NEVER commit secrets — Aikido checks this!)
@@ -44,3 +47,7 @@ labs/3d-viewer/references/
 # Voice-lab reference clips are cut from those recordings: keep them local too
 labs/voice-lab/voices/*
 !labs/voice-lab/voices/.gitkeep
+# Character build intermediates (Meshy downloads, Blender files, logs): regenerable, large
+labs/3d-model/characters/*/
+labs/3d-model/characters/*.blend
+labs/3d-model/characters/*.blend1
