@@ -5,11 +5,10 @@ import * as THREE from 'three';
 
 type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 import type { Shot } from '../sceneData';
-import { tour, tourCamera } from '../tour';
+import { TOUR_SECS, tour, tourCamera } from '../tour';
 
 const SENSOR_WIDTH = 36; // mm, Blender default
 
-/** Horizontal field of view (radians) for a focal length on Blender's 36 mm sensor. */
 export const horizontalFov = (lens: number) => 2 * Math.atan(SENSOR_WIDTH / 2 / lens);
 
 interface Anim {
@@ -21,11 +20,6 @@ interface Anim {
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-/**
- * Orbit controls plus animated moves between the Blender camera presets.
- * The horizontal FOV is kept equal to Blender's, whatever the canvas aspect,
- * so framing matches the Cycles renders.
- */
 export function CameraRig({ shot, tourActive }: { shot: Shot; tourActive: boolean }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
@@ -33,8 +27,6 @@ export function CameraRig({ shot, tourActive }: { shot: Shot; tourActive: boolea
   const anim = useRef<Anim | null>(null);
   const hfov = useRef(horizontalFov(shot.lens));
   const first = useRef(true);
-  const tourStart = useRef(0);
-  const entry = useRef<Anim | null>(null);
 
   const applyFov = () => {
     const aspect = size.width / size.height;
@@ -64,39 +56,37 @@ export function CameraRig({ shot, tourActive }: { shot: Shot; tourActive: boolea
     };
   }, [shot, tourActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useFrame(({ clock }, dt) => {
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
     const c = controls.current;
-    // tour clock (keeps running when the tour is off: the presenters follow it too)
+
     if (tour.restart) {
       tour.restart = false;
-      tourStart.current = clock.elapsedTime;
-      entry.current = { t: 0, fromPos: camera.position.clone(), fromTarget: c ? c.target.clone() : new THREE.Vector3(), fromHfov: hfov.current };
+      tour.now = 0;
     }
-    tour.now = clock.elapsedTime - tourStart.current;
 
-    // tour: the narration drives the camera, eased in from wherever it was
-    if (tourActive && c) {
-      const p = tourCamera(tour.now);
-      let h = horizontalFov(p.lens);
-      const e = entry.current;
-      if (e && e.t < 1) {
-        e.t = Math.min(1, e.t + dt / 2.5);
-        const k = ease(e.t);
-        p.pos.lerpVectors(e.fromPos, p.pos, k);
-        p.target.lerpVectors(e.fromTarget, p.target, k);
-        h = THREE.MathUtils.lerp(e.fromHfov, h, k);
+    // Advance the film clock only when started and unpaused
+    if (tourActive) {
+      if (tour.started && !tour.paused) {
+        tour.now = Math.min(TOUR_SECS - 0.001, tour.now + dt);
       }
-      camera.position.copy(p.pos);
-      c.target.copy(p.target);
-      tour.focus.copy(p.target);
-      hfov.current = h;
-      applyFov();
-      c.update();
-      anim.current = null;
-      first.current = false;
+      if (c) {
+        // When waiting on the launch title screen, gently drift the opening macro frame
+        const p = tourCamera(tour.now);
+        camera.position.copy(p.pos);
+        c.target.copy(p.target);
+        tour.focus.copy(p.target);
+        tour.bokeh = p.bokeh;
+        hfov.current = horizontalFov(p.lens);
+        applyFov();
+        c.update();
+        anim.current = null;
+        first.current = false;
+      }
       return;
     }
 
+    // Free orbit / preset shot mode
     const a = anim.current;
     if (!a || !c) return;
     a.t = Math.min(1, a.t + dt / 1.1);

@@ -162,9 +162,9 @@ export function Radio({ url, exposure }: RadioProps) {
 
   // ── room dimmer: darker surroundings so the cyan holograms read clearly ──
   const ambience = useControls('Scene', {
-    // in stops (the baked room light is very bright HDR, so linear cuts barely show through AgX)
-    room: { value: -3.5, min: -8, max: 0, step: 0.1, label: 'room light (stops)' },
-    table: { value: -1, min: -6, max: 0, step: 0.1, label: 'table light (stops)' },
+    // in stops (darker architectural studio so the NF-01 and subtle rim lighting pop)
+    room: { value: -4.6, min: -8, max: 0, step: 0.1, label: 'room light (stops)' },
+    table: { value: -1.5, min: -6, max: 0, step: 0.1, label: 'table light (stops)' },
   });
   const roomMats = useMemo(() => {
     const list: { m: THREE.MeshStandardMaterial; table: boolean }[] = [];
