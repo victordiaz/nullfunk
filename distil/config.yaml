@@ -1,11 +1,11 @@
 base:
   task: question-answering
-  student_model_name: Qwen3.5-2B
+  student_model_name: Qwen3.5-0.8B
   teacher_model_name: zai.glm-5.3-low-thinking
   llm_num_parallel_requests: 32
 
 tuning:
-  num_train_epochs: 2
+  num_train_epochs: 3
   per_device_train_batch_size: 4
   gradient_accumulation_steps: 4
   learning_rate: 2e-4
@@ -17,34 +17,40 @@ synthgen:
   output_is_json: true
   train_generation_target: 1500
   validation_instructions: >-
-    Check the generated MusicPattern JSON against the user prompt and task rules.
+    Check the generated DjDirective JSON against the prompt and NULLFUNK NF-01 schema rules.
     Reject the example if:
-    (1) the output is not valid raw JSON or contains markdown code fences or prose;
-    (2) any required top-level field (title, style, bpm, key, bars, steps_per_bar, tracks) is missing;
-    (3) bpm does not fit the requested genre, or bars is not 2 or 4, or steps_per_bar is not 16;
-    (4) any note has step < 0, step >= bars * steps_per_bar, pitch outside 0..127, velocity outside 1..127, or duration_steps < 1;
-    (5) the drums track does not use channel 9 or uses non-GM drum pitches;
-    (6) the pattern has fewer than 3 tracks or sounds degenerate (fewer than 16 total notes across tracks).
+    (1) the output is not valid raw JSON or contains markdown code fences or commentary;
+    (2) any of the 17 required fields (station_name, dj_log, genre, frequency_mhz, bpm, key,
+        energy, mutation_rate, filter_mode, filter_cutoff, filter_resonance, radio_static,
+        tape_wear, delay_mix, reverb_mix, transition_bars, muted_roles) is missing;
+    (3) station_name is empty or > 64 chars, or dj_log is empty or > 200 chars;
+    (4) genre is not one of berlin-techno, acid-house, melodic-techno, dub-techno, house,
+        lofi-hiphop, dubstep, trap, drum-and-bass, synthwave, rock, jazz, classical, ambient;
+    (5) any numeric field is out of bounds: frequency_mhz (87.5..=108.0), bpm (55..=180),
+        energy/mutation_rate/radio_static/tape_wear/delay_mix/reverb_mix (0.0..=1.0),
+        filter_cutoff (80.0..=18000.0), filter_resonance (0.0..=0.85), transition_bars (1..=8);
+    (6) filter_mode is not low_pass, high_pass, band_pass, or notch, or muted_roles contains
+        any value outside drums, bass, chords, pad, arp, lead, dub-stab;
+    (7) the directive ignores explicit listener instructions (e.g. requested breakdown, genre,
+        BPM, filter sweep, static, or tape wear).
   mutators:
-    - name: style
+    - name: scenario
       values:
-        - "a dark Berlin warehouse techno loop (128-140 BPM, minor key, four-on-the-floor kick, offbeat hats, driving 16th bass)"
-        - "a warm lo-fi hip-hop beat (75-90 BPM, jazzy 7th chords, syncopated boom-bap drums, mellow sub bass)"
-        - "an 80s synthwave track (100-118 BPM, gated snare on 2 and 4, pulsing 8th-note octave bass, bright arpeggio)"
-        - "an acid house groove (122-130 BPM, 303-style syncopated squelchy bassline, 909 hats and claps)"
-        - "a liquid drum and bass pattern (170-176 BPM, fast two-step breakbeat snare, rolling sub bass, atmospheric pad)"
-        - "a deep ambient electronic texture (70-95 BPM, sparse percussive accents, lush sustained pad chords, delicate lead)"
-        - "a funky French house groove (118-126 BPM, bouncy disco bassline, funky staccato chords, crisp four-on-the-floor drums)"
-        - "a minimal jazz-fusion vamp (95-115 BPM, swung ride/hi-hat rhythm, walking bassline, extended chord voicings)"
-      target_distribution: [3, 3, 2, 2, 2, 1, 2, 1]
-    - name: length
+        - "a post-apocalyptic weather or wasteland scene prompt (ash rain, dust storm, solar flare, rusted cranes at sunrise, underground bunker)"
+        - "a tactical live-DJ control prompt (drop drums for breakdown, sweep filter down, crank resonance, mute bass, solo pads, spike radio static)"
+        - "an AUTO-DJ SHIFT transition prompt moving smoothly from a current station (frequency, genre, BPM, energy) into a complementary next station"
+        - "a concise mood or activity request (late-night coding in a shelter, scavenging run, midnight highway patrol, quiet watchtower)"
+      target_distribution: [3, 3, 3, 2]
+    - name: genre_family
       values:
-        - "a tight 2-bar loop (32 steps total) with high rhythmic density"
-        - "a full 4-bar progression (64 steps total) with subtle variation in bar 4"
-      target_distribution: [2, 3]
-    - name: prompt_style
+        - "underground club electronics (berlin-techno, dub-techno, acid-house, melodic-techno, house)"
+        - "high-intensity bass and breakbeats (drum-and-bass, dubstep, trap)"
+        - "warm dusty downtempo and organic textures (lofi-hiphop, jazz, ambient, classical)"
+        - "retro and gritty analog broadcasts (synthwave, rock)"
+      target_distribution: [4, 3, 3, 2]
+    - name: signal_condition
       values:
-        - "a short casual prompt naming only mood and genre without specifying BPM or key"
-        - "a producer-style prompt specifying exact BPM, musical key, and instrumentation"
-        - "a vibe or scene description (e.g. late-night coding, neon rain, underground club)"
-      target_distribution: [2, 2, 2]
+        - "clean bunker relay with low radio_static (0.05-0.15) and subtle tape_wear (0.15-0.30)"
+        - "weathered cassette broadcast with warm tape_wear (0.50-0.85) and gentle low-pass rolloff"
+        - "storm or solar interference with elevated radio_static (0.35-0.75) and dramatic filter_mode"
+      target_distribution: [3, 3, 2]

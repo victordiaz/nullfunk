@@ -5,24 +5,54 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   aikido-release-gate:
+    name: Aikido Release Gate
     runs-on: ubuntu-latest
-    if: ${{ secrets.AIKIDO_CLIENT_API_KEY != '' }}
     steps:
+      - name: Check Aikido API key
+        id: check_key
+        env:
+          AIKIDO_CLIENT_API_KEY: ${{ secrets.AIKIDO_CLIENT_API_KEY }}
+        run: |
+          if [ -z "$AIKIDO_CLIENT_API_KEY" ]; then
+            echo "::notice::AIKIDO_CLIENT_API_KEY secret is not configured; skipping Aikido release scan."
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.check_key.outputs.has_key == 'true'
+
       - name: Set up Node.js
+        if: steps.check_key.outputs.has_key == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
       - name: Install Aikido CI API Client
+        if: steps.check_key.outputs.has_key == 'true'
         run: npm install --global @aikidosec/ci-api-client
+
       - name: Run Aikido Release Scan
-        run: >
-          aikido-api-client scan-release
-          ${{ github.event.repository.name }}
-          ${{ github.sha }}
-          --apikey ${{ secrets.AIKIDO_CLIENT_API_KEY }}
-          --fail-on-sast-scan
-          --fail-on-iac-scan
-          --fail-on-secrets-scan
+        if: steps.check_key.outputs.has_key == 'true'
+        env:
+          AIKIDO_CLIENT_API_KEY: ${{ secrets.AIKIDO_CLIENT_API_KEY }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          aikido-api-client scan-release \
+            "$REPO_NAME" \
+            "$COMMIT_SHA" \
+            --apikey "$AIKIDO_CLIENT_API_KEY" \
+            --fail-on-sast-scan \
+            --fail-on-iac-scan \
+            --fail-on-secrets-scan

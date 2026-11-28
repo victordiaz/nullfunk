@@ -4,20 +4,81 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  check-and-test:
+  fmt:
+    name: Format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - name: Format check
-        run: cargo fmt --check
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  check-and-test:
+    name: Clippy, Tests & Smoke Demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
-      - name: Unit tests
-        run: cargo test
+      - name: Unit & integration tests
+        run: cargo test --all-targets
       - name: Smoke test offline demo
-        run: cargo run -- demo --style berlin-techno --out output/ci_smoke
+        run: |
+          cargo run -- demo --style berlin-techno --out output/ci_smoke
+          test -s output/ci_smoke.mid
+          test -s output/ci_smoke.wav
+
+  validate-datasets:
+    name: Validate Distil Datasets & Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON / JSONL contracts
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+
+          job_desc = pathlib.Path("distil/job_description.json")
+          if job_desc.exists():
+              json.loads(job_desc.read_text(encoding="utf-8"))
+              print(f"OK: {job_desc}")
+
+          for rel in ("distil/train.jsonl", "distil/dj_train.jsonl"):
+              p = pathlib.Path(rel)
+              if not p.exists():
+                  continue
+              lines = [l for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+              assert lines, f"{rel} is empty"
+              for i, line in enumerate(lines, 1):
+                  json.loads(line)
+              print(f"OK: {rel} ({len(lines)} records)")
+          PY
+      - name: Ensure no .env secrets are tracked
+        run: |
+          if git ls-files --error-unmatch .env .env.local 2>/dev/null; then
+            echo "::error::Tracked .env file detected!"
+            exit 1
+          fi

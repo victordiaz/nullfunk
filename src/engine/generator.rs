@@ -182,6 +182,18 @@ pub enum TrackRole {
 }
 
 impl TrackRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Drums => "drums",
+            Self::Bass => "bass",
+            Self::Chords => "chords",
+            Self::Pad => "pad",
+            Self::Arp => "arp",
+            Self::Lead => "lead",
+            Self::DubStab => "dub-stab",
+        }
+    }
+
     pub fn parse(s: &str) -> Self {
         match s.trim().to_lowercase().as_str() {
             "drums" | "drum" => Self::Drums,
@@ -1014,6 +1026,366 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
     }
 }
 
+/// Post-apocalyptic FM radio station entry mapped across 87.5..=108.0 MHz.
+#[derive(Debug, Clone, Copy)]
+pub struct RadioStation {
+    pub frequency_mhz: f32,
+    pub genre: LiveGenre,
+    pub name: &'static str,
+    pub default_key: &'static str,
+}
+
+/// All 14 `LiveGenre`s mapped across the analog FM dial (87.5..=108.0 MHz).
+pub const RADIO_STATIONS: &[RadioStation] = &[
+    RadioStation {
+        frequency_mhz: 88.1,
+        genre: LiveGenre::Ambient,
+        name: "ASHES AMBIENT",
+        default_key: "D minor",
+    },
+    RadioStation {
+        frequency_mhz: 89.5,
+        genre: LiveGenre::Classical,
+        name: "VAULT CHAMBER CLASSICAL",
+        default_key: "C minor",
+    },
+    RadioStation {
+        frequency_mhz: 90.9,
+        genre: LiveGenre::LofiHiphop,
+        name: "SPREE RAIN LO-FI",
+        default_key: "C major",
+    },
+    RadioStation {
+        frequency_mhz: 92.3,
+        genre: LiveGenre::Jazz,
+        name: "RUINS JAZZ",
+        default_key: "G minor",
+    },
+    RadioStation {
+        frequency_mhz: 93.7,
+        genre: LiveGenre::DubTechno,
+        name: "SUBWAY DUB",
+        default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 95.1,
+        genre: LiveGenre::BerlinTechno,
+        name: "BUNKER 04 TECHNO",
+        default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 96.5,
+        genre: LiveGenre::AcidHouse,
+        name: "ACID FALLOUT",
+        default_key: "A minor",
+    },
+    RadioStation {
+        frequency_mhz: 97.9,
+        genre: LiveGenre::House,
+        name: "RUST BELT HOUSE",
+        default_key: "D minor",
+    },
+    RadioStation {
+        frequency_mhz: 99.3,
+        genre: LiveGenre::MelodicTechno,
+        name: "IRON HORIZON MELODIC",
+        default_key: "E minor",
+    },
+    RadioStation {
+        frequency_mhz: 100.7,
+        genre: LiveGenre::Synthwave,
+        name: "NEON WASTELAND",
+        default_key: "A minor",
+    },
+    RadioStation {
+        frequency_mhz: 102.1,
+        genre: LiveGenre::Rock,
+        name: "OUTPOST ROCK",
+        default_key: "E minor",
+    },
+    RadioStation {
+        frequency_mhz: 103.5,
+        genre: LiveGenre::Trap,
+        name: "FALLOUT 808 TRAP",
+        default_key: "C minor",
+    },
+    RadioStation {
+        frequency_mhz: 104.9,
+        genre: LiveGenre::Dubstep,
+        name: "REACTOR DUBSTEP",
+        default_key: "F minor",
+    },
+    RadioStation {
+        frequency_mhz: 106.7,
+        genre: LiveGenre::DrumAndBass,
+        name: "SOLAR DNB",
+        default_key: "G minor",
+    },
+];
+
+/// Map any FM frequency (`87.5..=108.0 MHz`) to the nearest `(LiveGenre, station_name, signal_strength 0.0..=1.0)`.
+/// Tuning between stations naturally drops signal strength so radio static swells realistically.
+pub fn station_for_frequency(mhz: f32) -> (LiveGenre, &'static str, f32) {
+    let clamped = if mhz.is_finite() {
+        mhz.clamp(87.5, 108.0)
+    } else {
+        95.1
+    };
+    let mut best = &RADIO_STATIONS[0];
+    let mut best_dist = (clamped - best.frequency_mhz).abs();
+    for st in RADIO_STATIONS.iter().skip(1) {
+        let d = (clamped - st.frequency_mhz).abs();
+        if d < best_dist {
+            best = st;
+            best_dist = d;
+        }
+    }
+    // Full lock within 0.1 MHz; drops linearly to 0.08 between stations (~0.7 MHz away)
+    let strength = (1.0 - (best_dist - 0.08).max(0.0) / 0.72).clamp(0.08, 1.0);
+    (best.genre, best.name, strength)
+}
+
+/// Look up the canonical `RadioStation` entry for a given `LiveGenre`.
+pub fn station_info_for_genre(genre: LiveGenre) -> &'static RadioStation {
+    RADIO_STATIONS
+        .iter()
+        .find(|s| s.genre == genre)
+        .unwrap_or(&RADIO_STATIONS[5])
+}
+
+/// Canonical FM frequency for a given `LiveGenre`.
+pub fn frequency_for_genre(genre: LiveGenre) -> f32 {
+    station_info_for_genre(genre).frequency_mhz
+}
+
+fn mix_u64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// Procedurally evolve a clip for a monotonic `bar_index: u64` so the endless audio engine
+/// continuously drifts (fills, velocity humanization, scale-locked melodic drift, octave jumps,
+/// harmonic inversions, and energy-scaled density) and never repeats identically.
+#[allow(clippy::too_many_arguments)]
+pub fn evolve_track_clip(
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bar_index: u64,
+    bars: u8,
+    energy: f32,
+    mutation_rate: f32,
+    seed: u64,
+) -> Clip {
+    let bars = bars.clamp(1, 8);
+    let energy = if energy.is_finite() {
+        energy.clamp(0.0, 1.0)
+    } else {
+        0.65
+    };
+    let mutation = if mutation_rate.is_finite() {
+        mutation_rate.clamp(0.0, 1.0)
+    } else {
+        0.45
+    };
+
+    let bar_seed = mix_u64(seed ^ bar_index.wrapping_mul(0x517C_C1B7_2722_0A95));
+    let mut clip = generate_role_clip(genre, role, key, bars, bar_seed);
+    mutate_clip_for_bar(
+        &mut clip, genre, role, key, bar_index, energy, mutation, bar_seed,
+    );
+    clip
+}
+
+/// Mutate an existing clip in place for `bar_index` with scale-locked drift, fills, and energy scaling.
+#[allow(clippy::too_many_arguments)]
+pub fn mutate_clip_for_bar(
+    clip: &mut Clip,
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bar_index: u64,
+    energy: f32,
+    mutation_rate: f32,
+    seed: u64,
+) {
+    let (bass_root, scale) = parse_key(key);
+    let max_steps = clip.total_steps().max(16);
+    let mut rng = Rng::new(mix_u64(seed ^ bar_index.wrapping_mul(0x9E37_79B9)));
+
+    let snap_to_scale = |pitch: u8, min_p: u8, max_p: u8| -> u8 {
+        let clamped = pitch.clamp(min_p, max_p);
+        let root_pc = bass_root % 12;
+        let pc = (clamped + 12 - root_pc) % 12;
+        if scale.contains(&pc) {
+            return clamped;
+        }
+        // Snap to nearest interval in scale
+        let mut best_iv = scale[0];
+        let mut best_diff = 12u8;
+        for &iv in scale {
+            let diff = pc.abs_diff(iv).min(12 - pc.abs_diff(iv));
+            if diff < best_diff {
+                best_diff = diff;
+                best_iv = iv;
+            }
+        }
+        let oct = clamped / 12;
+        let candidate = (oct * 12 + ((root_pc + best_iv) % 12)).clamp(min_p, max_p);
+        candidate.min(127)
+    };
+
+    let scale_note = |octave_shift: i16, degree: usize| -> u8 {
+        let oct = (degree / scale.len()) as i16 + octave_shift;
+        let deg = degree % scale.len();
+        (i16::from(bass_root) + oct * 12 + i16::from(scale[deg])).clamp(24, 96) as u8
+    };
+
+    // 1. Energy-scaled density thinning (low energy strips busy offbeat notes)
+    if energy < 0.45 {
+        let drop_pct = ((0.45 - energy) * 95.0) as u32;
+        clip.notes.retain(|n| {
+            let step_in_bar = n.step % 16;
+            let anchor = step_in_bar == 0
+                || (role == TrackRole::Drums && (n.pitch == 36 || n.pitch == 38 || n.pitch == 39))
+                || (role == TrackRole::Pad);
+            anchor || !rng.chance(drop_pct)
+        });
+    }
+
+    // 2. Velocity humanization & energy scaling across all notes
+    let vel_scale = 0.72 + energy * 0.36;
+    let humanize_span = (4.0 + mutation_rate * 14.0) as i32;
+    for note in &mut clip.notes {
+        let jitter = (rng.next_u32() as i32).rem_euclid(humanize_span * 2 + 1) - humanize_span;
+        let scaled = (f32::from(note.velocity) * vel_scale) as i32 + jitter;
+        note.velocity = scaled.clamp(24, 127) as u8;
+    }
+
+    let mut_pct = (mutation_rate * 100.0) as u32;
+    let is_fill_bar = (bar_index % 4 == 3) || (bar_index % 8 == 7);
+
+    // 3. Role-specific procedural mutations
+    match role {
+        TrackRole::Drums => {
+            // Euclidean / syncopated drum fills on every 4th & 8th bar
+            if is_fill_bar && energy > 0.25 {
+                let target_bar = (bar_index % u64::from(clip.bars.max(1))) as u16;
+                let base = target_bar * 16;
+                let fill_steps: &[u16] = if bar_index % 8 == 7 {
+                    &[10, 11, 12, 13, 14, 15]
+                } else {
+                    &[12, 13, 14, 15]
+                };
+                for (i, &fs) in fill_steps.iter().enumerate() {
+                    let step = base + fs;
+                    if step < max_steps && rng.chance((55 + (energy * 40.0) as u32).min(95)) {
+                        let pitch = match (i + (bar_index as usize)) % 3 {
+                            0 => 38, // snare
+                            1 => 37, // rimshot
+                            _ => 39, // clap
+                        };
+                        clip.notes.push(NoteEvent {
+                            step,
+                            pitch,
+                            velocity: (72 + (i as u8) * 9).min(125),
+                            duration_steps: 1,
+                        });
+                    }
+                }
+            }
+            // High energy adds driving 16th ghost hats
+            if energy > 0.68 && rng.chance(mut_pct.max(30)) {
+                let step = ((bar_index * 3) as u16 % max_steps) | 1;
+                if step < max_steps {
+                    clip.notes.push(NoteEvent {
+                        step,
+                        pitch: if rng.chance(25) { 46 } else { 42 },
+                        velocity: (52 + (energy * 35.0) as u8).min(110),
+                        duration_steps: 1,
+                    });
+                }
+            }
+        }
+        TrackRole::Bass => {
+            // Octave jumps & scale-locked passing tones
+            for note in &mut clip.notes {
+                if rng.chance(mut_pct / 3) && note.step % 4 != 0 {
+                    if rng.chance(50) && note.pitch <= 48 {
+                        note.pitch = (note.pitch + 12).min(64);
+                    } else {
+                        let shift: i8 = if rng.chance(50) { 2 } else { -2 };
+                        let candidate =
+                            (i16::from(note.pitch) + i16::from(shift)).clamp(28, 60) as u8;
+                        note.pitch = snap_to_scale(candidate, 28, 60);
+                    }
+                }
+            }
+            // Syncopated ghost bass note on higher energy
+            if energy > 0.50 && rng.chance(mut_pct.max(25)) {
+                let ghost_step = ((bar_index * 5 + 15) as u16) % max_steps;
+                let deg = ((bar_index as usize) * 2) % scale.len();
+                clip.notes.push(NoteEvent {
+                    step: ghost_step,
+                    pitch: scale_note(0, deg),
+                    velocity: (66 + (energy * 30.0) as u8).clamp(40, 112),
+                    duration_steps: 1,
+                });
+            }
+        }
+        TrackRole::Chords | TrackRole::Pad => {
+            // Harmonic inversion shifts based on bar_index so voicings breathe over time
+            let inv_mode = (bar_index / 2) % 3;
+            if inv_mode > 0 && rng.chance(mut_pct.max(35)) {
+                for (i, note) in clip.notes.iter_mut().enumerate() {
+                    if inv_mode == 1 && i % 3 == 0 && note.pitch <= 64 {
+                        note.pitch = (note.pitch + 12).min(79);
+                    } else if inv_mode == 2 && i % 3 == 2 && note.pitch >= 56 {
+                        note.pitch = (note.pitch - 12).max(44);
+                    }
+                }
+            }
+        }
+        TrackRole::Arp | TrackRole::Lead | TrackRole::DubStab => {
+            // Scale-locked melodic motif drift
+            let drift_deg = (bar_index as usize) % scale.len();
+            for note in &mut clip.notes {
+                if rng.chance(mut_pct / 2) {
+                    let delta: i16 = if rng.chance(55) { 2 } else { -2 };
+                    let shifted = (i16::from(note.pitch) + delta).clamp(52, 92) as u8;
+                    note.pitch = snap_to_scale(shifted, 52, 92);
+                }
+            }
+            // Extra motif accent or dub echo on energetic bars
+            if energy > 0.55 && !matches!(genre, LiveGenre::Ambient) {
+                let extra_step = ((bar_index * 7 + 6) as u16) % max_steps;
+                clip.notes.push(NoteEvent {
+                    step: extra_step,
+                    pitch: scale_note(2, drift_deg),
+                    velocity: (76 + (energy * 36.0) as u8).clamp(48, 120),
+                    duration_steps: if role == TrackRole::DubStab { 2 } else { 1 },
+                });
+            }
+        }
+    }
+
+    // Guarantee safety bounds on all mutated notes
+    for note in &mut clip.notes {
+        note.step %= max_steps;
+        note.pitch = note.pitch.min(127);
+        note.velocity = note.velocity.clamp(1, 127);
+        note.duration_steps = note.duration_steps.clamp(1, 32);
+    }
+    clip.name = format!(
+        "{} {} · bar {}",
+        genre.display_name(),
+        role.as_str(),
+        bar_index
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1030,5 +1402,62 @@ mod tests {
                 pattern.validate()
             );
         }
+    }
+
+    #[test]
+    fn frequency_dial_covers_all_14_genres_and_drops_signal_between_stations() {
+        assert_eq!(RADIO_STATIONS.len(), 14);
+        for st in RADIO_STATIONS {
+            let (genre, name, strength) = station_for_frequency(st.frequency_mhz);
+            assert_eq!(genre, st.genre);
+            assert_eq!(name, st.name);
+            assert!(
+                strength > 0.95,
+                "expected strong lock on {}, got {strength}",
+                st.name
+            );
+        }
+        // Halfway between 95.1 (BUNKER 04 TECHNO) and 96.5 (ACID FALLOUT) is 95.8 MHz
+        let (_, _, mid_strength) = station_for_frequency(95.8);
+        assert!(
+            mid_strength < 0.35,
+            "expected weak signal between stations, got {mid_strength}"
+        );
+    }
+
+    #[test]
+    fn endless_evolution_never_repeats_identically_across_bars() {
+        let clip_bar_1 = evolve_track_clip(
+            LiveGenre::BerlinTechno,
+            TrackRole::Drums,
+            "F minor",
+            1,
+            4,
+            0.80,
+            0.65,
+            42,
+        );
+        let clip_bar_2 = evolve_track_clip(
+            LiveGenre::BerlinTechno,
+            TrackRole::Drums,
+            "F minor",
+            2,
+            4,
+            0.80,
+            0.65,
+            42,
+        );
+        let clip_bar_4 = evolve_track_clip(
+            LiveGenre::BerlinTechno,
+            TrackRole::Drums,
+            "F minor",
+            3,
+            4,
+            0.80,
+            0.65,
+            42,
+        );
+        assert_ne!(clip_bar_1.notes, clip_bar_2.notes);
+        assert_ne!(clip_bar_2.notes, clip_bar_4.notes);
     }
 }

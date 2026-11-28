@@ -25,9 +25,9 @@ use schema::MusicPattern;
 
 #[derive(Parser)]
 #[command(
-    name = "taktwerk",
+    name = "nullfunk",
     version,
-    about = "Taktwerk — Offline real-time AI DAW, live synth/sampler & MIDI MCP engine (Team techno-oligarchs · BIG BERLIN HACK)"
+    about = "NULLFUNK NF-01 — Post-apocalyptic offline autonomous radio-synth & endless AI audio engine (Team techno-oligarchs · BIG BERLIN HACK)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -95,11 +95,17 @@ enum Commands {
         #[arg(long)]
         preset: Option<String>,
     },
-    /// Play a live Ableton-style session directly in the terminal (Ctrl+C to stop)
+    /// Play a live endless radio session directly in the terminal (Ctrl+C to stop)
     Live {
-        /// Preset style: berlin-techno, lofi-hiphop, or synthwave
+        /// Preset style or genre (e.g. berlin-techno, lofi-hiphop, synthwave, ambient)
         #[arg(long, default_value = "berlin-techno")]
         style: String,
+        /// Optional FM frequency to tune into (87.5..=108.0 MHz)
+        #[arg(long)]
+        freq: Option<f32>,
+        /// Enable never-repeating endless procedural bar evolution
+        #[arg(long, default_value_t = true)]
+        endless: bool,
         /// Create a virtual MIDI input port so external controllers/DAWs can jam live
         #[arg(long, default_value_t = false)]
         virtual_midi: bool,
@@ -107,17 +113,47 @@ enum Commands {
         #[arg(long)]
         midi_port: Option<String>,
     },
-    /// Launch the native Ableton Live-style Taktwerk Studio GUI
+    /// Launch the NULLFUNK NF-01 native autonomous radio-synth GUI
     Gui {
-        /// Initial preset style: berlin-techno, lofi-hiphop, or synthwave
+        /// Initial station style: berlin-techno, lofi-hiphop, synthwave, etc.
         #[arg(long, default_value = "berlin-techno")]
         style: String,
+        /// Optional starting FM frequency (87.5..=108.0 MHz)
+        #[arg(long)]
+        freq: Option<f32>,
         /// Create a virtual MIDI input port so external controllers/DAWs can jam live
         #[arg(long, default_value_t = false)]
         virtual_midi: bool,
         /// Connect to an existing MIDI input port (substring match)
         #[arg(long)]
         midi_port: Option<String>,
+    },
+    /// Launch NULLFUNK NF-01 in endless autonomous radio mode (alias for `gui` with optional --freq)
+    Radio {
+        /// Starting FM frequency (87.5..=108.0 MHz; default 95.1 MHz BUNKER 04 TECHNO)
+        #[arg(long, default_value_t = 95.1)]
+        freq: f32,
+        /// Create a virtual MIDI input port so external controllers/DAWs can jam live
+        #[arg(long, default_value_t = false)]
+        virtual_midi: bool,
+        /// Connect to an existing MIDI input port (substring match)
+        #[arg(long)]
+        midi_port: Option<String>,
+    },
+    /// Request a single validated Autonomous Radio DjDirective from Offline SLM or Gemini
+    Dj {
+        /// Listener request or mood shift prompt
+        #[arg(long)]
+        prompt: String,
+        /// Inference backend: offline (Distil Labs SLM via llama-server) or gemini
+        #[arg(long, value_enum, default_value_t = Backend::Offline)]
+        backend: Backend,
+        /// Current radio state summary for context
+        #[arg(
+            long,
+            default_value = "95.1 MHz BUNKER 04 TECHNO, berlin-techno, 134 BPM, F minor, energy 0.72"
+        )]
+        state: String,
     },
 }
 
@@ -217,42 +253,88 @@ async fn main() -> Result<()> {
         }
         Commands::Live {
             style,
+            freq,
+            endless,
             virtual_midi,
             midi_port,
         } => {
             let engine = LiveEngine::start(true);
             let mut midi = MidiController::new();
-            let pattern = MusicPattern::demo_preset(&style);
-            engine.load_pattern(&pattern, true)?;
+            let _ = engine.set_endless_params(Some(endless), None, None, None, None)?;
+            if let Some(mhz) = freq {
+                engine.tune_frequency(mhz)?;
+                engine.set_playing(true)?;
+            } else {
+                let pattern = MusicPattern::demo_preset(&style);
+                engine.load_pattern(&pattern, true)?;
+            }
 
             if let Some(ref port) = midi_port {
                 let connected = midi.connect_port(port, Arc::clone(&engine.state))?;
                 println!("MIDI input connected: {connected}");
             } else if virtual_midi {
                 let created =
-                    midi.create_virtual_port("Techno-Oligarchs Live", Arc::clone(&engine.state))?;
+                    midi.create_virtual_port("NULLFUNK NF-01", Arc::clone(&engine.state))?;
                 println!("Virtual MIDI input ready: {created}");
             }
 
+            let radio = engine.radio_snapshot()?;
             println!(
-                "Playing live: '{}' ({}, {} BPM, {}) — audio_active={}. Press Ctrl+C to stop.",
-                pattern.title,
-                pattern.style,
-                pattern.bpm,
-                pattern.key,
+                "NULLFUNK NF-01 LIVE: {:.1} MHz · {} ({}, {}, endless={}) — audio_active={}. Press Ctrl+C to stop.",
+                radio.frequency_mhz,
+                radio.station_name,
+                radio.current_genre.display_name(),
+                radio.current_key,
+                radio.endless_mode,
                 engine.audio_active()
             );
             tokio::signal::ctrl_c().await?;
             engine.set_playing(false)?;
-            println!("\nStopped.");
+            println!("\nTransmission ended.");
         }
         Commands::Gui {
             style,
+            freq,
             virtual_midi,
             midi_port,
         } => {
             let rt_handle = tokio::runtime::Handle::current();
-            ui::run_gui(&style, virtual_midi, midi_port.as_deref(), rt_handle)?;
+            ui::run_gui(&style, freq, virtual_midi, midi_port.as_deref(), rt_handle)?;
+        }
+        Commands::Radio {
+            freq,
+            virtual_midi,
+            midi_port,
+        } => {
+            let rt_handle = tokio::runtime::Handle::current();
+            ui::run_gui(
+                "berlin-techno",
+                Some(freq),
+                virtual_midi,
+                midi_port.as_deref(),
+                rt_handle,
+            )?;
+        }
+        Commands::Dj {
+            prompt,
+            backend,
+            state,
+        } => {
+            let t0 = Instant::now();
+            let directive = match backend {
+                Backend::Offline => llm::dj_direct_offline(&prompt, &state).await?,
+                Backend::Gemini => llm::dj_direct_gemini(&prompt, &state).await?,
+            };
+            let elapsed_ms = t0.elapsed().as_millis();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&directive)
+                    .context("failed to serialize DjDirective")?
+            );
+            eprintln!(
+                "DJ directive generated via {:?} in {} ms ({:.1} MHz · {})",
+                backend, elapsed_ms, directive.frequency_mhz, directive.station_name
+            );
         }
     }
 

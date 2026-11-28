@@ -14,10 +14,13 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use super::generator::{LiveGenre, TrackRole, generate_role_clip};
+use super::generator::{
+    LiveGenre, TrackRole, evolve_track_clip, generate_genre_session, generate_role_clip,
+    station_for_frequency, station_info_for_genre,
+};
 use super::sampler::{SampleBank, SampleData, SampleInfo};
 use super::synth::{SAMPLE_RATE, midi_to_hz};
-use crate::schema::{Instrument, MusicPattern, NoteEvent, Track};
+use crate::schema::{DjDirective, Instrument, MusicPattern, NoteEvent, Track};
 
 const MAX_VOICES: usize = 64;
 const MAX_TRACKS_LIVE: usize = 16;
@@ -319,6 +322,7 @@ fn blep_saw(phase: f32, dt: f32) -> f32 {
 pub struct LiveTrack {
     pub id: String,
     pub name: String,
+    pub role: TrackRole,
     pub channel: u8,
     pub patch: SynthPatch,
     pub volume: f32,
@@ -430,9 +434,37 @@ impl LiveTrack {
             _ => (0.0, 0.0),
         };
 
+        let inferred_role = {
+            let low = name.to_lowercase();
+            if matches!(patch, SynthPatch::Drums) || low.contains("drum") {
+                TrackRole::Drums
+            } else if matches!(patch, SynthPatch::AcidBass)
+                || low.contains("bass")
+                || low.contains("sub")
+                || low.contains("drone")
+            {
+                TrackRole::Bass
+            } else if low.contains("stab") || low.contains("echo") {
+                TrackRole::DubStab
+            } else if low.contains("arp") || low.contains("alberti") {
+                TrackRole::Arp
+            } else if matches!(patch, SynthPatch::WarmPad) || low.contains("pad") {
+                TrackRole::Pad
+            } else if matches!(patch, SynthPatch::ElectricPiano)
+                || low.contains("chord")
+                || low.contains("rhodes")
+                || low.contains("comp")
+            {
+                TrackRole::Chords
+            } else {
+                TrackRole::Lead
+            }
+        };
+
         Self {
             id,
             name,
+            role: inferred_role,
             channel: channel.min(15),
             patch,
             volume,
@@ -511,6 +543,23 @@ pub struct TransportState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RadioSnapshot {
+    pub endless_mode: bool,
+    pub frequency_mhz: f32,
+    pub station_name: String,
+    pub signal_strength: f32,
+    pub dj_log: String,
+    pub current_genre: LiveGenre,
+    pub current_key: String,
+    pub energy: f32,
+    pub mutation_rate: f32,
+    pub radio_static: f32,
+    pub tape_wear: f32,
+    pub bar_counter: u64,
+    pub morph_bars_remaining: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionSnapshot {
     pub title: String,
     pub style: String,
@@ -520,6 +569,7 @@ pub struct SessionSnapshot {
     pub active_voices: usize,
     pub transport: TransportState,
     pub master_fx: MasterFx,
+    pub radio: RadioSnapshot,
     pub tracks: Vec<TrackSummary>,
     pub samples: Vec<SampleInfo>,
 }
@@ -882,6 +932,123 @@ impl DcBlocker {
     }
 }
 
+/// Zero-allocation analog tape wear DSP: slow wow/flutter pitch modulation + warm asymmetric saturation.
+struct TapeWearDsp {
+    buf_l: [f32; 256],
+    buf_r: [f32; 256],
+    idx: usize,
+    wow_phase: f32,
+    flutter_phase: f32,
+}
+
+impl Default for TapeWearDsp {
+    fn default() -> Self {
+        Self {
+            buf_l: [0.0; 256],
+            buf_r: [0.0; 256],
+            idx: 0,
+            wow_phase: 0.0,
+            flutter_phase: 0.0,
+        }
+    }
+}
+
+impl TapeWearDsp {
+    #[inline]
+    fn process(&mut self, in_l: f32, in_r: f32, wear: f32, sr: f32) -> (f32, f32) {
+        self.buf_l[self.idx] = in_l;
+        self.buf_r[self.idx] = in_r;
+        if wear <= 0.005 {
+            self.idx = (self.idx + 1) & 255;
+            return (in_l, in_r);
+        }
+        let w = wear.clamp(0.0, 1.0);
+        self.wow_phase = (self.wow_phase + 0.55 / sr).fract();
+        self.flutter_phase = (self.flutter_phase + 5.8 / sr).fract();
+
+        let mod_samples = 24.0
+            + w * (18.0 * (TAU * self.wow_phase).sin() + 4.5 * (TAU * self.flutter_phase).sin());
+        let d_int = (mod_samples.floor() as usize).clamp(1, 250);
+        let frac = mod_samples - mod_samples.floor();
+        let r0 = (self.idx + 256 - d_int) & 255;
+        let r1 = (self.idx + 256 - (d_int + 1)) & 255;
+        self.idx = (self.idx + 1) & 255;
+
+        let warble_l = self.buf_l[r0] + (self.buf_l[r1] - self.buf_l[r0]) * frac;
+        let warble_r = self.buf_r[r0] + (self.buf_r[r1] - self.buf_r[r0]) * frac;
+
+        // Warm asymmetric tape saturation
+        let bias = 0.09 * w;
+        let drive = 1.0 + w * 1.15;
+        let bias_t = bias.tanh();
+        let sat_l = ((warble_l * drive) + bias).tanh() - bias_t;
+        let sat_r = ((warble_r * drive) + bias).tanh() - bias_t;
+        (sat_l, sat_r)
+    }
+}
+
+/// Zero-allocation post-apocalyptic FM radio static & vinyl/Geiger dust crackle generator.
+struct RadioStaticDsp {
+    seed: u32,
+    lp_l: f32,
+    hp_l: f32,
+    lp_r: f32,
+    hp_r: f32,
+}
+
+impl Default for RadioStaticDsp {
+    fn default() -> Self {
+        Self {
+            seed: 0x4E46_3031,
+            lp_l: 0.0,
+            hp_l: 0.0,
+            lp_r: 0.0,
+            hp_r: 0.0,
+        }
+    }
+}
+
+impl RadioStaticDsp {
+    #[inline]
+    fn next_white(&mut self) -> f32 {
+        self.seed = self
+            .seed
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        ((self.seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0
+    }
+
+    #[inline]
+    fn process(&mut self, amount: f32) -> (f32, f32) {
+        if amount <= 0.005 {
+            return (0.0, 0.0);
+        }
+        let a = amount.clamp(0.0, 1.0);
+        let wl = self.next_white();
+        let wr = self.next_white();
+
+        // Band-limited FM radio hiss (mid-high air without harsh DC rumble)
+        self.lp_l += 0.34 * (wl - self.lp_l);
+        self.hp_l += 0.08 * (self.lp_l - self.hp_l);
+        let hiss_l = self.lp_l - self.hp_l;
+
+        self.lp_r += 0.34 * (wr - self.lp_r);
+        self.hp_r += 0.08 * (self.lp_r - self.hp_r);
+        let hiss_r = self.lp_r - self.hp_r;
+
+        // Sparse vinyl / Geiger dust pops
+        let pop_threshold = (18.0 + a * 95.0) as u32;
+        let pop = if (self.seed & 0xFFFF) < pop_threshold {
+            self.next_white() * (0.14 + a * 0.22)
+        } else {
+            0.0
+        };
+
+        let gain = a * a * 0.28 + a * 0.06;
+        (hiss_l * gain + pop, hiss_r * gain + pop * 0.7)
+    }
+}
+
 pub struct SessionState {
     pub title: String,
     pub style: String,
@@ -895,6 +1062,27 @@ pub struct SessionState {
     step_accum_samples: f64,
     current_step: u16,
     just_started: bool,
+    // NULLFUNK NF-01 Endless Radio & Autonomous DJ state
+    pub endless_mode: bool,
+    pub frequency_mhz: f32,
+    pub station_name: String,
+    pub signal_strength: f32,
+    pub dj_log: String,
+    pub current_genre: LiveGenre,
+    pub energy: f32,
+    pub mutation_rate: f32,
+    pub radio_static: f32,
+    pub tape_wear: f32,
+    pub bar_counter: u64,
+    pub evolution_seed: u64,
+    target_bpm: f32,
+    target_cutoff: f32,
+    target_resonance: f32,
+    target_static: f32,
+    target_tape_wear: f32,
+    target_delay_mix: f32,
+    target_reverb_mix: f32,
+    morph_bars_remaining: u8,
     pub tracks: Vec<LiveTrack>,
     pub sample_bank: SampleBank,
     pub master_fx: MasterFx,
@@ -902,6 +1090,8 @@ pub struct SessionState {
     voices: Vec<Voice>,
     delay: StereoDelay,
     reverb: StereoReverb,
+    tape_dsp: TapeWearDsp,
+    static_dsp: RadioStaticDsp,
     dc_blocker: DcBlocker,
     sidechain_env: f32,
     voice_seed: u32,
@@ -911,8 +1101,9 @@ pub struct SessionState {
 impl SessionState {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate.max(8_000);
+        let default_fx = MasterFx::default();
         Self {
-            title: "Taktwerk Live".to_string(),
+            title: "NULLFUNK NF-01".to_string(),
             style: "berlin-techno".to_string(),
             key: "F minor".to_string(),
             sample_rate: sr,
@@ -924,13 +1115,36 @@ impl SessionState {
             step_accum_samples: 0.0,
             current_step: 0,
             just_started: true,
+            endless_mode: true,
+            frequency_mhz: 95.1,
+            station_name: "BUNKER 04 TECHNO".to_string(),
+            signal_strength: 1.0,
+            dj_log: "NF-01 solar receiver online. Locked onto 95.1 MHz BUNKER 04 TECHNO."
+                .to_string(),
+            current_genre: LiveGenre::BerlinTechno,
+            energy: 0.72,
+            mutation_rate: 0.45,
+            radio_static: 0.12,
+            tape_wear: 0.18,
+            bar_counter: 0,
+            evolution_seed: 0x4E46_3031,
+            target_bpm: 134.0,
+            target_cutoff: default_fx.filter_cutoff,
+            target_resonance: default_fx.filter_resonance,
+            target_static: 0.12,
+            target_tape_wear: 0.18,
+            target_delay_mix: default_fx.delay_mix,
+            target_reverb_mix: default_fx.reverb_mix,
+            morph_bars_remaining: 0,
             tracks: Vec::with_capacity(MAX_TRACKS_LIVE),
             sample_bank: SampleBank::with_builtin_samples(),
-            master_fx: MasterFx::default(),
+            master_fx: default_fx,
             master_filter: StereoSvf::default(),
             voices: Vec::with_capacity(MAX_VOICES),
             delay: StereoDelay::new(),
             reverb: StereoReverb::new(sr),
+            tape_dsp: TapeWearDsp::default(),
+            static_dsp: RadioStaticDsp::default(),
             dc_blocker: DcBlocker::default(),
             sidechain_env: 0.0,
             voice_seed: 0xA1B2_C3D4,
@@ -949,7 +1163,15 @@ impl SessionState {
         self.style = pattern.style.clone();
         self.key = pattern.key.clone();
         self.bpm = f32::from(pattern.bpm.clamp(40, 240));
-        self.swing = LiveGenre::parse(&pattern.style).default_swing();
+        let genre = LiveGenre::parse(&pattern.style);
+        self.current_genre = genre;
+        let st = station_info_for_genre(genre);
+        self.frequency_mhz = st.frequency_mhz;
+        self.station_name = st.name.to_string();
+        self.signal_strength = 1.0;
+        self.target_bpm = self.bpm;
+        self.morph_bars_remaining = 0;
+        self.swing = genre.default_swing();
         self.bars = pattern.bars.clamp(1, 16);
         self.steps_per_bar = pattern.steps_per_bar.clamp(4, 32);
         self.tracks.clear();
@@ -1245,12 +1467,74 @@ impl SessionState {
         }
     }
 
+    fn on_bar_boundary(&mut self) {
+        self.bar_counter = self.bar_counter.saturating_add(1);
+
+        // Smoothly glide parameters toward DJ targets over transition_bars
+        if self.morph_bars_remaining > 0 {
+            let alpha = 1.0 / f32::from(self.morph_bars_remaining);
+            self.bpm = (self.bpm + (self.target_bpm - self.bpm) * alpha).clamp(40.0, 240.0);
+            self.master_fx.filter_cutoff = (self.master_fx.filter_cutoff
+                + (self.target_cutoff - self.master_fx.filter_cutoff) * alpha)
+                .clamp(50.0, 18_000.0);
+            self.master_fx.filter_resonance = (self.master_fx.filter_resonance
+                + (self.target_resonance - self.master_fx.filter_resonance) * alpha)
+                .clamp(0.0, 0.88);
+            self.radio_static = (self.radio_static
+                + (self.target_static - self.radio_static) * alpha)
+                .clamp(0.0, 1.0);
+            self.tape_wear =
+                (self.tape_wear + (self.target_tape_wear - self.tape_wear) * alpha).clamp(0.0, 1.0);
+            self.master_fx.delay_mix = (self.master_fx.delay_mix
+                + (self.target_delay_mix - self.master_fx.delay_mix) * alpha)
+                .clamp(0.0, 1.0);
+            self.master_fx.reverb_mix = (self.master_fx.reverb_mix
+                + (self.target_reverb_mix - self.master_fx.reverb_mix) * alpha)
+                .clamp(0.0, 1.0);
+            self.morph_bars_remaining -= 1;
+        }
+
+        // Endless never-repeating procedural clip evolution
+        if self.endless_mode {
+            let genre = self.current_genre;
+            let key = self.key.clone();
+            let bar_idx = self.bar_counter;
+            let energy = self.energy;
+            let mutation_rate = self.mutation_rate;
+            let seed = self.evolution_seed;
+
+            for (idx, track) in self.tracks.iter_mut().enumerate() {
+                let Some(active_id) = track.active_clip.clone() else {
+                    continue;
+                };
+                let bars = track
+                    .clips
+                    .get(&active_id)
+                    .map(|c| c.bars)
+                    .unwrap_or(self.bars.clamp(1, 4));
+                let mut evolved = evolve_track_clip(
+                    genre,
+                    track.role,
+                    &key,
+                    bar_idx,
+                    bars,
+                    energy,
+                    mutation_rate,
+                    seed.wrapping_add((idx as u64 + 1) * 131),
+                );
+                evolved.id = active_id.clone();
+                track.clips.insert(active_id, evolved);
+            }
+        }
+    }
+
     /// Zero-allocation real-time stereo audio render loop.
     pub fn process_stereo_buffer(&mut self, out: &mut [f32]) {
         let sr = self.sample_rate as f32;
         let frames = out.len() / 2;
         let samples_per_step = self.samples_per_step();
-        let total_steps = u16::from(self.bars.max(1)) * u16::from(self.steps_per_bar.max(4));
+        let spb = u16::from(self.steps_per_bar.max(4));
+        let total_steps = u16::from(self.bars.max(1)) * spb;
         let any_solo = self.tracks.iter().any(|t| t.solo);
         let track_count = self.tracks.len().min(MAX_TRACKS_LIVE);
         let delay_samples = ((60.0 / self.bpm.clamp(40.0, 240.0))
@@ -1274,6 +1558,9 @@ impl SessionState {
                 if self.step_accum_samples >= step_len {
                     self.step_accum_samples -= step_len;
                     self.current_step = (self.current_step + 1) % total_steps.max(1);
+                    if self.current_step.is_multiple_of(spb) {
+                        self.on_bar_boundary();
+                    }
                     self.trigger_step(self.current_step);
                 }
             }
@@ -1404,6 +1691,19 @@ impl SessionState {
                 mix_r = mr;
             }
 
+            // Tape Wear: analog wow/flutter + warm asymmetric saturation
+            let (tape_l, tape_r) = self.tape_dsp.process(mix_l, mix_r, self.tape_wear, sr);
+            mix_l = tape_l;
+            mix_r = tape_r;
+
+            // Radio Static & Vinyl/Geiger Crackle (boosted automatically when detuned between stations)
+            let detune_boost = (0.70 - self.signal_strength).max(0.0) * 1.15;
+            let effective_static = (self.radio_static + detune_boost).clamp(0.0, 1.0);
+            let (st_l, st_r) = self.static_dsp.process(effective_static);
+            let signal_atten = (0.35 + 0.65 * self.signal_strength).clamp(0.35, 1.0);
+            mix_l = mix_l * signal_atten + st_l;
+            mix_r = mix_r * signal_atten + st_r;
+
             let (dc_l, dc_r) = self.dc_blocker.process(mix_l, mix_r);
             let master_gain = (0.78 + self.master_fx.drive.clamp(0.0, 1.0) * 1.4)
                 * self.master_fx.volume.clamp(0.0, 1.5);
@@ -1475,8 +1775,27 @@ impl SessionState {
                 current_bar: self.current_step / spb,
             },
             master_fx: self.master_fx.clone(),
+            radio: self.radio_snapshot(),
             tracks,
             samples: self.sample_bank.list(),
+        }
+    }
+
+    pub fn radio_snapshot(&self) -> RadioSnapshot {
+        RadioSnapshot {
+            endless_mode: self.endless_mode,
+            frequency_mhz: self.frequency_mhz,
+            station_name: self.station_name.clone(),
+            signal_strength: self.signal_strength,
+            dj_log: self.dj_log.clone(),
+            current_genre: self.current_genre,
+            current_key: self.key.clone(),
+            energy: self.energy,
+            mutation_rate: self.mutation_rate,
+            radio_static: self.radio_static,
+            tape_wear: self.tape_wear,
+            bar_counter: self.bar_counter,
+            morph_bars_remaining: self.morph_bars_remaining,
         }
     }
 }
@@ -1618,6 +1937,7 @@ impl LiveEngine {
             role.default_patch(genre),
             genre.as_str(),
         );
+        track.role = role;
         if role != TrackRole::Drums && role != TrackRole::Bass {
             track.pan = if guard.tracks.len().is_multiple_of(2) {
                 -0.25
@@ -1958,6 +2278,175 @@ impl LiveEngine {
             .map_err(|_| anyhow!("session state mutex poisoned"))?;
         guard.export_pattern()
     }
+
+    /// Return a clean snapshot of the NULLFUNK NF-01 Endless Radio & DJ state.
+    pub fn radio_snapshot(&self) -> Result<RadioSnapshot> {
+        let guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Tune the analog FM dial (`87.5..=108.0 MHz`). Automatically drops signal strength between
+    /// stations (raising static) and switches to the new station's genre when locked on.
+    pub fn tune_frequency(&self, mhz: f32) -> Result<RadioSnapshot> {
+        let clamped_mhz = if mhz.is_finite() {
+            mhz.clamp(87.5, 108.0)
+        } else {
+            95.1
+        };
+        let (genre, station_name, signal_strength) = station_for_frequency(clamped_mhz);
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+
+        let genre_changed = genre != guard.current_genre || guard.tracks.is_empty();
+        let was_playing = guard.playing;
+        guard.frequency_mhz = clamped_mhz;
+        guard.station_name = station_name.to_string();
+        guard.signal_strength = signal_strength;
+
+        if genre_changed && signal_strength >= 0.45 {
+            let st_info = station_info_for_genre(genre);
+            let seed = guard
+                .evolution_seed
+                .wrapping_add(guard.bar_counter.wrapping_mul(37))
+                .wrapping_add(11);
+            let pattern = generate_genre_session(genre, st_info.default_key, seed);
+            guard.load_pattern(&pattern, was_playing);
+            // Restore exact dial reading & signal strength (load_pattern snaps to station center)
+            guard.frequency_mhz = clamped_mhz;
+            guard.station_name = station_name.to_string();
+            guard.signal_strength = signal_strength;
+            guard.dj_log = format!(
+                "Tuned to {clamped_mhz:.1} MHz · {station_name} ({}, {} BPM).",
+                genre.display_name(),
+                pattern.bpm
+            );
+        }
+
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Apply a validated/clamped Autonomous Radio `DjDirective`, smoothly morphing BPM, filter,
+    /// static, tape wear, delay, and reverb over `transition_bars`.
+    pub fn apply_dj_directive(&self, directive: &DjDirective) -> Result<RadioSnapshot> {
+        let safe = directive.clone().clamped();
+        let new_genre = LiveGenre::parse(&safe.genre);
+        let (_, _, signal_strength) = station_for_frequency(safe.frequency_mhz);
+
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+
+        let was_playing = guard.playing;
+        let prev_bpm = guard.bpm;
+        let genre_changed = new_genre != guard.current_genre || guard.tracks.is_empty();
+
+        if genre_changed {
+            let seed = guard
+                .evolution_seed
+                .wrapping_add(guard.bar_counter.wrapping_mul(53))
+                .wrapping_add(7);
+            let pattern = generate_genre_session(new_genre, &safe.key, seed);
+            guard.load_pattern(&pattern, was_playing);
+            // Keep previous BPM as starting point so it glides smoothly toward target_bpm
+            if was_playing && safe.transition_bars > 1 {
+                guard.bpm = prev_bpm;
+            } else {
+                guard.bpm = f32::from(safe.bpm);
+            }
+        } else {
+            guard.key = safe.key.clone();
+        }
+
+        guard.current_genre = new_genre;
+        guard.style = safe.genre.clone();
+        guard.station_name = safe.station_name.clone();
+        guard.title = format!("NF-01 · {}", safe.station_name);
+        guard.dj_log = safe.dj_log.clone();
+        guard.frequency_mhz = safe.frequency_mhz;
+        guard.signal_strength = signal_strength.max(0.85);
+        guard.energy = safe.energy;
+        guard.mutation_rate = safe.mutation_rate;
+        guard.master_fx.filter_mode = FilterMode::parse(&safe.filter_mode);
+
+        // Apply muted roles cleanly
+        for track in &mut guard.tracks {
+            let role_slug = track.role.as_str();
+            track.mute = safe.muted_roles.iter().any(|r| r == role_slug);
+        }
+
+        // Configure smooth bar-synced morph targets
+        guard.target_bpm = f32::from(safe.bpm);
+        guard.target_cutoff = safe.filter_cutoff;
+        guard.target_resonance = safe.filter_resonance;
+        guard.target_static = safe.radio_static;
+        guard.target_tape_wear = safe.tape_wear;
+        guard.target_delay_mix = safe.delay_mix;
+        guard.target_reverb_mix = safe.reverb_mix;
+
+        if !was_playing || safe.transition_bars <= 1 {
+            guard.bpm = guard.target_bpm;
+            guard.master_fx.filter_cutoff = guard.target_cutoff;
+            guard.master_fx.filter_resonance = guard.target_resonance;
+            guard.radio_static = guard.target_static;
+            guard.tape_wear = guard.target_tape_wear;
+            guard.master_fx.delay_mix = guard.target_delay_mix;
+            guard.master_fx.reverb_mix = guard.target_reverb_mix;
+            guard.morph_bars_remaining = 0;
+        } else {
+            guard.morph_bars_remaining = safe.transition_bars;
+        }
+
+        Ok(guard.radio_snapshot())
+    }
+
+    /// Update endless radio parameters (endless mode toggle, energy, mutation rate, static, tape wear).
+    pub fn set_endless_params(
+        &self,
+        endless_mode: Option<bool>,
+        energy: Option<f32>,
+        mutation_rate: Option<f32>,
+        radio_static: Option<f32>,
+        tape_wear: Option<f32>,
+    ) -> Result<RadioSnapshot> {
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| anyhow!("session state mutex poisoned"))?;
+        if let Some(em) = endless_mode {
+            guard.endless_mode = em;
+        }
+        if let Some(e) = energy
+            && e.is_finite()
+        {
+            guard.energy = e.clamp(0.0, 1.0);
+        }
+        if let Some(m) = mutation_rate
+            && m.is_finite()
+        {
+            guard.mutation_rate = m.clamp(0.0, 1.0);
+        }
+        if let Some(s) = radio_static
+            && s.is_finite()
+        {
+            let clamped = s.clamp(0.0, 1.0);
+            guard.radio_static = clamped;
+            guard.target_static = clamped;
+        }
+        if let Some(t) = tape_wear
+            && t.is_finite()
+        {
+            let clamped = t.clamp(0.0, 1.0);
+            guard.tape_wear = clamped;
+            guard.target_tape_wear = clamped;
+        }
+        Ok(guard.radio_snapshot())
+    }
 }
 
 fn start_cpal_stream() -> Result<(Arc<Mutex<SessionState>>, cpal::Stream)> {
@@ -2206,5 +2695,59 @@ mod tests {
         assert_eq!(snap.tracks.len(), 1);
         assert_eq!(snap.tracks[0].id, id);
         assert!(snap.tracks[0].clips[0].note_count > 4);
+    }
+
+    #[test]
+    fn tune_frequency_and_dj_directive_update_radio_state_and_evolve_bars() {
+        let engine = LiveEngine::start(false);
+        let r1 = engine.tune_frequency(90.9).expect("tune lo-fi");
+        assert_eq!(r1.current_genre, LiveGenre::LofiHiphop);
+        assert_eq!(r1.station_name, "SPREE RAIN LO-FI");
+        assert!(r1.signal_strength > 0.95);
+
+        let directive = DjDirective {
+            station_name: "ACID FALLOUT".to_string(),
+            dj_log: "Geiger counter ticking in 303 time.".to_string(),
+            genre: "acid-house".to_string(),
+            frequency_mhz: 96.5,
+            bpm: 128,
+            key: "A minor".to_string(),
+            energy: 0.85,
+            mutation_rate: 0.70,
+            filter_mode: "low_pass".to_string(),
+            filter_cutoff: 3200.0,
+            filter_resonance: 0.45,
+            radio_static: 0.25,
+            tape_wear: 0.30,
+            delay_mix: 0.40,
+            reverb_mix: 0.25,
+            transition_bars: 2,
+            muted_roles: vec!["pad".to_string()],
+        };
+        engine.set_playing(true).expect("play");
+        let r2 = engine
+            .apply_dj_directive(&directive)
+            .expect("apply directive");
+        assert_eq!(r2.current_genre, LiveGenre::AcidHouse);
+        assert_eq!(r2.morph_bars_remaining, 2);
+
+        // Advance audio through > 1 full bar at 82 BPM (~2.93s = ~129k frames)
+        let mut buf = vec![0.0f32; 4096 * 2];
+        {
+            let mut guard = engine.state.lock().expect("lock");
+            for _ in 0..36 {
+                guard.process_stereo_buffer(&mut buf);
+            }
+        }
+        let r3 = engine.radio_snapshot().expect("radio snap");
+        assert!(
+            r3.bar_counter >= 1,
+            "expected bar_counter to advance, got {}",
+            r3.bar_counter
+        );
+        assert!(
+            r3.morph_bars_remaining < 2,
+            "expected smooth morph to progress"
+        );
     }
 }

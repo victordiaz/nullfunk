@@ -1,73 +1,92 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="TAKTWERK Logo" width="520" />
+  <img src="assets/nullfunk-logo.svg" alt="NULLFUNK NF-01 Logo" width="560" />
 </p>
 
-# TAKTWERK — Offline Real-Time AI DAW, Synth, Sampler & MCP Engine
+# NULLFUNK NF-01 — Autonomous Post-Apocalyptic Offline Radio-Synth
 
+> *"The airwaves are dead. The radio plays on."*  
 > **BIG BERLIN HACK** (Nov 28–29, 2026 · Berlin, Germany)  
-> **Project:** **Taktwerk** · **Team:** `techno-oligarchs`  
+> **Project:** **NULLFUNK NF-01** · **Team:** `techno-oligarchs`  
 > **Main Track:** Distil Labs — *Going Offline*  
 > **Side Challenges:** Best use of Gemini (Google DeepMind) · Best use of Tavily · Most Secure Build (Aikido) · Visuals with F13
 
-**Taktwerk** is an **offline-first, Ableton Live-inspired real-time AI audio engine, synthesizer, sampler, and MCP server** written in pure safe **Rust** (`#![forbid(unsafe_code)]`).  
-Control live multi-track sessions, launch bar-quantized clips, automate resonant filters & dub delay, trigger polyphonic synths or WAV samples, connect hardware/virtual MIDI controllers, and compose new tracks with a local **Distil Labs** fine-tuned SLM (`llama-server`) or **Gemini + Tavily + F13** — all from **MCP** or the CLI.
+**NULLFUNK NF-01** (*WALL-E meets Teenage Engineering*) is a **100% offline post-apocalyptic autonomous radio-synth** written in pure safe **Rust** (`#![forbid(unsafe_code)]`).  
+Its procedural audio engine generates **endless, never-repeating music forever** across 14 wasteland FM stations (`87.5 – 108.0 MHz`) with authentic post-apocalyptic radio DSP (FM static, RF crackle, tape wear, resonant multi-mode filter, dub delay, and reverb)—steered in real time by a local **Distil Labs** fine-tuned Small Language Model (`Qwen3.5-0.8B` / `Qwen3.5-2B`) acting as an **Autonomous Radio Station DJ** in **<300 ms on laptop CPU**.
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full system design, frequency band station map, and DSP architecture.
 
 ---
 
-## Architecture
+## Industrial Design & Concept Renders
+
+<p align="center">
+  <img src="assets/concept-render-hero.png" alt="NULLFUNK NF-01 Hero Hardware Render" width="760" />
+</p>
+
+<p align="center">
+  <img src="assets/concept-render-world.png" alt="NULLFUNK NF-01 Wasteland Environment Render" width="760" />
+</p>
+
+<p align="center">
+  <img src="assets/concept-hardware-schematic.svg" alt="NULLFUNK NF-01 Hardware Schematic" width="760" />
+</p>
+
+---
+
+## Radio Faceplate & DJ Console UI (F13)
+
+<p align="center">
+  <img src="assets/ui-radio-faceplate.svg" alt="NULLFUNK NF-01 Radio Faceplate UI" width="760" />
+</p>
+
+<p align="center">
+  <img src="assets/ui-dj-console.svg" alt="NULLFUNK NF-01 Autonomous DJ Console UI" width="760" />
+</p>
+
+---
+
+## Architecture at a Glance
 
 ```text
-                        ┌──────────────────────────────────────────────┐
-                        │   ONLINE PREP & ENRICHMENT (Optional)        │
-                        │                                              │
-                        │  Tavily API ──► Genre theory, BPM, scales    │
-                        │  Distil Labs ──► Synthetic data + SLM train  │
-                        │  F13 API ─────► Precision style cover art    │
-                        │  Gemini API ──► Teacher baseline / live mode │
-                        └──────────────────────┬───────────────────────┘
-                                               │ GGUF weights (Q4_K_M / Q8_0)
-                                               ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                     100% OFFLINE RUNTIME (Laptop · Rust)                     │
-│                                                                              │
-│  Prompt / Style / Mood                                                       │
-│         │                                                                    │
-│         ▼                                                                    │
-│  ┌──────────────────────┐    Strict JSON     ┌────────────────────────────┐  │
-│  │ Local llama-server   │ ─────────────────► │ Rust MIDI Engine           │  │
-│  │ (Distil Labs SLM     │  MusicPattern      │  • Schema Validator        │  │
-│  │  0.8B–4B GGUF)       │                    │  • Polyphonic Synth / DSP  │  │
-│  └──────────────────────┘                    │  • Real-Time Sequencer     │  │
-│                                              │  • Standard .mid Exporter  │  │
-│                                              └─────────────┬──────────────┘  │
-│                                                            │                 │
-│                                                            ▼                 │
-│                                                Live Audio / MIDI Out / .mid  │
-└──────────────────────────────────────────────────────────────────────────────┘
+  Listener Mood / Scene Prompt  ──┐
+  AUTO-DJ Shift Timer           ──┼─► Local Distil Labs DJ SLM (llama-server, 127.0.0.1:8080)
+  FM Dial Tune (87.5–108.0 MHz) ──┘     Qwen3.5-0.8B / 2B GGUF · ~150 tokens · <300 ms CPU
+                                                │
+                                                ▼ Strict JSON DjDirective (17 clamped fields)
+                                      ┌───────────────────────────────────────────────┐
+                                      │   Endless Procedural Rust Audio Engine        │
+                                      │   • 14 Genre Profiles (Never Repeats)         │
+                                      │   • Smooth Bar-Quantized Crossfades (1–8b)    │
+                                      │   • Multi-Mode Filter (LP/HP/BP/Notch + Reso) │
+                                      │   • Radio DSP (Static, Crackle, Tape Wear)    │
+                                      │   • Dub Delay + Reverb + 7-Role Poly Synth    │
+                                      └───────────────────────┬───────────────────────┘
+                                                              ▼
+                                        Live Stereo Audio · Virtual MIDI · .mid/.wav
 ```
 
 ---
 
 ## Partner Technologies Used (5 Partners)
 
-| Partner | Role in Project | Track / Side Challenge |
+| Partner | Role in NULLFUNK NF-01 | Track / Side Challenge |
 |---|---|---|
-| **Distil Labs** | Synthetic data generation, LLM-as-a-judge validation, and fine-tuning a compact 2B–4B SLM to output strict multi-track MIDI JSON offline on-device. | **Main Track:** *Going Offline* |
-| **Google DeepMind (Gemini & Antigravity)** | Core engineering with Google Antigravity + Gemini; live Gemini integration for online teacher benchmarking and hybrid musical arrangement mode. | **Side Challenge:** *Best use of Gemini* |
-| **Tavily** | Real-time search & web extraction of music theory, chord progressions, drum patterns, and genre conventions to ground style prompts and seed training data. | **Side Challenge:** *Best use of Tavily* |
-| **F13** | Precision visual generation for dynamic track artwork, genre covers, and visual identity assets. | **Partner Tech** |
-| **Aikido** | Automated SAST, dependency/crate vulnerability scanning, and secret detection across the Rust + Python codebase prior to submission. | **Side Challenge:** *Most Secure Build* |
+| **Distil Labs** | Synthetic data generation, LLM-as-a-judge validation, and fine-tuning a compact `Qwen3.5-0.8B` / `Qwen3.5-2B` SLM to act as an offline Autonomous Radio DJ emitting strict `DjDirective` JSON in <300 ms. | **Main Track:** *Going Offline* |
+| **Google DeepMind (Gemini & Antigravity)** | Core engineering with Google Antigravity + Gemini; live Gemini integration for online teacher benchmarking and hybrid DJ steering mode. | **Side Challenge:** *Best use of Gemini* |
+| **Tavily** | Real-time search & extraction of genre theory, BPM ranges, scales, and production signatures to enrich style briefs and ground DJ directives. | **Side Challenge:** *Best use of Tavily* |
+| **F13** | Precision visual generation for NULLFUNK NF-01 hardware concepts, faceplate/console UI mockups, and dynamic station artwork. | **Partner Tech** |
+| **Aikido** | Automated SAST, Cargo/Python dependency vulnerability scanning, and secret detection across the repository prior to submission. | **Side Challenge:** *Most Secure Build* |
 
 ---
 
 ## Key Features
 
-- **100% Offline Real-Time MIDI Generation:** Runs a Distil Labs fine-tuned SLM locally via `llama-server` (`Q4_K_M` / `Q8_0` GGUF) with zero internet connectivity required during live demos.
-- **Strict Musical JSON Contract:** Every model output is validated against a typed Rust schema (`src/schema.rs`) guaranteeing valid MIDI pitches (`0–127`), velocities (`1–127`), bar quantization, BPM, key/scale, and multi-track structure (`drums`, `bass`, `chords`, `lead`).
-- **Rust Music Engine:** Fast, memory-safe Rust engine supporting standard MIDI (`.mid`) export, real-time polyphonic synthesis, and deterministic pattern playback.
-- **Live Style Research (Tavily):** Query any genre or subgenre (e.g., *"90s Detroit Electro"* or *"Bossa Nova"*) to extract authentic BPM, scales, rhythmic signatures, and instrumentation.
-- **Precision Visuals (F13):** Generate matching cover artwork for each composed track or style preset.
-- **Security-Audited (Aikido):** Zero hardcoded credentials, strict input validation, audited Cargo/Python dependencies, documented in `SECURITY.md`.
+- **100% Offline Autonomous Radio DJ:** Runs a Distil Labs fine-tuned SLM (`Qwen3.5-0.8B` ~520 MB or `Qwen3.5-2B` ~1.2 GB `Q4_K_M`) locally via `llama-server` with zero internet access required.
+- **Endless Procedural Rust Engine:** Never repeats a static 4-bar loop; continuously mutates drums, bass, chords, pads, arps, leads, and dub stabs in-key with smooth bar-quantized transitions.
+- **Post-Apocalyptic Radio DSP:** Dial in FM static, RF crackle, cassette tape wear (wow/flutter & saturation), multi-mode resonant filters (`low_pass`, `high_pass`, `band_pass`, `notch`), dub delay, and reverb.
+- **14 Wasteland Stations (`87.5 – 108.0 MHz`):** From `88.1 MHz` (*DRIFTWOOD 88 // ASH AMBIENT*) and `94.2 MHz` (*BUNKER 04 // BERLIN DUST*) to `107.7 MHz` (*SOLAR FLARE // BREAKCORE DNB*).
+- **Dual Strict Contracts (`src/schema.rs`):** Primary `DjDirective` contract for live radio steering + preserved `MusicPattern` contract for MIDI clip authoring, `.mid`/`.wav` export, and 17 MCP DAW tools.
+- **Security-Audited (Aikido):** `#![forbid(unsafe_code)]`, strict clamping of all untrusted LLM fields, zero hardcoded credentials, documented in [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -75,34 +94,34 @@ Control live multi-track sessions, launch bar-quantized clips, automate resonant
 
 ```text
 techno-oligarchs/
-├── README.md                 # Project overview, setup & jury documentation
+├── README.md                 # Project showcase, visuals & quick start
+├── ARCHITECTURE.md           # Full NULLFUNK NF-01 architecture & FM station table
 ├── PLAN.md                   # Weekend execution plan & task split (Sat–Sun 14:00 CET)
-├── AGENTS.md                 # Coding-agent instructions (Antigravity / OpenCode / Claude)
+├── AGENTS.md                 # Coding-agent rules & dual JSON contracts
 ├── SECURITY.md               # Aikido security audit checklist & findings log
 ├── Cargo.toml                # Rust crate manifest
-├── .env.example              # Environment variable template
-├── agents/                   # Role-specific agent prompts for parallel work
-│   ├── rust-engine.md        # Rust MIDI/synth engine specialist
-│   ├── distil-trainer.md     # Distil Labs dataset, training & GGUF specialist
-│   └── integrations-qa.md    # Tavily, Gemini, F13, Aikido & demo specialist
+├── .env.example              # Environment variable template (optional online keys)
+├── assets/                   # NULLFUNK NF-01 logo, hardware renders & F13 UI mockups
+│   ├── nullfunk-logo.svg
+│   ├── concept-render-hero.png
+│   ├── concept-render-world.png
+│   ├── concept-hardware-schematic.svg
+│   ├── ui-radio-faceplate.svg
+│   └── ui-dj-console.svg
 ├── distil/                   # Distil Labs "Going Offline" training workspace
-│   ├── use-case.md           # Phase 1 task spec & hardware constraints
-│   ├── config.yaml           # Hackathon fast-config (teacher, mutators, validator)
-│   ├── job_description.json  # System prompt, synthgen & judge rubric
-│   └── train.jsonl           # Seed MIDI pattern examples
-└── src/                      # Rust music engine & partner integrations
-    ├── main.rs               # CLI entrypoint
-    ├── schema.rs             # Canonical MusicPattern MIDI JSON contract
-    ├── engine/
-    │   ├── mod.rs
-    │   ├── midi.rs           # Standard MIDI File (.mid) encoder
-    │   └── synth.rs          # Polyphonic software synthesizer / WAV renderer
-    ├── llm/
-    │   └── mod.rs            # Offline llama-server & online Gemini clients
-    └── integrations/
-        ├── mod.rs
-        ├── tavily.rs         # Tavily music style research client
-        └── f13.rs            # F13 precision cover art client
+│   ├── use-case.md           # NULLFUNK NF-01 Autonomous DJ task spec & hardware targets
+│   ├── config.yaml           # Hackathon training config (Qwen3.5-0.8B / 2B, mutators)
+│   ├── job_description.json  # System prompt, synthgen & LLM-as-a-judge rubric
+│   ├── dj_train.jsonl        # 15 validated DjDirective seed examples
+│   └── train.jsonl           # Legacy MusicPattern seed examples (preserved for tests)
+└── src/                      # Pure safe Rust audio engine, DJ clients & MCP server
+    ├── main.rs               # CLI entrypoint (radio, live, mcp, demo, generate)
+    ├── schema.rs             # Canonical DjDirective + MusicPattern contracts
+    ├── engine/               # Procedural sequencer, poly synth, radio DSP, MIDI/WAV
+    ├── llm/                  # Offline llama-server & online Gemini clients
+    ├── mcp/                  # Stdio JSON-RPC 2.0 MCP server (17 tools)
+    ├── ui/                   # Terminal / web faceplate UI
+    └── integrations/         # Tavily style research & F13 visuals clients
 ```
 
 ---
@@ -120,8 +139,8 @@ techno-oligarchs/
 
 ```bash
 cp .env.example .env
-# Fill in optional online keys (TAVILY_API_KEY, GEMINI_API_KEY, F13_API_KEY).
-# Offline inference via llama-server needs NO API keys.
+# Optional online keys: TAVILY_API_KEY, GEMINI_API_KEY, F13_API_KEY.
+# 100% offline radio mode via llama-server needs NO API keys.
 ```
 
 ### 3. Build & Test the Rust Engine
@@ -131,74 +150,62 @@ cargo build --release
 cargo test
 ```
 
-### 4. Run the Live Ableton-Style MCP Server (Audio + Virtual MIDI)
+### 4. Start the Offline Distil Labs DJ Server (`llama-server`)
 
 ```bash
-# Start live stereo audio engine + virtual MIDI port controlled via stdio MCP (JSON-RPC 2.0)
-cargo run -- mcp --virtual-midi
-
-# Or jam directly in the terminal with built-in presets:
-cargo run -- live --style berlin-techno --virtual-midi
-```
-
-Connect `taktwerk` to any MCP client (Antigravity, Claude Desktop, OpenCode, MCP Inspector) with command `cargo` and args `["run", "--quiet", "--", "mcp", "--virtual-midi"]`.  
-**17 MCP tools** are exposed: `get_session_state`, `transport`, `load_preset`, `load_pattern`, `generate_live`, `create_track`, `update_track`, `delete_track`, `create_clip`, `launch_clip`, `trigger_note`, `load_sample`, `list_samples`, `midi_control`, `export_session`, `research_style` (Tavily), and `generate_cover_art` (F13).
-
-### 5. Generate a Demo MIDI + WAV Immediately (Built-In Preset)
-
-```bash
-cargo run -- demo --style "berlin-techno" --out output/berlin_techno
-# Writes output/berlin_techno.mid and output/berlin_techno.wav
-```
-
-### 5. Run with Your Offline Distil Labs SLM
-
-Start `llama-server` with the quantized GGUF model exported from Distil Labs:
-
-```bash
-llama-server -m distil/midi-slm.gguf --jinja --port 8080 \
+llama-server -m distil/nullfunk-dj.gguf --jinja --port 8080 \
   --chat-template-kwargs '{"enable_thinking": false}'
 ```
 
-Then generate music 100% offline:
+### 5. Launch NULLFUNK NF-01 (Live Radio / MCP / Demo)
 
 ```bash
+# Jam live with built-in endless radio / presets:
+cargo run -- live --style berlin-techno --virtual-midi
+
+# Start the live stereo audio engine + virtual MIDI port via MCP (17 tools):
+cargo run -- mcp --virtual-midi
+
+# Quick deterministic offline smoke test -> .mid + .wav:
+cargo run -- demo --style berlin-techno --out output/berlin_techno
+
+# Generate with the offline Distil Labs SLM (Airplane Mode OK):
 cargo run -- generate \
-  --prompt "Dark Berlin warehouse techno, 134 BPM, F minor, driving 16th-note acid bass" \
+  --prompt "It's raining ash outside, give me warm dusty lo-fi with heavy tape wear" \
   --backend offline \
   --out output/live_offline
 ```
 
-### 6. Optional Online Modes (Gemini / Tavily / F13)
+### 6. Optional Online Modes (Tavily / Gemini / F13)
 
 ```bash
-# Research a new style via Tavily
-cargo run -- research-style "Japanese City Pop"
+# Research genre theory via Tavily
+cargo run -- research-style "Berlin Dub Techno"
 
-# Compare against Gemini (online teacher / hybrid mode)
+# Compare against Gemini online teacher / hybrid mode
 cargo run -- generate \
-  --prompt "Dreamy synthwave in A minor, 108 BPM" \
+  --prompt "Solar flare hit the antenna — crank static and launch frantic 172 BPM drum & bass" \
   --backend gemini \
-  --out output/gemini_synthwave
+  --out output/gemini_dnb
 
-# Generate matching cover art via F13
+# Generate matching station visuals via F13
 cargo run -- cover-art \
-  --prompt "Dark Berlin warehouse techno, minimal geometric brutalist album cover" \
-  --out output/cover.png
+  --prompt "Weathered post-apocalyptic portable FM synth radio in a concrete bunker" \
+  --out output/station_cover.png
 ```
 
 ---
 
 ## Distil Labs Model & Benchmarks
 
-See [`distil/use-case.md`](distil/use-case.md) and [`distil/config.yaml`](distil/config.yaml) for the complete training configuration.
+See [`distil/use-case.md`](distil/use-case.md), [`distil/config.yaml`](distil/config.yaml), and [`distil/dj_train.jsonl`](distil/dj_train.jsonl) for the full training configuration.
 
-| Model | Size (Quant) | Format Valid % | Musicality Judge Score | Latency (Laptop) | Offline? |
+| Model | Size (Quant) | Valid `DjDirective` % | DJ Judge Score | Latency (Laptop CPU) | Offline? |
 |---|---|---|---|---|---|
 | Teacher (`zai.glm-5.3-low-thinking`) | Cloud | _TBD_ | _TBD_ | _TBD_ | No |
 | Gemini Baseline | Cloud | _TBD_ | _TBD_ | _TBD_ | No |
-| **Distil SLM Iter 1** (`Qwen3.5-2B`) | ~1.2 GB (`Q4_K_M`) | _TBD_ | _TBD_ | _TBD_ | **Yes** |
-| **Distil SLM Final** (`Qwen3.5-2B/4B`) | _TBD_ | _TBD_ | _TBD_ | _TBD_ | **Yes** |
+| **Distil DJ SLM (`Qwen3.5-0.8B`)** | ~520 MB (`Q4_K_M`) | _TBD_ | _TBD_ | _TBD_ (<200 ms target) | **Yes** |
+| **Distil DJ SLM (`Qwen3.5-2B`)** | ~1.2 GB (`Q4_K_M`) | _TBD_ | _TBD_ | _TBD_ (<300 ms target) | **Yes** |
 
 *(Update this table after each Distil Labs evaluation run and local `llama-server` benchmark.)*
 
@@ -214,7 +221,7 @@ See [`SECURITY.md`](SECURITY.md) for the audit log, fixed findings, and verifica
 ## Demo Video & Submission
 
 - **2-Minute Demo Video:** _[Insert Loom / video link before Sun 29 Nov 14:00 CET]_
-- **Live Offline Proof:** Airplane mode ON -> prompt -> Distil SLM (`llama-server`) -> Rust MIDI & audio playback.
+- **Live Offline Proof:** Airplane mode ON → turn FM dial / send mood prompt → Distil Labs DJ SLM (`llama-server`, <300 ms) → endless Rust procedural synth + Radio DSP plays live.
 
 ---
 
