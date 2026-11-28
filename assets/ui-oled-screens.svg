@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-label="NULLFUNK NF-01 OLED Screen States">
+  <rect x="0" y="0" width="1200" height="620" rx="20" fill="#111210"/>
+  <text x="34" y="42" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="3" fill="#F2EFE9">NULLFUNK <tspan fill="#E5A024">NF-01</tspan> // OLED GRAPHIC SYSTEM</text>
+  <text x="1166" y="42" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#8C9083">1.5PX WIREFRAME · PITCH BLACK OLED</text>
+  
+    <g transform="translate(34 68)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">01</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">FM TUNER</text>
+      
+  <text x="182" y="112" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="44" font-weight="800" fill="#FFB000">94.2</text>
+  <text x="182" y="138" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="2" fill="#4ADE80">BUNKER 04 · LOCKED</text>
+  <line x1="34" y1="184" x2="330" y2="184" stroke="#3C4037" stroke-width="1.5"/>
+  <line x1="168" y1="162" x2="168" y2="206" stroke="#FF5A1F" stroke-width="3"/>
+  <circle cx="168" cy="162" r="4" fill="#FF5A1F"/>
+  <text x="34" y="238" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#5B8CFF">87.5 MHz</text>
+  <text x="330" y="238" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#5B8CFF">108.0 MHz</text>
+    </g>
+  
+    <g transform="translate(418 68)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">02</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">ENDLESS TAPE</text>
+      <circle cx="112" cy="134" r="42" fill="none" stroke="#F2EFE9" stroke-width="2.0"/><circle cx="112" cy="134" r="33" fill="none" stroke="#4D5048" stroke-width="1.0" stroke-dasharray="3 3"/><circle cx="112" cy="134" r="12" fill="none" stroke="#F2EFE9" stroke-width="1.8"/><circle cx="112" cy="134" r="3.2" fill="#E5A024"/><line x1="124.1" y1="141.0" x2="144.9" y2="153.0" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><line x1="99.9" y1="141.0" x2="79.1" y2="153.0" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><line x1="112.0" y1="120.0" x2="112.0" y2="96.0" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><circle cx="252" cy="134" r="42" fill="none" stroke="#F2EFE9" stroke-width="2.0"/><circle cx="252" cy="134" r="33" fill="none" stroke="#4D5048" stroke-width="1.0" stroke-dasharray="3 3"/><circle cx="252" cy="134" r="12" fill="none" stroke="#F2EFE9" stroke-width="1.8"/><circle cx="252" cy="134" r="3.2" fill="#E5A024"/><line x1="256.8" y1="147.2" x2="265.0" y2="169.7" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><line x1="238.2" y1="131.6" x2="214.6" y2="127.4" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><line x1="261.0" y1="123.3" x2="276.4" y2="104.9" stroke="#F2EFE9" stroke-width="1.8" stroke-linecap="round"/><path d="M 80 162 L 120 198 L 244 198 L 284 162" fill="none" stroke="#5B8CFF" stroke-width="1.8"/>
+    <rect x="173" y="190" width="18" height="16" rx="2" fill="#050605" stroke="#F2EFE9" stroke-width="1.8"/>
+    <text x="182" y="238" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" font-weight="700" fill="#4ADE80">BAR #0142 · MUTATING ∞</text>
+    </g>
+  
+    <g transform="translate(802 68)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">03</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">SVF FILTER</text>
+      
+  <path d="M 30 202 Q 66 94 106 94 C 122 152 146 156 176 156 L 260 156 Q 290 198 334 202" fill="none" stroke="#5B8CFF" stroke-width="2.4"/>
+  <path d="M 106 94 C 122 152 146 156 176 156" fill="none" stroke="#4ADE80" stroke-width="2.6"/>
+  <line x1="106" y1="94" x2="106" y2="202" stroke="#4D5048" stroke-dasharray="3 3"/>
+  <line x1="260" y1="156" x2="260" y2="202" stroke="#4D5048" stroke-dasharray="3 3"/>
+  <circle cx="106" cy="94" r="5" fill="#050605" stroke="#4ADE80" stroke-width="2.2"/>
+  <circle cx="176" cy="156" r="5" fill="#050605" stroke="#FFB000" stroke-width="2.2"/>
+  <circle cx="260" cy="156" r="5" fill="#050605" stroke="#FF5A1F" stroke-width="2.2"/>
+  <text x="30" y="238" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#ECE8DC">LPF 4.2kHz  ·  RES 0.35</text>
+    </g>
+  
+    <g transform="translate(34 342)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">04</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">RADIO DSP</text>
+      
+  <polyline points="26,158 52,158 52,78 78,78 78,158 118,158 118,118 144,118 144,158 192,158 192,72 224,72 224,158 268,158 268,104 294,104 294,158 338,158" fill="none" stroke="#F2EFE9" stroke-width="2.2"/>
+  <line x1="26" y1="184" x2="338" y2="184" stroke="#FF5A1F" stroke-width="1.6" stroke-dasharray="4 4"/>
+  <text x="30" y="238" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#FFB000">STATIC 12%  ·  TAPE WEAR 25%</text>
+    </g>
+  
+    <g transform="translate(418 342)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">05</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">AUTO-DJ MORPH</text>
+      
+  <g font-family="'JetBrains Mono', ui-monospace, monospace">
+    <text x="26" y="80" font-size="11" font-weight="700" fill="#4ADE80">DISTIL SLM // 210ms</text>
+    <text x="26" y="110" font-size="13" fill="#ECE8DC">94.2 TECHNO ─► 107.2 DUB</text>
+    <rect x="26" y="132" width="312" height="16" rx="4" fill="none" stroke="#5B8CFF" stroke-width="1.8"/>
+    <rect x="30" y="136" width="218" height="8" rx="2" fill="#FFB000"/>
+    <text x="26" y="182" font-size="11" fill="#FFB000">BPM 132→122 · CUT 4.2→1.8k</text>
+    <text x="26" y="238" font-size="11" fill="#FF5A1F">MORPH: BAR 3 / 4</text>
+  </g>
+    </g>
+  
+    <g transform="translate(802 342)">
+      <rect x="0" y="0" width="364" height="256" rx="12" fill="#050605" stroke="#363931" stroke-width="2"/>
+      <g stroke="#141814" stroke-width="0.9">
+        <line x1="0" y1="42" x2="364" y2="42"/>
+        <line x1="0" y1="128" x2="364" y2="128"/>
+        <line x1="0" y1="214" x2="364" y2="214"/>
+        <line x1="121" y1="42" x2="121" y2="256"/>
+        <line x1="242" y1="42" x2="242" y2="256"/>
+      </g>
+      <rect x="14" y="10" width="26" height="22" rx="4" fill="none" stroke="#ECE8DC" stroke-width="1.6"/>
+      <text x="27" y="25" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#ECE8DC">06</text>
+      <text x="52" y="25" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#FFB000">HARMONIC RADAR</text>
+      
+  <g stroke="#4ADE80" fill="none">
+    <circle cx="182" cy="144" r="64" stroke-width="1.2" opacity="0.4"/>
+    <circle cx="182" cy="144" r="40" stroke-width="1.2" opacity="0.5"/>
+    <circle cx="182" cy="144" r="18" stroke-width="1.2" opacity="0.6"/>
+    <polygon points="182,86 232,126 218,188 144,182 132,124" stroke="#FFB000" stroke-width="2.2" fill="#FFB000" fill-opacity="0.14"/>
+  </g>
+  <circle cx="182" cy="86" r="4" fill="#FF5A1F"/>
+  <circle cx="232" cy="126" r="4" fill="#4ADE80"/>
+  <circle cx="218" cy="188" r="4" fill="#5B8CFF"/>
+  <text x="182" y="238" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#ECE8DC">F MINOR · EUCLIDEAN DRIFT</text>
+    </g>
+</svg>
