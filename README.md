@@ -14,6 +14,11 @@
 </p>
 
 <p>
+  <a href="https://nullfunk.pixeletes.com"><strong>▶ Try the live 3D studio: nullfunk.pixeletes.com</strong></a>
+</p>
+
+<p>
+  <a href="https://nullfunk.pixeletes.com"><img src="https://img.shields.io/badge/Live_Demo-nullfunk.pixeletes.com-f2efe9?style=for-the-badge&labelColor=08090a" alt="Live demo" /></a>
   <a href="https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b"><img src="https://img.shields.io/badge/HuggingFace-v3_ONNX_+_GGUF-ffd21e?style=for-the-badge&logo=huggingface&logoColor=000" alt="Hugging Face Model" /></a>
   <img src="https://img.shields.io/badge/Rust-forbid(unsafe__code)-dea584?style=for-the-badge&logo=rust&logoColor=000" alt="Pure Safe Rust" />
   <img src="https://img.shields.io/badge/Offline-100%25_Airplane_Mode-22c55e?style=for-the-badge" alt="100% Offline" />
@@ -245,6 +250,8 @@ Across both Web 3D and Android, **`@nullfunk/screen`** renders an audio-reactive
 ---
 
 ## Quickstart — Play in 60 Seconds
+
+> **No install needed:** the 3D web studio (film, holograms, live Rust synth) runs at **[nullfunk.pixeletes.com](https://nullfunk.pixeletes.com)**. The in-browser AI model isn't hosted there; run locally with the models below for that.
 
 ### 1. Download the Pre-Trained Offline Models *(Optional — 0 ms Rust Fallback Built In)*
 Pre-trained **NULLFUNK NF-01 v3 (`Qwen3-0.6B` Compact)** weights are hosted on Hugging Face at **[`imanolgo/nullfunk-dj-v3-qwen3-0.6b`](https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b)**. Download both **WebGPU ONNX (`q4f16`, 538 MB)** and **GGUF (`Q4_K_M`, 378 MB)** with plain `curl`:
