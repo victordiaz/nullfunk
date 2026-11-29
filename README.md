@@ -6,8 +6,6 @@
   <img src="assets/nullfunk-logo.svg" alt="NULLFUNK NF-01" width="400" />
 </picture>
 
-<h1>NULLFUNK NF-01</h1>
-
 <p>
   <strong><em>"The airwaves are dead. The radio plays on."</em></strong><br />
   A 100% offline, post-apocalyptic autonomous radio-synth in pure safe Rust — steered in real time by fine-tuned edge Small Language Models across <strong>3D Web</strong>, <strong>Desktop</strong>, and <strong>Android</strong>.
