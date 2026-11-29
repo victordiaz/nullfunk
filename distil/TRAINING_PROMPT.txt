@@ -1,4 +1,4 @@
-Pull latest `dev` in `techno-oligarchs` and follow `distil/hackathon-guide.md` along with `distil/build_dataset_v3.py`, `distil/config_v3_qwen3_0.6b.yaml`, and `distil/export_onnx_q4f16.sh`.
+Pull latest `main` in `nullfunk` and follow `distil/hackathon-guide.md` along with `distil/build_dataset_v3.py`, `distil/config_v3_qwen3_0.6b.yaml`, and `distil/export_onnx_q4f16.sh`.
 
 NOTE: This is **NULLFUNK NF-01 v3 (Compact Speed-First)** targeting **`Qwen3-0.6B`** for **Browser WebGPU ONNX (`@huggingface/transformers` `q4f16`)** and **Android ARM64 / CPU (`llama.cpp` `Q4_K_M`)**.
 

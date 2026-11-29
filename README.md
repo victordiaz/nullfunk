@@ -151,7 +151,7 @@ flowchart LR
 ## Repository Structure
 
 ```text
-techno-oligarchs/
+nullfunk/
 ├── Cargo.toml                       # Unified Rust workspace (audio-engine, radio-director, wasm, android)
 ├── README.md                        # Concept, live app screenshots, diagrams, benchmarks & quick start
 ├── start-nullfunk.sh                # One-command launcher (Vulkan/CPU llama-server + native GUI)
