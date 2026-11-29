@@ -68,6 +68,8 @@ class WasmAudioEngine {
   private orchestrator: InferenceOrchestrator | null = null;
   private listeners = new Set<Listener>();
   private sf2Started = false;
+  /** Muted keeps the engine rendering (live screen) with the output silenced, e.g. during the film. */
+  private muted = false;
 
   private state: WasmAudioState = {
     phase: 'idle',
@@ -293,7 +295,7 @@ class WasmAudioEngine {
       this.audioCtx = new AudioCtx({ sampleRate: 44_100 });
 
       this.gainNode = this.audioCtx.createGain();
-      this.gainNode.gain.value = radio.controls.volume;
+      this.gainNode.gain.value = this.muted ? 0 : radio.controls.volume;
 
       if (typeof this.audioCtx.createStereoPanner === 'function') {
         this.pannerNode = this.audioCtx.createStereoPanner();
@@ -391,6 +393,14 @@ class WasmAudioEngine {
     radio.transport.playing = false;
     if (this.state.phase === 'running') {
       this.setState({ phase: 'paused' });
+    }
+  }
+
+  /** Silence (or restore) the output without stopping the engine. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.gainNode && this.audioCtx) {
+      this.gainNode.gain.setTargetAtTime(muted ? 0 : radio.controls.volume, this.audioCtx.currentTime, 0.08);
     }
   }
 
@@ -818,7 +828,7 @@ class WasmAudioEngine {
       case 'control':
         if (cmd.key === 'sweep') {
           this.wasm.set_macro('energy', cmd.value);
-        } else if (cmd.key === 'volume' && this.gainNode && this.audioCtx) {
+        } else if (cmd.key === 'volume' && this.gainNode && this.audioCtx && !this.muted) {
           this.gainNode.gain.setTargetAtTime(cmd.value, this.audioCtx.currentTime, 0.02);
         } else if (cmd.key === 'balance' && this.pannerNode && this.audioCtx) {
           this.pannerNode.pan.setTargetAtTime((cmd.value - 0.5) * 2, this.audioCtx.currentTime, 0.02);

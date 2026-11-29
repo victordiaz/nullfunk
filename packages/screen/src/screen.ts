@@ -1949,3 +1949,172 @@ export function drawScreen(
   const fn = LAYOUTS[layout] ?? LAYOUTS.Wireframe;
   fn({ ctx, s, c, t: time, p: palette, w: world, m: modelActivity });
 }
+
+// ── 3:2 Screen Composition (NF-01 180 × 120 mm display) ────────────────────
+/**
+ * The NF-01's 3:2 screen (180 × 120 mm, ~11.4 px/mm). The five strip layouts are
+ * rendered offscreen at 2× and re-composed: the status bar across the top, the
+ * main visual area across the full width, the AI console column below-left, and
+ * a broadcast panel (station, DJ log, scope, macros, world) below-right.
+ * The 2048 × 448 strip itself (Android faceplate) is unchanged.
+ */
+export const SCREEN32_W = 2048;
+export const SCREEN32_H = 1365;
+
+const STRIP_SCALE = 2;
+/** Where each strip layout's main visuals end and its AI console / inset column begins. */
+const SPLIT: Record<LayoutName, { mainW: number; sideX: number }> = {
+  Wireframe: { mainW: 1400, sideX: 1400 },
+  'OP-1 Rig': { mainW: 1432, sideX: 1432 },
+  Spectrum: { mainW: 1432, sideX: 1432 },
+  'Topo Scan': { mainW: 1432, sideX: 1432 },
+  Phosphor: { mainW: 1408, sideX: 1408 },
+};
+let stripCanvas: { ctx: Ctx } | null = null;
+
+function getStrip(): Ctx | null {
+  if (stripCanvas) return stripCanvas.ctx;
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = SCREEN_W * STRIP_SCALE;
+  cv.height = SCREEN_H * STRIP_SCALE;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return null;
+  stripCanvas = { ctx };
+  return ctx;
+}
+
+function drawBroadcastPanel(f: Frame, x: number, y: number, w: number, h: number) {
+  const { ctx, s, c, t, p, w: world } = f;
+  drawPanelFrame(ctx, p, x, y, w, h, true);
+  const pad = 26;
+  const ix = x + pad;
+  const iw = w - pad * 2;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.label;
+  ctx.font = `700 19px ${MONO}`;
+  ctx.fillText('SPECTRUM // 48-BAND · PEAK', ix, y + pad + 6);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = p.main;
+  ctx.fillText(`${genreBpm(s)} BPM`, ix + iw, y + pad + 6);
+  ctx.textAlign = 'left';
+
+  // 48-band spectrum with peak hold
+  const { spec: sp, peaks: pk } = computeSpectrum(s.scope_wave, c.gain);
+  const top = y + pad + 30;
+  const specH = Math.max(120, h * 0.44);
+  const bottom = top + specH;
+  const bw = iw / SPEC_BANDS;
+  for (let b = 0; b < SPEC_BANDS; b++) {
+    const bx = ix + b * bw + 1;
+    const v = Math.min(1, sp[b]);
+    const segs = 22;
+    const lit = Math.round(v * segs);
+    const segH = specH / segs;
+    for (let k = 0; k < segs; k++) {
+      ctx.fillStyle = k < lit ? (k > segs * 0.82 ? p.accentA : k > segs * 0.6 ? p.text : p.main) : p.ghost;
+      ctx.fillRect(bx, bottom - (k + 1) * segH + 1, bw - 3, segH - 2);
+    }
+    const py = bottom - Math.min(1, pk[b]) * specH;
+    ctx.fillStyle = p.text;
+    ctx.fillRect(bx, py - 2, bw - 3, 3);
+  }
+
+  // macros the strip layouts don't show (2 × 3)
+  const macros: Array<[string, number, string]> = [
+    ['ENERGY', s.energy, p.main],
+    ['STATIC', s.radio_static, p.accentA],
+    ['RAIN', s.ambience, p.accentB],
+    ['REVERB', s.reverb_mix ?? s.space_macro, p.main],
+    ['DELAY', s.delay_mix ?? 0.3, p.accentB],
+    ['TAPE', s.tape_wear, p.accentA],
+  ];
+  const colW = (iw - 28) / 2;
+  const mTop = bottom + 34;
+  const rowH = Math.min(52, (y + h - pad - 40 - mTop) / 3);
+  macros.forEach(([label, val, col], i) => {
+    const mx = ix + (i % 2) * (colW + 28);
+    const my = mTop + Math.floor(i / 2) * rowH;
+    ctx.fillStyle = p.label;
+    ctx.font = `700 18px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, mx, my);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.text;
+    ctx.fillText(`${Math.round(val * 100)}%`, mx + colW, my);
+    ctx.textAlign = 'left';
+    hbar(ctx, p, mx, my + 13, colW, 11, val, col);
+  });
+
+  // world strip
+  ctx.fillStyle = p.label;
+  ctx.font = `19px ${MONO}`;
+  const blink = Math.sin(t * 2) > 0 ? '●' : '○';
+  ctx.fillText(
+    truncateText(
+      ctx,
+      `${blink} DAY ${world.day} · ${formatTimeOfDay(world.time_of_day)} · ${formatWeatherShort(world.weather)} · KP ${world.solar_kp} · BAT ${world.battery_pct}%`,
+      iw,
+    ),
+    ix,
+    y + h - pad,
+  );
+}
+
+/**
+ * Draw the active layout onto the NF-01's 3:2 screen canvas (`SCREEN32_W × SCREEN32_H`).
+ * Same arguments as `drawScreen`.
+ */
+export function drawScreen32(
+  ctx: Ctx,
+  s: RadioSnapshot,
+  c: RadioControls,
+  time: number,
+  layout: LayoutName = 'Wireframe',
+  palette: Palette = PALETTES['NF-01 Amber'],
+  world: WorldState = DEFAULT_WORLD,
+  modelActivity: ModelActivity = radio.modelActivity,
+) {
+  const strip = getStrip();
+  if (!strip) return;
+  strip.setTransform(STRIP_SCALE, 0, 0, STRIP_SCALE, 0, 0);
+  drawScreen(strip, s, c, time, layout, palette, world, modelActivity);
+  strip.setTransform(1, 0, 0, 1, 0, 0);
+  const src = strip.canvas;
+  const k = STRIP_SCALE;
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, SCREEN32_W, SCREEN32_H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // status bar, 1:1 across the top
+  ctx.drawImage(src, 0, 0, SCREEN_W * k, TOP_BAR_H * k, 0, 0, SCREEN32_W, TOP_BAR_H);
+
+  // main visual area scaled to the full width
+  const bodySrcY = TOP_BAR_H;
+  const bodySrcH = SCREEN_H - TOP_BAR_H;
+  const split = SPLIT[layout] ?? SPLIT.Wireframe;
+  const mainScale = SCREEN32_W / split.mainW;
+  const mainH = bodySrcH * mainScale;
+  const rowY = TOP_BAR_H + 8;
+  ctx.drawImage(src, 0, bodySrcY * k, split.mainW * k, bodySrcH * k, 0, rowY, SCREEN32_W, mainH);
+
+  // AI console / inset column below-left
+  const row2Y = rowY + mainH + 6;
+  const row2H = SCREEN32_H - row2Y - 12;
+  const sideW = SCREEN_W - split.sideX;
+  const sideScale = row2H / bodySrcH;
+  const sideDW = sideW * sideScale;
+  ctx.drawImage(src, split.sideX * k, bodySrcY * k, sideW * k, bodySrcH * k, 0, row2Y, sideDW, row2H);
+
+  // broadcast panel below-right
+  const f: Frame = { ctx, s, c, t: time, p: palette, w: world, m: modelActivity };
+  const bx = sideDW + 14;
+  drawBroadcastPanel(f, bx, row2Y + 12, SCREEN32_W - bx - 20, row2H - 22);
+  ctx.restore();
+}

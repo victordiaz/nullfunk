@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="388" height="68" viewBox="0 0 388 68" role="img" aria-label="NF-01 NULLFUNK">
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">
+    <rect x="4" y="8" width="156" height="52" rx="10" fill="#E5A024"/>
+    <text x="80.5" y="43" text-anchor="middle" font-size="27" font-weight="800" letter-spacing="3.5" fill="#121311">NF-01</text>
+    <text x="182" y="44" font-size="31" font-weight="800" letter-spacing="6" fill="#F2EFE9">NULLFUNK</text>
+  </g>
+</svg>

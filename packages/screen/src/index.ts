@@ -44,10 +44,13 @@ export {
 export {
   drawMiniWireframe,
   drawScreen,
+  drawScreen32,
   LAYOUTS,
   loadScreenFont,
   PALETTES,
   SCREEN_H,
   SCREEN_W,
+  SCREEN32_H,
+  SCREEN32_W,
   setTransportState,
 } from './screen';

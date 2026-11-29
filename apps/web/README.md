@@ -1,24 +1,62 @@
-# NULLFUNK NF-01 — 3D Web Hardware Simulation (`apps/web`)
+# NULLFUNK NF-01 — Web App: Presentation + Live Synth (`apps/web`)
 
 Interactive Three.js / React Three Fiber simulation of the **NULLFUNK NF-01** hardware radio-synth, powered by the real Rust audio engine and station brain compiled to WebAssembly (`packages/wasm-pkg/nullfunk_wasm_bg.wasm`, 708 KB).
 
 <p align="center">
-  <img src="../../assets/screenshots/web-3d-wireframe.png" alt="NULLFUNK NF-01 3D Web Simulation — Wireframe Mode" width="760" />
+  <img src="../../assets/screenshots/web-nf01-explore.png" alt="NF-01 explore mode: device, presenters, tiled studio floor, glass HUD" width="760" />
 </p>
 
-| Detail — `OP-1 Rig` (Amber) | Detail — `Spectrum` (VFD Cyan) |
-|---|---|
+| Synth overlay (TAB) |
+|---|
+| <img src="../../assets/screenshots/web-nf01-synth-overlay.png" alt="Music synth overlay toggled with TAB" width="760" /> |
+
+---|---|
 | <img src="../../assets/screenshots/web-3d-detail-op1.png" alt="Detail OP-1 Rig" width="370" /> | <img src="../../assets/screenshots/web-3d-detail-spectrum.png" alt="Detail Spectrum VFD Cyan" width="370" /> |
 
 ---
 
-## Key Features
+## What it is
 
-- **Real WASM Audio Engine (`src/audio/wasmAudioEngine.ts`):** Runs `NullfunkWasm` off the main thread via an `AudioWorklet` stereo ring buffer (`public/worklet/nullfunk-processor.js`, with `ScriptProcessorNode` fallback) and streams `TimGM6mb.sf2` asynchronously for acoustic SoundFont2 instruments.
-- **Shared `@nullfunk/screen` 2048×448 OLED Display:** Drawn every frame onto `Radio_LiveScreen` (`THREE.CanvasTexture`) with 5 real audio-reactive modes (**`Wireframe`**, **`OP-1 Rig`**, **`Spectrum`**, **`Topo Scan`**, **`Phosphor`**) and 6 NF-01 palettes.
-- **Two-Way 3D Hardware Controls:** Dragging/scrolling the 6 physical 3D knobs or clicking `+`/`−`/`Play`/`Stop`/`Rec` drives `NullfunkWasm` directly in real time.
-- **NF-01 Control Console:** Collapsible console with all 28 genres (dropdown + family filters + pills), 7 live DSP macro sliders (`ENERGY`, `STATIC`, `TAPE`, `RAIN`, `REVERB`, `DELAY`, `CUTOFF`), visual mode & palette switchers, and the **Survivor Field Log** DJ prompt bar.
-- **Live AI Model Telemetry:** Displays live `loading` / `thinking` / `applying` / `ready` / `fallback` state with animated activity indicators and latency on both the 3D OLED screen and the Web GUI header.
+The **presentation is the app**. It opens on the narrated product film (Victor &
+Imanol hologram presenters, subtitles, JSON / partner overlays). *Explore 3D*
+hands over to the live NF-01 in a real-time-lit studio. The **music synth** is a
+glass overlay, hidden by default, toggled with **TAB** (Esc closes). The Leva
+debug panel appears only while it is open.
+
+| Where | What |
+|---|---|
+| 3D device | **TUNE** (chrome knob) and **VOLUME** (black knob) with detent clicks; keys **1–6** are presets (Berlin techno, acid house, dub techno, synthwave, jazz, ambient). They press into their wells, click, and glow through the translucent caps. |
+| Screen | The shared `@nullfunk/screen` layouts (Wireframe, OP-1 Rig, Spectrum, Topo Scan, Phosphor), re-composed for the NF-01's 3:2 screen by `drawScreen32`, fed live by the Rust engine |
+| Synth overlay (TAB) | 28-genre bank with family filter, 7 DSP faders, screen mode + palette, play / rec, model status, and the field-log prompt for the AI DJ |
+| HUD | station / live dot (click to pause), camera presets, ▶ Film |
+
+Audio: the film plays its narration and demo track while the Rust synth runs
+**muted**, so the screen stays live; leaving the film unmutes it. The engine is
+`NullfunkWasm` in an `AudioWorklet` (`src/audio/wasmAudioEngine.ts`). AI
+directives come from `@nullfunk/inference` (`llama-server` through `/api/llm`),
+with the engine's offline director as a fallback.
+
+## Layout
+
+```
+src/
+├── App.tsx                 ← shell: stage, film or explore HUD, synth overlay, TAB
+├── scene/                  ← 3D: Viewer (studio lights), Radio (NF-01 + controls), Hologram,
+│                             CameraRig, Effects, ViewTransform, sceneData(.json), extraShots
+├── film/                   ← tour.ts (timeline, camera moves), TourAudio, Narration, CommercialOverlays
+├── synth/                  ← SynthOverlay (TAB), useRadioUi (store → UI state, DSP macro specs)
+├── ui/ExploreHud.tsx       ← floating glass pills
+├── audio/                  ← wasmAudioEngine (Rust/WASM + inference), sounds (clicks)
+└── styles/                 ← app.css (presentation look + tokens), synth.css
+public/
+├── scene/nf01_scene.glb · nf01_studio.hdr · view_transform_lut.*  ← from labs/3d-model/nf01/export_viewer.py
+├── models/ (presenters) · audio/ (narration, sfx, demo track) · sounds/ (clicks)
+├── reference/nf01_*.png    ← Cycles renders (Debug → View → compare)
+└── wasm/ · worklet/ · samples/TimGM6mb.sf2 · fonts/Orbitron.ttf
+```
+
+The 3D scene and the film are developed in `labs/3d-viewer` (mock radio store)
+and ported here, where they are wired to the real engine.
 
 ---
 
