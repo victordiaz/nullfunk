@@ -6,9 +6,9 @@ The physical pocket-device build of **NULLFUNK NF-01** for Android 10+ (`arm64-v
 - **On-Device SLM (Optional):** `app/src/main/cpp/` (`libllama_android.so`) — `llama.cpp` (`b12835+`) compiled with `-O3 -march=armv8.2-a+dotprod+fp16` running the Distil Labs fine-tuned `Qwen3.5-0.8B` GGUF locally.
 - **Shared OLED Screen & Faceplate:** `packages/screen/dist-faceplate/` served 100% offline inside a hardware-accelerated `WebView` via `WebViewAssetLoader` (`https://appassets.androidplatform.net/assets/screen/index.html`) — pixel-for-pixel identical to the OLED screen in `apps/web`, with live `NullfunkAndroid.getModelState()` telemetry (`loading` / `thinking` / `generating` / `applying` / `ready` / `fallback`).
 
-| `Wireframe` OLED & 28-Genre Faceplate | Live `AI THINKING` & `OP-1 Rig` |
+| Landscape `Mono Wave` & On-Device `0.6B` | Slide-Up `SYNTH` Overlay & 28-Genre Rack |
 |---|---|
-| <img src="../../assets/screenshots/android-faceplate-wireframe.png" alt="Android Faceplate — Wireframe" width="300" /> | <img src="../../assets/screenshots/android-faceplate-thinking.png" alt="Android Faceplate — AI Thinking" width="300" /> |
+| <img src="../../assets/screenshots/android-landscape-wave.png" alt="Android Landscape — Mono Wave" width="440" /> | <img src="../../assets/screenshots/android-landscape-synth.png" alt="Android Landscape — Synth Overlay" width="440" /> |
 
 ---
 

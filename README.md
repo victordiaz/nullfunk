@@ -169,12 +169,12 @@ A native arm64 app for Android 10+ (tested on a Pixel 9 Pro, 16 KB page-size ali
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/android-faceplate-wireframe.png" alt="Android app with the wireframe screen mode" width="340" /><br />
-      <sub>On-device Qwen3-0.6B v3 ready (2.8 s), 28-station tuner and effects rack.</sub>
+      <img src="assets/screenshots/android-landscape-wave.png" alt="Android landscape faceplate in Mono Wave mode with on-device Qwen3-0.6B ready" width="100%" /><br />
+      <sub>Full-bleed landscape Mono Wave display with on-device Qwen3-0.6B v3 active.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/android-faceplate-thinking.png" alt="Android app while the model is thinking" width="340" /><br />
-      <sub>Live model status while it steers <em>"salty green"</em> offline.</sub>
+      <img src="assets/screenshots/android-landscape-synth.png" alt="Android landscape synth overlay with 28 genres, 7 DSP faders, palettes, and mood chips" width="100%" /><br />
+      <sub>Slide-up Synth sheet: 28-station genre picker, 7 live DSP faders, screen modes, and mood chips.</sub>
     </td>
   </tr>
 </table>
