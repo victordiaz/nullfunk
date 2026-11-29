@@ -117,43 +117,78 @@ function serveFileWithRange(
   pipeStreamWithCleanup(fs.createReadStream(filePath), res);
 }
 
+function attachBrowserWasmAssetsMiddleware(middlewares: {
+  use: (
+    fn: (
+      req: { url?: string; method?: string; headers: Record<string, string | string[] | undefined> },
+      res: {
+        statusCode: number;
+        writableEnded?: boolean;
+        headersSent?: boolean;
+        setHeader(name: string, value: string | number): void;
+        end(chunk?: unknown): void;
+        on?(event: string, listener: () => void): void;
+      },
+      next: () => void
+    ) => void
+  ) => void;
+}) {
+  middlewares.use((req, res, next) => {
+    const rawUrl = req.url?.split('?')[0] ?? '';
+    if (rawUrl === '/wllama/wllama.wasm') {
+      serveFileWithRange(req, res, wllamaWasmPath, 'application/wasm');
+      return;
+    }
+    if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/')) {
+      const rel = rawUrl.slice('/models/'.length);
+      const resolved = path.resolve(distilModelsDir, rel);
+      if (!resolved.startsWith(path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v2') + path.sep)) {
+        res.statusCode = 400;
+        res.end('Invalid ONNX model path');
+        return;
+      }
+      serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
+      return;
+    }
+    if (rawUrl.startsWith('/models/') && rawUrl.endsWith('.gguf')) {
+      const filename = path.basename(rawUrl);
+      if (filename !== rawUrl.slice('/models/'.length) || filename.includes('..')) {
+        res.statusCode = 400;
+        res.end('Invalid model path');
+        return;
+      }
+      const resolved = path.join(distilDir, filename);
+      serveFileWithRange(req, res, resolved, 'application/octet-stream');
+      return;
+    }
+    next();
+  });
+}
+
 function browserWasmAssetsPlugin(): Plugin {
   return {
     name: 'nullfunk-browser-wasm-assets',
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const rawUrl = req.url?.split('?')[0] ?? '';
-        if (rawUrl === '/wllama/wllama.wasm') {
-          serveFileWithRange(req, res, wllamaWasmPath, 'application/wasm');
-          return;
-        }
-        if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/')) {
-          const rel = rawUrl.slice('/models/'.length);
-          const resolved = path.resolve(distilModelsDir, rel);
-          if (!resolved.startsWith(path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v2') + path.sep)) {
-            res.statusCode = 400;
-            res.end('Invalid ONNX model path');
-            return;
-          }
-          serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
-          return;
-        }
-        if (rawUrl.startsWith('/models/') && rawUrl.endsWith('.gguf')) {
-          const filename = path.basename(rawUrl);
-          if (filename !== rawUrl.slice('/models/'.length) || filename.includes('..')) {
-            res.statusCode = 400;
-            res.end('Invalid model path');
-            return;
-          }
-          const resolved = path.join(distilDir, filename);
-          serveFileWithRange(req, res, resolved, 'application/octet-stream');
-          return;
-        }
-        next();
-      });
+      attachBrowserWasmAssetsMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachBrowserWasmAssetsMiddleware(server.middlewares);
     },
   };
 }
+
+const crossOriginHeaders = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+};
+
+const llmProxy = {
+  '/api/llm': {
+    target: 'http://127.0.0.1:8080',
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/api\/llm/, ''),
+  },
+};
 
 export default defineConfig({
   plugins: [react(), browserWasmAssetsPlugin()],
@@ -164,19 +199,15 @@ export default defineConfig({
   },
   server: {
     allowedHosts: ['.trycloudflare.com'],
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'credentialless',
-    },
+    headers: crossOriginHeaders,
     fs: {
       allow: [__dirname, packagesDir, repoRoot],
     },
-    proxy: {
-      '/api/llm': {
-        target: 'http://127.0.0.1:8080',
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api\/llm/, ''),
-      },
-    },
+    proxy: llmProxy,
+  },
+  preview: {
+    allowedHosts: ['.trycloudflare.com'],
+    headers: crossOriginHeaders,
+    proxy: llmProxy,
   },
 });
