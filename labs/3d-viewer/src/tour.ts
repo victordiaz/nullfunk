@@ -223,6 +223,7 @@ export const tour = {
   active: true,
   /** starts paused on the minimal launch slate so one click unlocks full sound */
   started: false,
+  sceneReady: false,
   paused: false,
   muted: false,
   now: 0,
@@ -234,6 +235,12 @@ export const tour = {
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
+
+export function setSceneReady(ready: boolean) {
+  if (tour.sceneReady === ready) return;
+  tour.sceneReady = ready;
+  notify();
+}
 
 let audioUnlocker: (() => void) | null = null;
 export function registerAudioUnlocker(fn: (() => void) | null) {
@@ -252,6 +259,7 @@ export function setTourActive(on: boolean) {
 }
 
 export function startTourFilm() {
+  if (!tour.sceneReady) return;
   audioUnlocker?.();
   tour.active = true;
   tour.started = true;
@@ -298,6 +306,9 @@ export function useTourPaused() {
 }
 export function useTourMuted() {
   return useSyncExternalStore(subscribe, () => tour.muted);
+}
+export function useSceneReady() {
+  return useSyncExternalStore(subscribe, () => tour.sceneReady);
 }
 
 // ── commercial product-film camera choreography ──────────────────────────────

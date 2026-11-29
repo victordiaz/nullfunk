@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useProgress } from '@react-three/drei';
 import {
   lineAt,
   NARRATION,
@@ -9,6 +10,7 @@ import {
   toggleTourPause,
   tour,
   TOUR_SECS,
+  useSceneReady,
   useTourMuted,
   useTourPaused,
   useTourStarted,
@@ -45,6 +47,8 @@ const PARTNERS = [
 
 export function CommercialOverlays() {
   const started = useTourStarted();
+  const sceneReady = useSceneReady();
+  const { progress: loadProgress } = useProgress();
   const paused = useTourPaused();
   const muted = useTourMuted();
   const [tickState, setTickState] = useState({ index: 0, local: 0, now: 0 });
@@ -74,8 +78,8 @@ export function CommercialOverlays() {
           </h1>
           <p className="film-tagline">The airwaves are dead. The radio plays on.</p>
           <div className="film-launch-actions">
-            <button className="film-play-btn" onClick={startTourFilm}>
-              ▶ Watch Presentation
+            <button className="film-play-btn" onClick={startTourFilm} disabled={!sceneReady}>
+              {sceneReady ? '▶ Watch Presentation' : `Loading studio… ${Math.round(loadProgress)}%`}
             </button>
             <button className="film-ghost-btn" onClick={() => setTourActive(false)}>
               Explore 3D Radio

@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Environment, useProgress } from '@react-three/drei';
 import { Radio } from './Radio';
@@ -6,8 +6,17 @@ import { Hologram } from './Hologram';
 import { CameraRig } from './CameraRig';
 import { Effects } from './Effects';
 import { exposureScale, sceneData, type Shot } from '../sceneData';
+import { setSceneReady } from '../tour';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
+
+function SceneReadySignal() {
+  useEffect(() => {
+    setSceneReady(true);
+    return () => setSceneReady(false);
+  }, []);
+  return null;
+}
 
 function LoadingOverlay() {
   const { active, progress } = useProgress();
@@ -55,6 +64,7 @@ export function Viewer({ shot, depthOfField, glow, tourActive }: ViewerProps) {
           <Radio url={asset(sceneData.model)} exposure={exposureScale} />
           <Hologram />
           <Effects shot={shot} depthOfField={depthOfField} glow={glow} tourActive={tourActive} />
+          <SceneReadySignal />
         </Suspense>
         <CameraRig shot={shot} tourActive={tourActive} />
       </Canvas>
