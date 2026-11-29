@@ -1,0 +1,9 @@
+# Only apps/web, packages/ and deploy/ are needed to build the web image.
+*
+!apps/web/
+!packages/
+!deploy/
+**/node_modules
+**/dist
+**/.env
+**/.env.*
