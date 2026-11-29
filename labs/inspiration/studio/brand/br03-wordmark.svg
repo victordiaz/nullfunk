@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140" role="img" aria-label="Nullfunk NF-01 — BR-03 Wordmark">
+  <rect width="560" height="140" fill="#121213"/>
+  <g transform="translate(26, 20)" fill="none" stroke="#C8E2F8" stroke-width="1.5">
+    <rect x="16" y="16" width="68" height="68" transform="rotate(45 50 50)"/>
+    <rect x="22" y="22" width="56" height="56"/>
+    <circle cx="50" cy="50" r="3" fill="#C8E2F8"/>
+  </g>
+  <line x1="152" y1="44" x2="532" y2="44" stroke="#F2EFE9" stroke-opacity="0.28" stroke-width="1"/>
+  <text x="152" y="34" font-family="'JetBrains Mono', monospace" font-size="10" letter-spacing="3" fill="#C8E2F8">NF-01 // AUTONOMOUS RADIO-SYNTH</text>
+  <text x="152" y="92" font-family="Georgia, 'Times New Roman', serif" font-size="44" fill="#F2EFE9" letter-spacing="0.5">Nullfunk</text>
+  <text x="348" y="92" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="38" fill="#C8E2F8">NF-01</text>
+  <text x="152" y="118" font-family="'JetBrains Mono', monospace" font-size="10" letter-spacing="2" fill="#8C939E">THE AIRWAVES ARE DEAD. THE RADIO PLAYS ON.</text>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="190" viewBox="0 0 640 190" role="img" aria-label="NULLFUNK Partners — BR-LIVE-TX 1-Bit">
+  <rect width="640" height="190" fill="#0D0E0D"/>
+  <rect x="16" y="16" width="608" height="28" fill="#F2F2EC"/>
+  <g font-family="'JetBrains Mono', ui-monospace, Menlo, monospace">
+    <text x="28" y="35" font-size="13" font-weight="800" fill="#0D0E0D" letter-spacing="2.5">NF-01 // OFFLINE PARTNER ARCHITECTURE</text>
+    <text x="612" y="35" text-anchor="end" font-size="12" font-weight="800" fill="#0D0E0D">132 BPM</text>
+    <rect x="16" y="58" width="114" height="78" rx="6" fill="#171917" stroke="#F2F2EC" stroke-width="1.5"/>
+    <text x="73" y="94" text-anchor="middle" font-size="12" font-weight="800" fill="#F2F2EC">DISTIL</text>
+    <text x="73" y="114" text-anchor="middle" font-size="10" fill="#9CA3AF">0.8B SLM</text>
+    <rect x="140" y="58" width="114" height="78" rx="6" fill="#171917" stroke="#F2F2EC" stroke-width="1.5"/>
+    <text x="197" y="94" text-anchor="middle" font-size="12" font-weight="800" fill="#F2F2EC">GEMINI</text>
+    <text x="197" y="114" text-anchor="middle" font-size="10" fill="#9CA3AF">TEACHER</text>
+    <rect x="264" y="58" width="114" height="78" rx="6" fill="#171917" stroke="#F2F2EC" stroke-width="1.5"/>
+    <text x="321" y="94" text-anchor="middle" font-size="12" font-weight="800" fill="#F2F2EC">TAVILY</text>
+    <text x="321" y="114" text-anchor="middle" font-size="10" fill="#9CA3AF">THEORY</text>
+    <rect x="388" y="58" width="114" height="78" rx="6" fill="#171917" stroke="#F2F2EC" stroke-width="1.5"/>
+    <text x="445" y="94" text-anchor="middle" font-size="12" font-weight="800" fill="#F2F2EC">AIKIDO</text>
+    <text x="445" y="114" text-anchor="middle" font-size="10" fill="#9CA3AF">SAFE RUST</text>
+    <rect x="512" y="58" width="112" height="78" rx="6" fill="#F2F2EC"/>
+    <text x="568" y="94" text-anchor="middle" font-size="12" font-weight="800" fill="#0D0E0D">F13</text>
+    <text x="568" y="114" text-anchor="middle" font-size="10" font-weight="700" fill="#0D0E0D">VISUALS</text>
+    <text x="16" y="168" font-size="10.5" fill="#9CA3AF" letter-spacing="2">BIG BERLIN HACK · TEAM TECHNO-OLIGARCHS · 94.2 MHz</text>
+  </g>
+</svg>

@@ -1,5 +1,6 @@
 import { FM_MIN, GENRE_BPM, GENRE_BY_SLUG } from './genres';
 import { createDefaultWorldState, radio } from './store';
+import { MINIMAL_LAYOUTS } from './minimal';
 import type {
   LayoutName,
   ModelActivity,
@@ -25,6 +26,17 @@ const BG_COLOR = '#050607';
 
 // ── Cohesive NF-01 Instrument Palettes ─────────────────────────────────────
 export const PALETTES: Record<PaletteName, Palette> = {
+  // monochrome ink with one accent: signal orange (the brand accent)
+  Signal: {
+    main: '#f2efe9',
+    dim: '#77746f',
+    ghost: '#1a1a19',
+    text: '#f2efe9',
+    label: '#8b8780',
+    accentA: '#ff6b2c',
+    accentB: '#bdbab4',
+  },
+
   'NF-01 Amber': {
     main: '#ffb02e',
     dim: '#8a5812',
@@ -109,6 +121,15 @@ export async function loadScreenFont(fontUrl?: string): Promise<boolean> {
       const face = new FontFace('Orbitron', `url(${resolvedUrl})`, { weight: '400 900' });
       await face.load();
       document.fonts.add(face);
+      // IBM Plex for the minimal visualizers (optional: falls back to system fonts)
+      for (const [family, file, weight] of [
+        ['IBM Plex Sans', 'IBMPlexSans-Light.ttf', '300'],
+        ['IBM Plex Sans', 'IBMPlexSans-Regular.ttf', '400'],
+        ['IBM Plex Mono', 'IBMPlexMono-Regular.ttf', '400'],
+      ] as const) {
+        const extra = new FontFace(family, `url(${resolvedUrl.replace(/Orbitron\.ttf$/, file)})`, { weight });
+        extra.load().then((f) => document.fonts.add(f)).catch(() => undefined);
+      }
       fontReady = true;
       return true;
     } catch {
@@ -1922,7 +1943,20 @@ function phosphorLayout(f: Frame) {
 // ── Layout Registry & Main Draw Entry ──────────────────────────────────────
 type LayoutFn = (f: Frame) => void;
 
+const isMinimal = (name: LayoutName): name is keyof typeof MINIMAL_LAYOUTS => name in MINIMAL_LAYOUTS;
+const minimalStrip =
+  (name: keyof typeof MINIMAL_LAYOUTS): LayoutFn =>
+  (f) =>
+    MINIMAL_LAYOUTS[name]({ ctx: f.ctx, s: f.s, c: f.c, t: f.t, accent: f.p.accentA, w: SCREEN_W, h: SCREEN_H });
+
 export const LAYOUTS: Record<LayoutName, LayoutFn> = {
+  'Mono Deck': minimalStrip('Mono Deck'),
+  'Mono Wave': minimalStrip('Mono Wave'),
+  'Mono Scope': minimalStrip('Mono Scope'),
+  'Mono Spectrum': minimalStrip('Mono Spectrum'),
+  'Mono Dial': minimalStrip('Mono Dial'),
+  'Mono Rings': minimalStrip('Mono Rings'),
+  'Mono Type': minimalStrip('Mono Type'),
   Wireframe: wireframeLayout,
   'OP-1 Rig': op1RigLayout,
   Spectrum: spectrumLayout,
@@ -1963,7 +1997,7 @@ export const SCREEN32_H = 1365;
 
 const STRIP_SCALE = 2;
 /** Where each strip layout's main visuals end and its AI console / inset column begins. */
-const SPLIT: Record<LayoutName, { mainW: number; sideX: number }> = {
+const SPLIT: Partial<Record<LayoutName, { mainW: number; sideX: number }>> = {
   Wireframe: { mainW: 1400, sideX: 1400 },
   'OP-1 Rig': { mainW: 1432, sideX: 1432 },
   Spectrum: { mainW: 1432, sideX: 1432 },
@@ -2076,6 +2110,14 @@ export function drawScreen32(
   world: WorldState = DEFAULT_WORLD,
   modelActivity: ModelActivity = radio.modelActivity,
 ) {
+  if (isMinimal(layout)) {
+    // the minimal visualizers are size-agnostic: draw them natively at 3:2
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    MINIMAL_LAYOUTS[layout]({ ctx, s, c, t: time, accent: palette.accentA, w: SCREEN32_W, h: SCREEN32_H });
+    ctx.restore();
+    return;
+  }
   const strip = getStrip();
   if (!strip) return;
   strip.setTransform(STRIP_SCALE, 0, 0, STRIP_SCALE, 0, 0);
@@ -2098,7 +2140,7 @@ export function drawScreen32(
   // main visual area scaled to the full width
   const bodySrcY = TOP_BAR_H;
   const bodySrcH = SCREEN_H - TOP_BAR_H;
-  const split = SPLIT[layout] ?? SPLIT.Wireframe;
+  const split = SPLIT[layout] ?? SPLIT.Wireframe!;
   const mainScale = SCREEN32_W / split.mainW;
   const mainH = bodySrcH * mainScale;
   const rowY = TOP_BAR_H + 8;

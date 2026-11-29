@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { LaunchLogo } from './LaunchLogo';
+import { TvTower } from './TvTower';
 import { useProgress } from '@react-three/drei';
 import {
   DEMO_PRESET_INPUT,
   lineAt,
   NARRATION,
-  seekTourTo,
   setTourActive,
   startTourFilm,
   toggleTourMute,
@@ -78,27 +79,26 @@ export function CommercialOverlays() {
   }, []);
 
   const line = NARRATION[tickState.index] ?? NARRATION[0];
-  const progress = Math.min(1, tickState.now / TOUR_SECS);
 
   // Launch screen before user clicks to unlock Web Audio + Chatterbox narration
   if (!started) {
     return (
       <div className="film-launch">
         <div className="film-launch-inner">
-          <div className="film-kicker">TECHNO-OLIGARCHS · BIG BERLIN HACK 2026</div>
-          <h1 className="film-title">
-            NULLFUNK <span>NF-01</span>
-          </h1>
+          <LaunchLogo className="film-logo" />
           <p className="film-tagline">The airwaves are dead. The radio plays on.</p>
           <div className="film-launch-actions">
             <button className="film-play-btn" onClick={startTourFilm} disabled={!sceneReady}>
-              {sceneReady ? '▶ Watch Presentation' : `Loading studio… ${Math.round(loadProgress)}%`}
+              {sceneReady ? '▶ Play film' : `${Math.round(loadProgress)}%`}
             </button>
             <button className="film-ghost-btn" onClick={() => setTourActive(false)}>
-              Explore 3D Radio
+              Explore
             </button>
           </div>
-          <div className="film-meta">Narrated by Victor &amp; Imanol (Chatterbox) · Live Rust Audio Engine Demo</div>
+        </div>
+        <div className="film-kicker">
+          <TvTower />
+          <span>TECHNO-OLIGARCHS · BIG BERLIN HACK 2026</span>
         </div>
       </div>
     );
@@ -147,9 +147,7 @@ export function CommercialOverlays() {
       {line.overlay === 'intro' && (
         <div className="intro-card" style={{ opacity: Math.max(0, 1 - Math.max(0, tickState.local - 2.8) / 1.1) }}>
           <div className="intro-kicker">OFFLINE AUTONOMOUS RADIO-SYNTH · BIG BERLIN HACK 2026</div>
-          <div className="intro-wordmark">
-            NULLFUNK <span>NF-01</span>
-          </div>
+          <LaunchLogo className="film-logo" />
           <div className="intro-rule" />
           <div className="intro-sub">The airwaves are dead. The radio plays on.</div>
         </div>
@@ -336,9 +334,7 @@ export function CommercialOverlays() {
         <div className="outro-card">
           <div className="outro-inner">
             <div className="intro-kicker">TEAM TECHNO-OLIGARCHS · BIG BERLIN HACK 2026</div>
-            <div className="intro-wordmark">
-              NULLFUNK <span>NF-01</span>
-            </div>
+            <LaunchLogo className="film-logo outro-logo" />
             <div className="intro-rule" />
             <div className="intro-sub">Pure Safe Rust · Distil Labs SLM · Built with Gemini &amp; Antigravity</div>
             <div className="film-launch-actions">
@@ -346,25 +342,13 @@ export function CommercialOverlays() {
                 ↺ Replay 2-Min Demo
               </button>
               <button className="film-ghost-btn" onClick={() => setTourActive(false)}>
-                Explore 3D Radio
+                Explore
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Ultra-thin clickable timeline bar at the very bottom */}
-      <div
-        className="cinema-scrubber"
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const frac = (e.clientX - rect.left) / rect.width;
-          seekTourTo(frac * TOUR_SECS);
-        }}
-        title="Click to seek timeline"
-      >
-        <div className="cinema-scrubber-fill" style={{ transform: `scaleX(${progress})` }} />
-      </div>
     </>
   );
 }

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NULLFUNK NF-01 — Kinetic Logo Variations (Motion · Accent · Micro-Emblems)</title>
+  <style>
+    :root {
+      --bg: #08090a;
+      --surface: #111316;
+      --border: #242830;
+      --border-strong: #39404b;
+      --text: #f2efe9;
+      --muted: #8b929e;
+      --blush: #f9d8d6;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+      --sans: "Inter", -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 28px;
+    }
+    .wrap {
+      max-width: 1420px;
+      margin: 0 auto;
+    }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--blush);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: clamp(24px, 3.2vw, 36px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13.5px;
+      margin-top: 8px;
+      max-width: 720px;
+      line-height: 1.5;
+    }
+    .btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      background: #171a1f;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      padding: 8px 13px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .btn:hover, .btn.active { border-color: var(--blush); color: var(--blush); }
+    .btn-primary {
+      background: var(--blush);
+      color: #111112;
+      border: none;
+      font-weight: 700;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 22px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s;
+    }
+    .card.picked {
+      border-color: var(--blush);
+      box-shadow: 0 0 0 1px var(--blush);
+    }
+    .frame {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: #000;
+      cursor: zoom-in;
+    }
+    .frame img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .tag {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      background: rgba(10, 11, 13, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+    .body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .foot {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: #6b7280;
+    }
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 5, 6, 0.92);
+      backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .modal.open { display: flex; }
+    .modal-inner {
+      width: min(760px, 90vw);
+      background: #000;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .modal-inner img { width: 100%; height: auto; display: block; }
+    .modal-bar {
+      padding: 12px 16px;
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <div class="kicker">NULLFUNK NF-01 // KINETIC STROKE LOGO VARIATIONS</div>
+        <h1>7 Standalone Animated Vector Logos (Accents · Micro-Emblems · Motions)</h1>
+        <p class="sub">
+          Every variation is a lightweight standalone animated SVG (11–27 KB, infinite resolution, zero JS) in
+          <code>labs/inspiration/brand/kinetic/</code>. Click any logo to inspect full-size, or pick favorites to copy
+          their paths.
+        </p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="replayAllBtn" type="button">↻ SYNC REPLAY ALL</button>
+        <button class="btn btn-primary" id="copyBtn" type="button">COPY PICKS (0)</button>
+      </div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-inner">
+      <img id="modalImg" src="" alt="" />
+      <div class="modal-bar">
+        <span id="modalCap"></span>
+        <button class="btn" id="closeBtn" type="button">CLOSE [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        code: "V0 · BASE",
+        title: "Pure Monochrome Stroke Dropout",
+        src: "nullfunk-kinetic-logo.svg",
+        accent: "#FFFFFF",
+        desc: "Faithful Never Settle choreography: pure white on black, cascading stroke reveal, percussive individual stroke dropouts, and clean exit. Also exported as 1000×1000 GIF."
+      },
+      {
+        code: "V1 · BLUSH",
+        title: "BR-02 Blush NF-01 + Solid Dot Emblem",
+        src: "kinetic/v1-blush-dropout.svg",
+        accent: "#F9D8D6",
+        desc: "Classic stroke-dropout motion paired with your BR-02 pale blush (#F9D8D6) on NF-01 and a pulsing solid circular emblem top-right."
+      },
+      {
+        code: "V2 · ORANGE",
+        title: "Scanline Carrier Lock + Signal Wave",
+        src: "kinetic/v2-orange-scanline.svg",
+        accent: "#FF4D00",
+        desc: "A razor-thin safety-orange (#FF4D00) carrier line sweeps downward, locking each row into place with a brief FM horizontal jitter and pulsing signal-wave icon."
+      },
+      {
+        code: "V3 · CYAN",
+        title: "UI-04 Monoline Rails + Chamfered Tag",
+        src: "kinetic/v3-cyan-monoline-rail.svg",
+        accent: "#2EE6D6",
+        desc: "Full-width hairline rails slide open around NULL / FUNK with a (01) < NF-01 > monoline badge and a crisp cyan (#2EE6D6) frequency-lock flash."
+      },
+      {
+        code: "V4 · LIME",
+        title: "132 BPM Beat-Snap + TX-6 Metronome",
+        src: "kinetic/v4-lime-beat-metronome.svg",
+        accent: "#D6F553",
+        desc: "Lines snap in cleanly on exact 132 BPM quarter-note hits alongside a swinging 1-bit TX-6 metronome triangle in chartreuse (#D6F553)."
+      },
+      {
+        code: "V5 · AMBER",
+        title: "Radio Static Scatter → Lock + Tape Reels",
+        src: "kinetic/v5-amber-static-lock.svg",
+        accent: "#E5A024",
+        desc: "Fragmented dashed strokes drift like dead airwaves static before magnetically snapping into tight alignment under a spinning amber (#E5A024) dual-reel cassette emblem."
+      },
+      {
+        code: "V6 · ECHO",
+        title: "Cinema Horizontal Lockup + Ghost Trail",
+        src: "kinetic/v6-horizontal-echo.svg",
+        accent: "#FF4D00",
+        desc: "Single-line title-card lockup (NULLFUNK) with a 90ms delayed vermilion ghost echo trail and a blinking live-broadcast indicator dot."
+      }
+    ];
+
+    const picks = new Set();
+
+    function render(bust = "") {
+      document.getElementById("grid").innerHTML = ITEMS.map((it, idx) => `
+        <article class="card ${picks.has(it.src) ? "picked" : ""}" data-src="${it.src}">
+          <div class="frame" data-zoom="${it.src}" data-cap="${it.code} — ${it.title}">
+            <img src="${it.src}${bust}" alt="${it.title}" />
+            <span class="tag" style="color:${it.accent};">${it.code}</span>
+          </div>
+          <div class="body">
+            <div class="title">${it.title}</div>
+            <p class="desc">${it.desc}</p>
+            <div class="foot">
+              <span>${it.src}</span>
+              <button class="btn ${picks.has(it.src) ? "active" : ""}" data-pick="${it.src}" type="button">
+                ${picks.has(it.src) ? "✓ PICKED" : "PICK"}
+              </button>
+            </div>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    document.getElementById("replayAllBtn").addEventListener("click", () => render("?t=" + Date.now()));
+    document.getElementById("copyBtn").addEventListener("click", e => {
+      const txt = ["# NULLFUNK Kinetic Logo Picks", ...Array.from(picks).map(p => `- labs/inspiration/brand/${p}`)].join("\n");
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      e.target.textContent = "COPIED ✓";
+      setTimeout(() => { e.target.textContent = `COPY PICKS (${picks.size})`; }, 1100);
+    });
+
+    document.addEventListener("click", e => {
+      const pk = e.target.closest("[data-pick]");
+      if (pk) {
+        const s = pk.dataset.pick;
+        if (picks.has(s)) picks.delete(s); else picks.add(s);
+        document.getElementById("copyBtn").textContent = `COPY PICKS (${picks.size})`;
+        render();
+        return;
+      }
+      const zm = e.target.closest("[data-zoom]");
+      if (zm) {
+        document.getElementById("modalImg").src = zm.dataset.zoom + "?t=" + Date.now();
+        document.getElementById("modalCap").textContent = zm.dataset.cap;
+        document.getElementById("modal").classList.add("open");
+      }
+    });
+
+    document.getElementById("closeBtn").addEventListener("click", () => document.getElementById("modal").classList.remove("open"));
+    document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") e.target.classList.remove("open"); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("modal").classList.remove("open"); });
+
+    render();
+  </script>
+</body>
+</html>

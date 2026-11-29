@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NF-01 — UI, screen &amp; hologram variations</title>
+<style>
+  :root { --bg:#08090a; --text:#f2efe9; --muted:#8b929e; --line:#24272c; --signal:#ff6b2c; --mono: ui-monospace,'SF Mono',Menlo,monospace; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,'Inter',sans-serif; padding:32px; }
+  header { padding-bottom:20px; border-bottom:1px solid var(--line); margin-bottom:28px; }
+  .kicker { font-family:var(--mono); font-size:11px; letter-spacing:.18em; color:var(--muted); margin-bottom:8px; }
+  h1 { font-size:26px; font-weight:700; }
+  nav { display:flex; gap:18px; margin-top:14px; font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+  nav a { color:var(--muted); text-decoration:none; }
+  nav a:hover { color:var(--text); }
+  section { margin-bottom:44px; }
+  h2 { font-family:var(--mono); font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .lead { font-size:14px; color:#b7bcc4; margin-bottom:18px; max-width:860px; line-height:1.5; }
+  .grid { display:grid; gap:16px; }
+  .g2 { grid-template-columns:repeat(auto-fill,minmax(560px,1fr)); }
+  .g3 { grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); }
+  figure { background:#0c0d0f; border:1px solid var(--line); }
+  figure img { display:block; width:100%; height:auto; cursor:zoom-in; }
+  figcaption { padding:10px 12px 12px; display:grid; gap:4px; }
+  figcaption strong { font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  figcaption strong em { font-style:normal; font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--bg); background:var(--text); padding:2px 6px; }
+  figcaption span { font-size:12.5px; color:#a9aeb6; line-height:1.45; }
+  .zoom { position:fixed; inset:0; background:rgba(0,0,0,.92); display:none; place-items:center; z-index:9; cursor:zoom-out; padding:24px; }
+  .zoom.on { display:grid; }
+  .zoom img { max-width:100%; max-height:100%; }
+  code { font-family:var(--mono); font-size:12px; color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">NULLFUNK NF-01 // VARIATIONS</div>
+  <h1>UI, screen visualizers and hologram looks</h1>
+  <nav><a href="#ui">UI</a><a href="#screen">Screen visualizers</a><a href="#holo">Holograms</a><a href="logo-alternatives.html">Logo alternatives →</a></nav>
+</header>
+
+<section id="ui">
+  <h2>UI · black &amp; white, cut-corner chips</h2>
+  <p class="lead">Square chips with the top-right corner cut at 45°. White is the active / primary state; orange only marks recording, the logo's NF-01 and the TV-tower light.</p>
+  <div class="grid g2">
+    <figure><img src="previews/opening.png" alt="" /><figcaption><strong>Opening screen</strong><span>V0 logo "plot &amp; hold" (~1.5 s draw), tagline, ▶ Play film / Explore, TV tower over the kicker.</span></figcaption></figure>
+    <figure><img src="previews/ui-explore.png" alt="" /><figcaption><strong>Explore · compact top bar</strong><span>NF-01 + frequency chip (click = play / pause), camera presets as one dropdown, white ▶ Film. TAB · Synth bottom-left.</span></figcaption></figure>
+    <figure><img src="previews/ui-synth.png" alt="" /><figcaption><strong>Music synth overlay (TAB)</strong><span>Genre bank, 7 faders, screen mode + palette, transport, model status and the field-log prompt. Selected states in white.</span></figcaption></figure>
+  </div>
+</section>
+
+<section id="screen">
+  <h2>Screen visualizers · monochrome + one accent</h2>
+  <p class="lead">The Signal palette is now white ink plus signal orange, so the original modes (Wireframe, OP-1 Rig…) follow it too. Almost no text: only the frequency remains.</p>
+  <div class="grid g3">
+    <figure><img src="previews/screen-mono-deck.png" alt="" /><figcaption><strong>Mono Deck <em>DEFAULT</em></strong><span>Bold genre, ridgeline of the spectrum (front ridge orange), a turning 3D wireframe sphere pushed out by the spectrum and swelling on each beat (orange equator), 16-step row and L/R levels.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-wave.png" alt="" /><figcaption><strong>Mono Wave</strong><span>Scrolling mirrored waveform; newest bar is the accent.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-scope.png" alt="" /><figcaption><strong>Mono Scope</strong><span>One hairline trace with after-image and orange trigger.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-spectrum.png" alt="" /><figcaption><strong>Mono Spectrum</strong><span>64 hairline bands; orange peak ticks.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-dial.png" alt="" /><figcaption><strong>Mono Dial</strong><span>FM scale, orange needle, signal as ticks.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-rings.png" alt="" /><figcaption><strong>Mono Rings</strong><span>Breathing rings; one orange ring per beat.</span></figcaption></figure>
+    <figure><img src="previews/screen-mono-type.png" alt="" /><figcaption><strong>Mono Type</strong><span>Huge frequency, four beat dots.</span></figcaption></figure>
+    <figure><img src="previews/screen-wireframe.png" alt="" /><figcaption><strong>Wireframe</strong><span>Original 3D mode, now in the mono Signal palette.</span></figcaption></figure>
+    <figure><img src="previews/screen-op1-rig.png" alt="" /><figcaption><strong>OP-1 Rig</strong><span>Original tape-deck mode, mono.</span></figcaption></figure>
+    <figure><img src="previews/screen-spectrum.png" alt="" /><figcaption><strong>Spectrum</strong><span>Original mode, mono.</span></figcaption></figure>
+    <figure><img src="previews/screen-topo-scan.png" alt="" /><figcaption><strong>Topo Scan</strong><span>Original mode, mono.</span></figcaption></figure>
+    <figure><img src="previews/screen-phosphor.png" alt="" /><figcaption><strong>Phosphor</strong><span>Original 3D point-cloud mode, mono.</span></figcaption></figure>
+  </div>
+</section>
+
+<section id="holo">
+  <h2>Holograms · Victor &amp; Imanol</h2>
+  <p class="lead">Six looks for the presenters (Victor left, Imanol right). Switch them under Debug → Hologram → look (the debug panel opens with TAB).</p>
+  <div class="grid g3">
+    <figure><img src="previews/holo-monoghost.png" alt="" /><figcaption><strong>Mono Ghost</strong><span>Soft white monochrome, fresnel edge, orange sweep band; no particles.</span></figcaption></figure>
+    <figure><img src="previews/holo-classic.png" alt="" /><figcaption><strong>Classic</strong><span>The original: model colours under a cyan hologram, beam and particles.</span></figcaption></figure>
+    <figure><img src="previews/holo-signalwire.png" alt="" /><figcaption><strong>Signal Wire</strong><span>Only the outline glows, in signal orange; the body is almost transparent.</span></figcaption></figure>
+    <figure><img src="previews/holo-halftone.png" alt="" /><figcaption><strong>Halftone</strong><span>Dot-matrix print figure in off-white, dots sized by brightness; orange sweep.</span></figcaption></figure>
+    <figure><img src="previews/holo-slicescan.png" alt="" /><figcaption><strong>Slice Scan</strong><span>The body built from stacked horizontal slices, like a CT scan; orange sweep.</span></figcaption></figure>
+    <figure><img src="previews/holo-truecolour.png" alt="" /><figcaption><strong>True Colour <em>DEFAULT</em></strong><span>The model's real colours, muted, with only an orange sweep (no cyan).</span></figcaption></figure>
+  </div>
+</section>
+
+<div class="zoom" id="zoom"><img alt="" /></div>
+<script>
+  const z = document.getElementById('zoom');
+  document.querySelectorAll('figure img').forEach((img) => img.addEventListener('click', () => { z.querySelector('img').src = img.src; z.classList.add('on'); }));
+  z.addEventListener('click', () => z.classList.remove('on'));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && z.classList.remove('on'));
+</script>
+</body>
+</html>

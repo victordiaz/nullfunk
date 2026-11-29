@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NULLFUNK NF-01 — Design Variations & Interactive Direction Deck</title>
+  <link rel="stylesheet" href="showcase.css" />
+</head>
+<body>
+  <!-- ── Sticky Topbar ─────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="brand-pill">
+      <span class="brand-badge">NF-01</span>
+      <span>NULLFUNK // DESIGN EXPLORATION DECK</span>
+    </div>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#device">01 / DEVICE (5)</a>
+      <a href="#scene">02 / SCENE (5)</a>
+      <a href="#ui">03 / LIVE AI UI (5)</a>
+      <a href="#brand">04 / BRANDING (5)</a>
+      <a href="#sources">05 / SOURCES</a>
+      <a href="studio/index.html" style="color:#d6f553; border-color:#3a4049;">→ MORNING STUDIO</a>
+    </nav>
+    <button class="combo-btn" id="openComboBtn" type="button">
+      SELECTED DIRECTIONS <span class="combo-count" id="comboCount">0</span>
+    </button>
+  </header>
+
+  <!-- ── Hero ──────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="hero-kicker">BIG BERLIN HACK · TEAM TECHNO-OLIGARCHS · VISUAL DIRECTION</div>
+    <h1>NULLFUNK NF-01 — 20 Variations Across Hardware, Minimal Scene, Live AI UI &amp; Identity</h1>
+    <p class="hero-sub">
+      Synthesized directly from <code>labs/inspiration/</code>. Explore 5 industrial device models, 5 ultra-minimal
+      scene compositions with diegetic partner &amp; JSON spatial integration (zero HTML boxes), 5 live interactive UI
+      screens that visualize real-time SLM <code>DjDirective</code> generation for the Rust sound engine, and 5 kinetic
+      brand identities. Pick one favorite per pillar to export your final art direction.
+    </p>
+    <div class="hero-stats">
+      <div class="stat-box">
+        <div class="stat-label">Device Concepts</div>
+        <div class="stat-value">05 Industrial Models</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Scene Staging</div>
+        <div class="stat-value">05 Minimal + Diegetic</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">AI → Sound UI</div>
+        <div class="stat-value">05 Live 60fps Screens</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Identity Systems</div>
+        <div class="stat-value">05 Kinetic Lockups</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 01 / DEVICE MODEL ─────────────────────────────────── -->
+  <section class="section" id="device">
+    <div class="section-head">
+      <div>
+        <div class="section-num">01 / HARDWARE INDUSTRIAL DESIGN</div>
+        <h2>Device Model Variations</h2>
+      </div>
+      <p class="section-desc">
+        Five distinct physical directions for the NF-01 radio-synth — spanning brushed CNC slabs, exposed neural
+        cassette Walkmans, weathered titanium field transceivers, bent orange sheet-metal bunkers, and modular two-piece
+        solar rigs. Click any render to inspect full-size.
+      </p>
+    </div>
+    <div class="cards-grid" id="deviceGrid"></div>
+  </section>
+
+  <!-- ── 02 / SCENE COMPOSITION ────────────────────────────── -->
+  <section class="section" id="scene">
+    <div class="section-head">
+      <div>
+        <div class="section-num">02 / MINIMAL STAGING &amp; DIEGETIC INTEGRATION</div>
+        <h2>Scene Composition Variations</h2>
+      </div>
+      <p class="section-desc">
+        Everything in the scene stays radically minimal. Partner narration credits (Distil Labs, Gemini, Tavily, Aikido,
+        F13) and live <code>DjDirective</code> JSON are spatially integrated into the world — projected onto bare
+        concrete walls, mapped onto studio floor planes, engraved on plinths, or floating as whisper-thin AR leader
+        lines. No floating HTML boxes.
+      </p>
+    </div>
+
+    <div class="scene-bar">
+      <div class="scene-bar-group">
+        <span class="ref-label">NARRATION PARTNER BEAT:</span>
+        <button class="partner-pill active" data-partner="distil">DISTIL LABS · SLM</button>
+        <button class="partner-pill" data-partner="gemini">GEMINI · TEACHER</button>
+        <button class="partner-pill" data-partner="tavily">TAVILY · THEORY</button>
+        <button class="partner-pill" data-partner="aikido">AIKIDO · SAFE RUST</button>
+        <button class="partner-pill" data-partner="f13">F13 · VISUALS</button>
+      </div>
+      <div class="scene-bar-group">
+        <button class="btn-ghost active" id="toggleDiegeticBtn" type="button">SPATIAL OVERLAY: ON</button>
+      </div>
+    </div>
+
+    <div class="cards-grid" id="sceneGrid"></div>
+  </section>
+
+  <!-- ── 03 / LIVE AI-DRIVEN UI ────────────────────────────── -->
+  <section class="section" id="ui">
+    <div class="section-head">
+      <div>
+        <div class="section-num">03 / SLM → SOUND ENGINE VISUALIZATION</div>
+        <h2>Live UI Variations (5 Interactive Screens)</h2>
+      </div>
+      <p class="section-desc">
+        Trigger a vibe below to watch a simulated local <code>Qwen3.5-0.8B</code> SLM stream a 16-field
+        <code>DjDirective</code> JSON payload in real time. All 5 screens react simultaneously — showing token sampling,
+        <code>transition_bars</code> morphing, ZDF filter sweeps, stem mutes, and live audio reactivity.
+      </p>
+    </div>
+
+    <!-- Global SLM Trigger Console -->
+    <div class="slm-console">
+      <div class="slm-top">
+        <div class="slm-status-group">
+          <div class="phase-pill" id="slmPhasePill">
+            <span class="phase-dot"></span>
+            <span id="slmPhaseText">LOCKED · PLAYING</span>
+          </div>
+          <div class="slm-meta" id="slmMeta">
+            <strong>94.2 MHz</strong> · berlin-techno · <strong>132 BPM</strong> · F minor · cutoff 4200 Hz
+          </div>
+        </div>
+        <div class="slm-controls">
+          <input
+            type="text"
+            class="prompt-input"
+            id="vibeInput"
+            placeholder="Type any 2-word vibe..."
+            value="spicy berlin"
+          />
+          <button class="btn-primary" id="generateBtn" type="button">GENERATE DIRECTIVE</button>
+          <button class="btn-ghost" id="autoDjBtn" type="button">AUTO-DJ: OFF</button>
+        </div>
+      </div>
+
+      <div class="mood-strip">
+        <span class="ref-label">SYNESTHETIC VIBES:</span>
+        <button class="mood-chip" data-vibe="spicy berlin">"spicy berlin"</button>
+        <button class="mood-chip" data-vibe="velvet rust">"velvet rust"</button>
+        <button class="mood-chip" data-vibe="foggy pine">"foggy pine"</button>
+        <button class="mood-chip" data-vibe="acid rain">"acid rain"</button>
+        <button class="mood-chip" data-vibe="midnight dub">"midnight dub"</button>
+        <button class="mood-chip" data-vibe="solar jazz">"solar jazz"</button>
+      </div>
+
+      <div class="json-stream-box" id="jsonStreamBox"></div>
+    </div>
+
+    <div class="ui-grid" id="uiGrid"></div>
+  </section>
+
+  <!-- ── 04 / BRANDING ─────────────────────────────────────── -->
+  <section class="section" id="brand">
+    <div class="section-head">
+      <div>
+        <div class="section-num">04 / IDENTITY, WORDMARK &amp; KINETIC TYPE</div>
+        <h2>Branding Variations</h2>
+      </div>
+      <p class="section-desc">
+        Five distinct visual identities for NULLFUNK NF-01 (<em>"The airwaves are dead. The radio plays on."</em>).
+        Click any identity card or its <strong>REPLAY SIGNAL</strong> button to trigger its tuning/lock animation, and
+        click any color swatch to copy its hex code.
+      </p>
+    </div>
+    <div class="brand-grid" id="brandGrid"></div>
+  </section>
+
+  <!-- ── 05 / SOURCE INSPIRATION BOARD ─────────────────────── -->
+  <section class="section" id="sources">
+    <div class="section-head">
+      <div>
+        <div class="section-num">05 / REFERENCE ARCHIVE</div>
+        <h2>Source Inspiration Board</h2>
+      </div>
+      <p class="section-desc">
+        Direct visual index of key reference files inside <code>labs/inspiration/</code> that informed all 20
+        variations above. Click any reference to zoom.
+      </p>
+    </div>
+    <div class="source-grid" id="sourceGrid"></div>
+  </section>
+
+  <!-- ── Image Lightbox Modal ──────────────────────────────── -->
+  <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <img class="modal-img" id="lightboxImg" src="" alt="" />
+      <div class="modal-bar">
+        <span id="lightboxCaption"></span>
+        <button class="btn-ghost" id="closeLightboxBtn" type="button">CLOSE [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Art Direction Combo Modal ─────────────────────────── -->
+  <div class="modal-backdrop" id="comboModal" role="dialog" aria-modal="true">
+    <div class="modal-content combo-modal">
+      <div class="card-title-row">
+        <h3 style="font-size:18px;">Selected Art Direction Combo</h3>
+        <button class="btn-ghost" id="closeComboBtn" type="button">CLOSE</button>
+      </div>
+      <p class="card-desc">
+        Pick one or multiple favorites across each of the 4 sections (Device, Scene, Live UI, Branding) to build your
+        NF-01 visual brief. Selections are saved automatically in this browser.
+      </p>
+      <pre class="combo-pre" id="comboOutput"></pre>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn-ghost" id="clearComboBtn" type="button">CLEAR ALL</button>
+        <button class="btn-primary" id="copyComboBtn" type="button">COPY DIRECTION BRIEF</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="showcase.js"></script>
+</body>
+</html>

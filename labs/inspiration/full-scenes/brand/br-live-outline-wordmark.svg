@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140" role="img" aria-label="NULLFUNK NF-01 — BR-LIVE-OUTLINE Monoline Wordmark">
+  <rect width="560" height="140" fill="#000000"/>
+  <!-- Full-width hairline rails matching UI-04 -->
+  <line x1="0" y1="36" x2="560" y2="36" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+  <line x1="0" y1="104" x2="560" y2="104" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+  <!-- Dimmed ghost row above & below -->
+  <text x="148" y="23" font-family="'Inter', sans-serif" font-size="11" fill="#FFFFFF" fill-opacity="0.24" letter-spacing="2">00 // THE AIRWAVES ARE DEAD</text>
+  <text x="148" y="124" font-family="'Inter', sans-serif" font-size="11" fill="#FFFFFF" fill-opacity="0.24" letter-spacing="2">02 // THE RADIO PLAYS ON · DISTIL LABS · GEMINI · TAVILY · AIKIDO · F13</text>
+  <!-- Active center monoline lockup -->
+  <circle cx="48" cy="70" r="22" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+  <text x="48" y="75" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="16" font-weight="600" fill="#FFFFFF">01</text>
+  <rect x="82" y="48" width="54" height="44" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+  <text x="109" y="75" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="15" font-weight="600" fill="#FFFFFF">NF</text>
+  <polygon points="158,48 398,48 410,60 410,80 398,92 158,92 146,80 146,60" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+  <text x="170" y="78" font-family="'Inter', 'Helvetica Neue', sans-serif" font-size="28" font-weight="500" fill="#FFFFFF" letter-spacing="5">NULLFUNK</text>
+  <!-- Cross-axis monoline icons on right -->
+  <g transform="translate(458, 70)" fill="none" stroke="#FFFFFF" stroke-width="1.6">
+    <path d="M-16,0 Q-8,-14 0,0 Q8,14 16,0" opacity="0.45"/>
+    <g transform="translate(46, 0)">
+      <rect x="-15" y="-10" width="30" height="20"/>
+      <circle cx="-6" cy="0" r="3.5"/>
+      <circle cx="6" cy="0" r="3.5"/>
+    </g>
+  </g>
+</svg>

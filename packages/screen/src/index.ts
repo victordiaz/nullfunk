@@ -17,6 +17,7 @@ export {
 export {
   BAND_PAGES,
   LAYOUT_NAMES,
+  MINIMAL_LAYOUT_NAMES,
   PALETTE_NAMES,
   type BandPage,
   type LayoutName,

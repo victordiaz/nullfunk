@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140" role="img" aria-label="NULLFUNK NF-01 — BR-LIVE-TX 1-Bit Wordmark">
+  <rect width="560" height="140" fill="#ECECE7"/>
+  <rect x="16" y="16" width="132" height="108" rx="8" fill="#0D0E0D"/>
+  <g font-family="'JetBrains Mono', ui-monospace, Menlo, monospace">
+    <text x="82" y="56" text-anchor="middle" font-size="22" font-weight="800" fill="#F2F2EC" letter-spacing="2">NF-01</text>
+    <!-- Pixel Metronome Emblem -->
+    <polygon points="82,66 64,106 100,106" fill="#F2F2EC"/>
+    <line x1="82" y1="102" x2="96" y2="72" stroke="#0D0E0D" stroke-width="3.5"/>
+    <rect x="164" y="16" width="380" height="108" rx="8" fill="#E1E1DB" stroke="#0D0E0D" stroke-width="1.5"/>
+    <rect x="178" y="28" width="352" height="20" fill="#0D0E0D"/>
+    <text x="188" y="42" font-size="11" font-weight="700" fill="#F2F2EC" letter-spacing="2.5">AUTONOMOUS RADIO-SYNTH // 94.2 MHz · 132 BPM</text>
+    <text x="178" y="92" font-size="42" font-weight="800" fill="#0D0E0D" letter-spacing="5">NULLFUNK</text>
+    <text x="178" y="112" font-size="10" font-weight="700" fill="#0D0E0D" letter-spacing="2">THE AIRWAVES ARE DEAD. THE RADIO PLAYS ON.</text>
+  </g>
+</svg>

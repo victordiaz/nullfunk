@@ -30,6 +30,23 @@ debug panel appears only while it is open.
 | Synth overlay (TAB) | 28-genre bank with family filter, 7 DSP faders, screen mode + palette, play / rec, model status, and the field-log prompt for the AI DJ |
 | HUD | station / live dot (click to pause), camera presets, ▶ Film |
 
+Film callouts are part of the 3D scene, not screen overlays (`src/scene/Callouts.tsx`),
+in the style of the product render: hairline dimension lines on the floor (300 / 256 /
+61 mm) that open the film and then go away (and draw on for a few seconds when you
+start exploring), orange leaders from the knobs to the DjDirective
+JSON typed flat on the floor (lines 04–05), and the partners set flat in front of the
+device (line 07). They follow the film clock, so they stay in sync when seeking. The
+device also performs: keys 1–6 press and light up over the opening macro, TUNE sweeps
+the dial during "turn the dial" (the live screen follows), and the JSON beat tunes to
+its downtempo station. Subtitles are flat over a soft gradient, with words lighting up
+as they are spoken (timing estimated from the clip durations). The launch, intro and outro
+slates use the V0 stroke logo, "plot & hold" (`src/film/LaunchLogo.tsx`): the strokes draw
+in once and stay, NF-01 eases to the signal-orange accent; buttons are square with a cut
+top-right corner. Logo alternatives explored: `public/brand/logo-alternatives.html`. Fonts for
+3D text: IBM Plex Sans / Mono (OFL, `public/fonts/`).
+
+Dev: `__nf01.seek(seconds)` / `__nf01.lineStart('04')` in the console jump around the film.
+
 Audio: the film plays its narration and demo track while the Rust synth runs
 **muted**, so the screen stays live; leaving the film unmutes it. The engine is
 `NullfunkWasm` in an `AudioWorklet` (`src/audio/wasmAudioEngine.ts`). AI

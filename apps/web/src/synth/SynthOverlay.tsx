@@ -79,7 +79,7 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
         {/* station + transport + model */}
         <header className="synth-top">
           <div className="synth-station">
-            <button className="icon-btn" onClick={() => seek(-1)} title="Previous station" aria-label="Previous station">
+            <button className="cut icon-btn" onClick={() => seek(-1)} title="Previous station" aria-label="Previous station">
               ‹
             </button>
             <div className="synth-freq">
@@ -88,14 +88,14 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
                 {ui.stationName} · {ui.bpm} · {ui.key}
               </span>
             </div>
-            <button className="icon-btn" onClick={() => seek(1)} title="Next station" aria-label="Next station">
+            <button className="cut icon-btn" onClick={() => seek(1)} title="Next station" aria-label="Next station">
               ›
             </button>
           </div>
 
           <div className="synth-transport">
             <button
-              className={`icon-btn ${running ? 'on' : ''}`}
+              className={`cut icon-btn ${running ? 'on' : ''}`}
               onClick={() => (running ? wasmAudio.pause() : play())}
               title={running ? 'Pause' : 'Play'}
               aria-label={running ? 'Pause' : 'Play'}
@@ -103,7 +103,7 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
               {running ? '❚❚' : '▶'}
             </button>
             <button
-              className={`icon-btn rec ${ui.recording ? 'on' : ''}`}
+              className={`cut icon-btn rec ${ui.recording ? 'on' : ''}`}
               onClick={() => radio.transportAction('rec')}
               title="Record"
               aria-label="Record"
@@ -126,7 +126,7 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
             {timing && <em>{timing}</em>}
           </div>
 
-          <button className="synth-close" onClick={onClose} title="Close (TAB)" aria-label="Close synth">
+          <button className="cut synth-close" onClick={onClose} title="Close (TAB)" aria-label="Close synth">
             TAB
           </button>
         </header>
@@ -145,7 +145,7 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
               {genres.map((g) => (
                 <button
                   key={g.slug}
-                  className={g.slug === ui.genre ? 'on' : ''}
+                  className={`cut ${g.slug === ui.genre ? 'on' : ''}`}
                   onClick={() => pickGenre(g.slug)}
                   title={`${g.stationName} · ${g.frequencyMhz.toFixed(1)} MHz · ${g.defaultBpm} BPM · ${g.defaultKey}`}
                 >
@@ -202,7 +202,7 @@ export function SynthOverlay({ open, onClose }: SynthOverlayProps) {
         </div>
 
         {/* field log prompt */}
-        <form className="synth-prompt" onSubmit={submit}>
+        <form className="cut synth-prompt" onSubmit={submit}>
           <input
             ref={input}
             value={prompt}

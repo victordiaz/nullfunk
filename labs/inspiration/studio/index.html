@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NULLFUNK NF-01 — Morning Studio Explorer (3D Models · 3×3 Scenes · Live UI · Brand Kits)</title>
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-pill">
+      <span class="badge">NF-01</span>
+      <span>NULLFUNK // MORNING PRODUCTION STUDIO</span>
+    </div>
+    <nav class="nav">
+      <a href="#configurator">00 / MIX &amp; MATCH</a>
+      <a href="#models">01 / BLENDER 3D (3)</a>
+      <a href="#matrix">02 / 3×3 SCENES (9)</a>
+      <a href="#uilab">03 / LIVE AI UI LAB (3)</a>
+      <a href="#brandkits">04 / BRAND KITS (2)</a>
+      <a href="../full-scenes/index.html" style="color:#f9d8d6; border:1px solid #39404b;">→ FULL 3D SCENES (VICTOR &amp; IMANOL)</a>
+      <a href="../index.html">← ALL 20 VARIATIONS</a>
+    </nav>
+    <button class="btn-primary" id="copyFinalSpecBtn" type="button">COPY LOCKED SPEC</button>
+  </header>
+
+  <!-- ── 00 / LIVE MIX & MATCH CONFIGURATOR ────────────────── -->
+  <section class="wrap" id="configurator">
+    <div class="kicker">FINALIST EXPLORER · 3 DEVICES × 3 MINIMAL SCENES × 3 LIVE UIS × 2 BRAND KITS</div>
+    <h1>Mix, Match &amp; Lock Your Final NULLFUNK NF-01 Direction</h1>
+    <p class="sub">
+      Every single direction you picked is built and wired below: 3 real Blender 3D models (<code>.blend</code> +
+      <code>.glb</code>), all 9 minimal Device × Scene compositions with diegetic partner &amp; JSON integration,
+      all 3 interactive 60fps AI UIs with optional live Web Audio synth preview, and 2 complete SVG Brand Kits.
+    </p>
+
+    <div class="config-controls">
+      <div class="ctrl-group">
+        <div class="ctrl-label">01 / Device Model (3)</div>
+        <div class="pill-row" id="devPills">
+          <button class="pill active" data-dev="dev01">DEV-01 Monolith</button>
+          <button class="pill" data-dev="dev04">DEV-04 Bunker</button>
+          <button class="pill" data-dev="dev05">DEV-05 Modular</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">02 / Minimal Scene (3)</div>
+        <div class="pill-row" id="scnPills">
+          <button class="pill active" data-scn="scn01">SCN-01 Orange Iso</button>
+          <button class="pill" data-scn="scn03">SCN-03 Concrete Wall</button>
+          <button class="pill" data-scn="scn04">SCN-04 Floor Grid</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">03 / Live AI UI (3)</div>
+        <div class="pill-row" id="uiPills">
+          <button class="pill active" data-ui="ui02">UI-02 TX-6 Pixel</button>
+          <button class="pill" data-ui="ui04">UI-04 Outline Rail</button>
+          <button class="pill" data-ui="ui05">UI-05 Lime Matrix</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">04 / Brand Kit (2)</div>
+        <div class="pill-row" id="brPills">
+          <button class="pill active" data-br="br02">BR-02 01/K Blush</button>
+          <button class="pill" data-br="br03">BR-03 Monoline Serif</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="config-stage">
+      <div class="stage-panel">
+        <div class="stage-media" id="heroMatrixMedia">
+          <img id="heroMatrixImg" src="matrix/dev01-scn01.jpg" alt="Selected Device × Scene" />
+          <span class="tag-float" id="heroMatrixTag">DEV-01 × SCN-01</span>
+        </div>
+        <div class="stage-foot">
+          <span id="heroMatrixCaption">DEV-01 Brushed Monolith in SCN-01 Rama Orange Iso</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-ghost" id="heroSwapBlenderBtn" type="button">VIEW BLENDER 3D RENDER</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-stack">
+        <div class="mini-ui-box">
+          <div class="mini-ui-canvas-wrap">
+            <canvas id="heroUiCanvas"></canvas>
+            <span class="tag-float" id="heroUiTag">UI-02 · LIVE 60FPS</span>
+          </div>
+          <div class="stage-foot">
+            <span id="heroUiMeta">94.2 MHz · berlin-techno · 132 BPM</span>
+            <button class="btn-primary" id="heroTriggerSlmBtn" type="button">TRIGGER SLM VIBE</button>
+          </div>
+        </div>
+
+        <div class="brand-lockup-box">
+          <img id="heroBrandImg" src="brand/br02-wordmark.svg" alt="Selected Brand Wordmark" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 01 / REAL 3D BLENDER MODELS ───────────────────────── -->
+  <section class="wrap" id="models">
+    <div class="section-head">
+      <div>
+        <div class="kicker">01 / REAL BLENDER 5.2 CYCLES ASSETS (.BLEND + .GLB)</div>
+        <h2>3 Production-Ready 3D Hardware Models</h2>
+      </div>
+      <p class="sub">
+        Built directly in Blender with clean beveled geometry, PBR materials, named <code>Screen</code> meshes ready for
+        <code>@nullfunk/screen</code> texture mapping, and exported to <code>.glb</code> for Three.js / <code>apps/web</code>.
+      </p>
+    </div>
+    <div class="models-grid" id="modelsGrid"></div>
+  </section>
+
+  <!-- ── 02 / COMPLETE 3×3 SCENE MATRIX ────────────────────── -->
+  <section class="wrap" id="matrix">
+    <div class="section-head">
+      <div>
+        <div class="kicker">02 / COMPLETE 3×3 MINIMAL SCENE MATRIX (9 COMBINATIONS)</div>
+        <h2>Every Device × Every Minimal Diegetic Scene</h2>
+      </div>
+      <p class="sub">
+        Click any cell to zoom full-size, or click <strong>LOAD IN MIXER</strong> to pair it with your live UI and Brand
+        Kit at the top. Partner credits and live JSON stay spatially integrated in the scene — zero floating HTML boxes.
+      </p>
+    </div>
+    <div class="matrix-grid" id="matrixGrid"></div>
+  </section>
+
+  <!-- ── 03 / FULL-STAGE LIVE AI UI LAB ────────────────────── -->
+  <section class="wrap" id="uilab">
+    <div class="section-head">
+      <div>
+        <div class="kicker">03 / INTERACTIVE SLM → SOUND ENGINE SCREEN LAB</div>
+        <h2>Test All 3 Finalist UIs at Hardware Scale</h2>
+      </div>
+      <p class="sub">
+        Stream a simulated local <code>Qwen3.5-0.8B</code> <code>DjDirective</code> JSON payload and watch how each UI
+        visualizes token sampling, <code>transition_bars</code>, ZDF filter sweeps, and stem mutes. Toggle
+        <strong>AUDIO PREVIEW</strong> to hear a live Web Audio reactive pulse.
+      </p>
+    </div>
+
+    <div class="slm-bar">
+      <div class="slm-row">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input class="prompt-input" id="labVibeInput" type="text" value="spicy berlin" placeholder="Any 2-word vibe..." />
+          <button class="btn-primary" id="labGenBtn" type="button">GENERATE DIRECTIVE</button>
+          <button class="btn-ghost" id="labAutoBtn" type="button">AUTO-DJ: OFF</button>
+          <button class="btn-ghost" id="labAudioBtn" type="button">AUDIO PREVIEW: OFF</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="pill" data-vibe="spicy berlin">"spicy berlin"</button>
+          <button class="pill" data-vibe="velvet rust">"velvet rust"</button>
+          <button class="pill" data-vibe="foggy pine">"foggy pine"</button>
+          <button class="pill" data-vibe="acid rain">"acid rain"</button>
+          <button class="pill" data-vibe="midnight dub">"midnight dub"</button>
+          <button class="pill" data-vibe="solar jazz">"solar jazz"</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ui-lab-stage">
+      <div class="ui-lab-header">
+        <div class="pill-row" id="labUiTabs">
+          <button class="pill active" data-lab-ui="ui02">UI-02 · TX-6 1-Bit Pixel OLED</button>
+          <button class="pill" data-lab-ui="ui04">UI-04 · Outline Cross-Axis Selector</button>
+          <button class="pill" data-lab-ui="ui05">UI-05 · Chartreuse Glyph Matrix</button>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;" id="labSubControls">
+          <button class="btn-ghost" id="tx6InvertBtn" type="button">TX-6 MODE: PAPER LCD</button>
+          <button class="btn-ghost" id="muteRandomStemBtn" type="button">TOGGLE RANDOM STEM MUTE</button>
+        </div>
+      </div>
+      <div class="ui-lab-canvas-wrap">
+        <canvas id="labUiCanvas"></canvas>
+      </div>
+      <div class="json-strip" id="labJsonStrip"></div>
+    </div>
+  </section>
+
+  <!-- ── 04 / COMPLETE BRAND KITS ──────────────────────────── -->
+  <section class="wrap" id="brandkits">
+    <div class="section-head">
+      <div>
+        <div class="kicker">04 / EXPORTABLE SVG IDENTITY SYSTEMS</div>
+        <h2>Complete Brand Kits: BR-02 vs BR-03</h2>
+      </div>
+      <p class="sub">
+        Standalone vector SVGs saved in <code>labs/inspiration/studio/brand/</code> — including horizontal wordmarks,
+        app/hardware icons, and diegetic partner credit cards ready for decks, web, Android, and video end-cards.
+      </p>
+    </div>
+    <div class="brand-kits" id="brandKitsGrid"></div>
+  </section>
+
+  <!-- ── Lightbox Modal ────────────────────────────────────── -->
+  <div class="modal" id="lightboxModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <img id="lightboxImg" src="" alt="" />
+      <div class="modal-bar">
+        <span id="lightboxCap"></span>
+        <button class="btn-ghost" id="closeLightboxBtn" type="button">CLOSE [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="studio.js"></script>
+</body>
+</html>

@@ -101,10 +101,12 @@ export interface ModelActivity {
 export const BAND_PAGES = ['STATION', 'SCOPE', 'MIX'] as const;
 export type BandPage = (typeof BAND_PAGES)[number];
 
-export const LAYOUT_NAMES = ['Wireframe', 'OP-1 Rig', 'Spectrum', 'Topo Scan', 'Phosphor'] as const;
+export const MINIMAL_LAYOUT_NAMES = ['Mono Deck', 'Mono Wave', 'Mono Scope', 'Mono Spectrum', 'Mono Dial', 'Mono Rings', 'Mono Type'] as const;
+export const LAYOUT_NAMES = [...MINIMAL_LAYOUT_NAMES, 'Wireframe', 'OP-1 Rig', 'Spectrum', 'Topo Scan', 'Phosphor'] as const;
 export type LayoutName = (typeof LAYOUT_NAMES)[number];
 
 export const PALETTE_NAMES = [
+  'Signal',
   'NF-01 Amber',
   'Phosphor Green',
   'Ice Telemetry',

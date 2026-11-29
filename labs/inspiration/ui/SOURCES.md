@@ -1,0 +1,14 @@
+# ui — sources
+
+| File | Source | Why it is here |
+|---|---|---|
+| → `device/brushed-metal-handheld-schematic-screen.jpg` | https://www.are.na/block/21976794 | Screen UI: technical-drawing / schematic graphics, thin lines, sparse orange accent bars |
+| `outline-wheel-selector.gif` | https://www.are.na/block/28591385 (orig. pinterest.com/pin/149604018866059765) | Animated wheel/drum selector: monoline outline icons and chamfered tag shapes on black, the selected row lit and the rest dimmed, with a vertical list crossing a horizontal one. Good pattern for the FM dial, station and genre picker on a small screen |
+| → `device/brushed-steel-tablet-vinyl-ui.png` | https://www.are.na/block/53198382 | Flat full-bleed yellow screen with a track list on the left and a big black vinyl disc on the right. A simple, bold "now playing" layout |
+| → `aesthetics/all-star-code-grid-blocks.webp` | https://www.are.na/block/14690744 | Data as solid colour bars on a grid. Could drive a step-sequencer or pattern view and the DJ log readout |
+| → `aesthetics/grafana-motion-color-blocks.gif` | https://www.are.na/block/45372752 | Square cells snapping in and out on a grid. A motion idea for step or pad lights, role mute and unmute toggles, or level meters |
+| `szk-plugin-ui-dark-knobs.gif` | https://www.are.na/block/22460058 (orig. szk-1992, https://szk-1992.gumroad.com/l/didqe) | Animated dark audio-plugin UI: small icon plus big % readout, cream knobs with a cyan arc, envelope curve, thin leader lines joining labels to graphics, orange accent glyphs, a 3D wireframe plane. A strong model for the NF-01 DSP panel (filter, delay, reverb, mix) |
+| `particle-reverb-plugin-ui.gif` | https://www.are.na/block/23851789 (szk-1992, Particle Reverb plugin) | Same designer: filter-response curve over a spectrum (low-cut and high-cut handles, Hz/kHz readouts), concentric-ring stereo-width widget, bubble/particle field, colour-coded parameter groups (teal, orange, blue). Maps directly onto filter_cutoff, filter_resonance and reverb_mix |
+| → `brand/tomorrow-is-nice-pixel-sticker.png` | https://www.are.na/block/22899980 | Bitmap display font and tiny pixel icons that would suit a low-res status screen |
+| `geex-dual-wheel-alarm-picker.gif` | https://www.are.na/block/35367086 (Geex Arts, geex-arts.com, "Material iOS Design" alarm app) | Dark graphite UI with two curved number wheels (hours and minutes) turning like physical drums, a red time marker over a waveform/timeline strip, a dot-matrix game grid, a ring timer with a red progress arc. A direct model for the FM frequency dial (e.g. 94 · 2 on two wheels) and for the DJ "transition" countdown |
+| → `brand/isomorphic-labs-grid-numerals.gif` | https://www.are.na/block/35154443 | Grid-cell digits that scramble then resolve: frequency readout animation while tuning between stations |

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NULLFUNK NF-01 — Full Cycles 3D Scenes (Victor &amp; Imanol) · Baked UI · Live-UI Brand Kits</title>
+  <link rel="stylesheet" href="full-scenes.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-pill">
+      <span class="badge">NF/01</span>
+      <span>NULLFUNK // FULL 3D CYCLES SCENES &amp; BRAND EXPLORER</span>
+    </div>
+    <nav class="nav">
+      <a href="#duo-scenes">01 / VICTOR &amp; IMANOL SCENES (3)</a>
+      <a href="#solo-scenes">02 / HERO PRODUCT SCENES (3)</a>
+      <a href="#live-uis">03 / LIVE UI-02 &amp; UI-04</a>
+      <a href="#brands">04 / BR-02 &amp; LIVE-UI BRANDS (3)</a>
+      <a href="../studio/index.html">← STUDIO MIXER</a>
+    </nav>
+    <button class="btn-primary" id="copyPicksBtn" type="button">COPY PICKS (0)</button>
+  </header>
+
+  <section class="wrap">
+    <div class="kicker">BLENDER 5.2 CYCLES METAL GPU · AGX LIGHTING · BAKED 2K UI &amp; PROJECTION TEXTURES</div>
+    <h1>Full 3D Production Scenes with Victor &amp; Imanol, Baked Live UIs &amp; Matched Branding</h1>
+    <p class="sub">
+      Built as 6 separate portable <code>.blend</code> files inside <code>labs/3d-model/full-scenes/</code> using real
+      Poly Haven HDRI + PBR concrete scans, AgX contrast lighting, baked 2K <code>UI-02</code> &amp; <code>UI-04</code>
+      emissive screen textures mapped directly onto the 3D hardware, and diegetic partner/JSON wall &amp; floor
+      projections. Click any render to zoom full-size and pick your favorites.
+    </p>
+  </section>
+
+  <!-- ── 01 / FULL DUO SCENES WITH VICTOR & IMANOL ─────────── -->
+  <section class="wrap" id="duo-scenes">
+    <div class="section-head">
+      <div>
+        <div class="kicker">01 / FULL CHARACTER SCENES · WIDE DUO + SHALLOW DOF HERO CLOSE-UP</div>
+        <h2>Victor &amp; Imanol in All 3 Minimal Worlds</h2>
+      </div>
+      <p class="sub">
+        Each scene pairs one of your chosen devices (<code>DEV-01</code>, <code>DEV-04</code>, <code>DEV-05</code>)
+        with Victor &amp; Imanol, baked 2K OLED UI screens, and diegetic partner/JSON spatial lighting.
+      </p>
+    </div>
+    <div class="duo-list" id="duoList"></div>
+  </section>
+
+  <!-- ── 02 / DEDICATED HERO PRODUCT SCENES (04-06) ────────── -->
+  <section class="wrap" id="solo-scenes">
+    <div class="section-head">
+      <div>
+        <div class="kicker">02 / ALTERNATE DEVICE × SCENE × UI COMBINATIONS</div>
+        <h2>Dedicated Cycles Hero Product Scenes</h2>
+      </div>
+      <p class="sub">
+        Three additional standalone <code>.blend</code> files showing the cross-pairings so you can compare both
+        <code>UI-02</code> (Paper LCD &amp; Dark OLED) and <code>UI-04</code> (Outline Vector) on all 3 devices.
+      </p>
+    </div>
+    <div class="hero-grid" id="soloGrid"></div>
+  </section>
+
+  <!-- ── 03 / LIVE INTERACTIVE UI-02 & UI-04 ───────────────── -->
+  <section class="wrap" id="live-uis">
+    <div class="section-head">
+      <div>
+        <div class="kicker">03 / LIVE 60FPS HARDWARE SCREEN COMPARISON</div>
+        <h2>UI-02 (TX-6 1-Bit) vs UI-04 (Outline Cross-Axis)</h2>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-primary" id="triggerVibeBtn" type="button">TRIGGER SLM VIBE</button>
+        <button class="btn-ghost" id="toggleTx6Btn" type="button">UI-02: DARK OLED</button>
+      </div>
+    </div>
+    <div class="ui-brand-grid">
+      <div class="ui-panel">
+        <div class="ui-canvas-box">
+          <canvas id="canvasUi02"></canvas>
+          <span class="shot-tag">UI-02 · TX-6 1-BIT PIXEL OLED</span>
+        </div>
+        <div class="duo-meta" style="padding:14px 16px;">
+          <span style="font-family:var(--mono); font-size:11px; color:var(--muted);" id="uiMeta02">94.2 MHz · berlin-techno · 132 BPM</span>
+          <button class="btn-ghost" data-pick="ui:UI-02 TX-6 1-Bit Pixel OLED" type="button">PICK UI-02</button>
+        </div>
+      </div>
+      <div class="ui-panel">
+        <div class="ui-canvas-box">
+          <canvas id="canvasUi04"></canvas>
+          <span class="shot-tag">UI-04 · OUTLINE CROSS-AXIS SELECTOR</span>
+        </div>
+        <div class="duo-meta" style="padding:14px 16px;">
+          <span style="font-family:var(--mono); font-size:11px; color:var(--muted);" id="uiMeta04">94.2 MHz · berlin-techno · 132 BPM</span>
+          <button class="btn-ghost" data-pick="ui:UI-04 Outline Cross-Axis Vector" type="button">PICK UI-04</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 04 / BRAND SYSTEMS (BR-02 + LIVE-UI MATCHED) ──────── -->
+  <section class="wrap" id="brands">
+    <div class="section-head">
+      <div>
+        <div class="kicker">04 / BR-02 INDUSTRIAL SLEEVE + LIVE-UI MATCHED IDENTITIES</div>
+        <h2>Brand Systems Connected to Your Live UI</h2>
+      </div>
+      <p class="sub">
+        Alongside your favorite <strong>BR-02 (01/K Blush &amp; Black)</strong>, here are two brand systems built
+        directly from the exact visual DNA of <code>UI-02</code> (1-bit pixel tiles) and <code>UI-04</code> (1.5px
+        monoline chamfered rails) so the hardware screen, logo, and partner end-cards speak one language.
+      </p>
+    </div>
+    <div class="brand-strip-grid" id="brandGrid"></div>
+  </section>
+
+  <!-- ── Lightbox ──────────────────────────────────────────── -->
+  <div class="modal" id="lightboxModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <img id="lightboxImg" src="" alt="" />
+      <div class="modal-bar">
+        <span id="lightboxCap"></span>
+        <button class="btn-ghost" id="closeLightboxBtn" type="button">CLOSE [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="full-scenes.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="190" viewBox="0 0 640 190" role="img" aria-label="NULLFUNK Partners — BR-LIVE-OUTLINE Monoline">
+  <rect width="640" height="190" fill="#000000"/>
+  <line x1="0" y1="68" x2="640" y2="68" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+  <line x1="0" y1="122" x2="640" y2="122" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+  <!-- Dimmed upper & lower partner rows -->
+  <g font-family="'Inter', sans-serif" font-size="14" fill="#FFFFFF" fill-opacity="0.28">
+    <text x="28" y="42">(01)  [SLM]   &lt; DISTIL LABS · QWEN3.5-0.8B &gt;</text>
+    <text x="28" y="158">(03)  [SEC]   &lt; AIKIDO · TAVILY · F13 &gt;</text>
+  </g>
+  <!-- Active center rail -->
+  <circle cx="44" cy="95" r="17" fill="none" stroke="#FFFFFF" stroke-width="1.6"/>
+  <text x="44" y="100" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="13" fill="#FFFFFF">02</text>
+  <rect x="72" y="78" width="54" height="34" fill="none" stroke="#FFFFFF" stroke-width="1.6"/>
+  <text x="99" y="100" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="12" fill="#FFFFFF">NF01</text>
+  <polygon points="148,78 588,78 600,88 600,102 588,112 148,112 138,102 138,88" fill="none" stroke="#FFFFFF" stroke-width="1.6"/>
+  <text x="158" y="100" font-family="'JetBrains Mono', monospace" font-size="13.5" font-weight="600" fill="#FFFFFF" letter-spacing="1.6">DISTIL LABS · GEMINI · TAVILY · AIKIDO · F13</text>
+</svg>

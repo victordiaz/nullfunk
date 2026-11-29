@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140" role="img" aria-label="NF/01 NULLFUNK — BR-02 Wordmark">
+  <rect width="560" height="140" fill="#111112"/>
+  <line x1="24" y1="32" x2="536" y2="32" stroke="#F9D8D6" stroke-opacity="0.32" stroke-width="1"/>
+  <line x1="24" y1="112" x2="536" y2="112" stroke="#F9D8D6" stroke-opacity="0.32" stroke-width="1"/>
+  <g font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" fill="#F9D8D6">
+    <text x="24" y="23" font-size="10" letter-spacing="2.5">AUTONOMOUS RADIO-SYNTH // OFFLINE</text>
+    <text x="536" y="23" text-anchor="end" font-size="10" letter-spacing="2">94.2 MHz</text>
+    <text x="24" y="92" font-size="56" font-weight="800" letter-spacing="3">NF/01</text>
+    <text x="244" y="88" font-size="34" font-weight="700" letter-spacing="6">NULLFUNK</text>
+    <circle cx="512" cy="72" r="22" fill="#F9D8D6"/>
+    <text x="24" y="128" font-size="9.5" letter-spacing="2">THE AIRWAVES ARE DEAD. THE RADIO PLAYS ON.</text>
+    <text x="536" y="128" text-anchor="end" font-size="11" font-weight="800" letter-spacing="2">AA</text>
+  </g>
+</svg>

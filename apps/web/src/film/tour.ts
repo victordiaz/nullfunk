@@ -37,6 +37,7 @@ export type CamMove =
   | 'imanolMedium'
   | 'dialMacro'
   | 'displayMacro'
+  | 'jsonRead'
   | 'victorMedium'
   | 'chassisSweep'
   | 'twoShotCalm'
@@ -230,7 +231,7 @@ export const NARRATION: Line[] = [
     A: 'chat',
     B: 'agree',
     present: 'A',
-    cam: 'victorMedium',
+    cam: 'jsonRead',
     audio: 'audio/narration/line-05.mp3',
     overlay: 'stack',
     music: 'bed',
@@ -466,9 +467,9 @@ export function camPose(move: CamMove, rawU: number): CamPose {
       return { target, pos: at(target, 0.3 - 0.03 * u, 0.16, -0.05 + 0.07 * u), lens: 65, bokeh: 2.2 };
     }
     case 'heroGlide': {
-      // Classic product wide push-in, low horizon
-      const target = at(C, 0, 0.05, 0);
-      return { target, pos: at(target, 0.95 - 0.1 * u, 0.32 - 0.02 * u, -0.05 + 0.1 * u), lens: 45, bokeh: 1.0 };
+      // Classic product push-in from the front-left, high enough to read the floor dimensions
+      const target = at(C, 0, 0.03, 0);
+      return { target, pos: at(target, 0.82 - 0.08 * u, 0.55 - 0.04 * u, -0.42 + 0.06 * u), lens: 45, bokeh: 0.9 };
     }
     case 'imanolMedium': {
       // Calm 65mm medium portrait on Imanol + partial device silhouette
@@ -481,9 +482,14 @@ export function camPose(move: CamMove, rawU: number): CamPose {
       return { target, pos: at(target, 0.26, 0.17 - 0.012 * u, 0.05 - 0.07 * u), lens: 70, bokeh: 2.1 };
     }
     case 'displayMacro': {
-      // Left-third framing of the screen so the right-side JSON card sits in negative space
-      const target = at(C, 0.022, 0.043, -0.01);
-      return { target, pos: at(target, 0.33 - 0.02 * u, 0.26, -0.07 + 0.04 * u), lens: 58, bokeh: 1.9 };
+      // From the screen, pull out right to reveal the orange leaders and the JSON typed on the floor
+      const target = at(C, 0.14 + 0.06 * u, 0.03, 0.1);
+      return { target, pos: at(target, 0.52 + 0.06 * u, 0.46 + 0.04 * u, 0.12 + 0.06 * u), lens: 50, bokeh: 1.2 };
+    }
+    case 'jsonRead': {
+      // Slow drift over the DjDirective lying on the floor, the knobs at the top of frame
+      const target = at(C, 0.27 + 0.04 * u, 0.0, 0.15);
+      return { target, pos: at(target, 0.44 - 0.04 * u, 0.6, 0.03 + 0.04 * u), lens: 46, bokeh: 0.8 };
     }
     case 'victorMedium': {
       // Calm portrait on Victor framed slightly left, JSON card clean on the right
@@ -496,9 +502,9 @@ export function camPose(move: CamMove, rawU: number): CamPose {
       return { target, pos: at(target, 0.06, 0.06, -0.36), lens: 55, bokeh: 1.8 };
     }
     case 'twoShotCalm': {
-      // Composed symmetrical two-shot with breathing room above for the partner strip
-      const target = at(C, 0, 0.11, 0);
-      return { target, pos: at(target, 0.85 - 0.05 * u, 0.2, -0.05 + 0.1 * u), lens: 46, bokeh: 1.1 };
+      // Rise over the front so the partners set flat on the floor read, presenters either side
+      const target = at(C, 0.12, 0.04, 0);
+      return { target, pos: at(target, 0.72 - 0.05 * u, 0.5 + 0.04 * u, -0.04 + 0.08 * u), lens: 44, bokeh: 0.8 };
     }
     case 'heroLow': {
       // Steady low-angle hero shot that shows the wedge profile
@@ -525,4 +531,20 @@ export function camPose(move: CamMove, rawU: number): CamPose {
 export function tourCamera(t: number): CamPose {
   const { line, local } = lineAt(t);
   return camPose(line.cam, local / line.secs);
+}
+
+// Dev-only handle for jumping around the film from the console: __nf01.seek(seconds)
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  (window as unknown as { __nf01: unknown }).__nf01 = {
+    tour,
+    seek: seekTourTo,
+    lineStart: (id: string) => {
+      let t = 0;
+      for (const l of NARRATION) {
+        if (l.id === id) return t;
+        t += l.secs;
+      }
+      return 0;
+    },
+  };
 }

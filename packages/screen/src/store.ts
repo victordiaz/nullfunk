@@ -106,9 +106,9 @@ export class RadioStore {
   world: WorldState = createDefaultWorldState();
   modelActivity: ModelActivity = createDefaultModelActivity();
   /** Active OLED visual mode. */
-  layout: LayoutName = 'Wireframe';
+  layout: LayoutName = 'Mono Deck';
   /** Active OLED instrument palette. */
-  palette: PaletteName = 'NF-01 Amber';
+  palette: PaletteName = 'Signal';
   /** True once a real snapshot has been pushed from a host engine; the mock then yields. */
   live = false;
   /** Mock generator on/off when no live engine is attached. */

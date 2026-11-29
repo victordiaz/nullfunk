@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useAnimations, useGLTF } from '@react-three/drei';
-import { useControls, folder } from 'leva';
+import { folder, levaStore, useControls } from 'leva';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { sceneData } from './sceneData';
@@ -134,6 +134,13 @@ const fragmentShader = /* glsl */ `
   uniform float uScanDensity;
   uniform float uBaseY;
   uniform float uHeight;
+  // look variations (0 = off … 1 = full)
+  uniform float uMono;      // monochrome: luminance tinted by uColor
+  uniform float uEdge;      // edge-only: keep the fresnel rim, ghost the body
+  uniform float uSlices;    // horizontal slices with gaps (stacked contour look)
+  uniform float uDots;      // screen-space halftone dots sized by brightness
+  uniform vec3 uAccent;     // colour of the sweep band (the one accent)
+  uniform float uAccentAmt;
   varying vec2 vUv;
   varying vec3 vNormalV;
   varying vec3 vViewPos;
@@ -175,6 +182,16 @@ const fragmentShader = /* glsl */ `
     vec3 col = (bodyCol * scan + holoRim) * boost * flick;
 
     float alpha = clamp(((0.68 + 0.28 * fresnel) * scan + sweep * 0.25) * flick * footFade, 0.0, 0.94);
+
+    // ── look variations ──
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, uColor * lum * 1.5, uMono);
+    alpha *= mix(1.0, 0.06 + 0.94 * smoothstep(0.25, 0.8, fresnel + sweep * 0.6), uEdge);
+    alpha *= mix(1.0, step(0.5, fract((vWorldPos.y - uBaseY) / uHeight * 70.0)), uSlices);
+    vec2 cell = fract(gl_FragCoord.xy / 4.0) - 0.5;
+    float dotR = 0.1 + 0.42 * clamp(lum * 1.3 + fresnel, 0.0, 1.0);
+    alpha *= mix(1.0, step(length(cell), dotR), uDots);
+    col = mix(col, uAccent * (1.2 + uIntensity * 0.3), sweep * uAccentAmt);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -202,6 +219,12 @@ function makeHoloMaterial(sourceMat?: THREE.Material | THREE.Material[]) {
       uGlitch: { value: 1 },
       uBaseY: { value: 0 },
       uHeight: { value: 0.18 },
+      uMono: { value: 0 },
+      uEdge: { value: 0 },
+      uSlices: { value: 0 },
+      uDots: { value: 0 },
+      uAccent: { value: new THREE.Color('#ff6b2c') },
+      uAccentAmt: { value: 0 },
     },
     transparent: true,
     depthWrite: true,
@@ -238,9 +261,9 @@ const glowFragment = /* glsl */ `
   varying float vDepth;
   void main() {
     float d = length(vUv - 0.5) * 2.0;
-    float ring = smoothstep(0.08, 0.0, abs(d - 0.62)) * (0.8 + 0.2 * sin(uTime * 3.0));
-    float pool = pow(max(0.0, 1.0 - d), 2.5) * 0.35;
-    gl_FragColor = vec4(uColor * (ring + pool) * uIntensity, 1.0);
+    // soft light pool only: brightest just outside the disc, fading out
+    float pool = pow(max(0.0, 1.0 - d), 2.2) * 0.22 * (0.94 + 0.06 * sin(uTime * 2.0));
+    gl_FragColor = vec4(uColor * pool * uIntensity, 1.0);
   }
 `;
 
@@ -311,9 +334,45 @@ const PRESENTERS: PresenterSlot[] = [
   { label: 'Presenter · Imanol', figure: 'imanol', ...SPOTS.B, phase: 0.45, role: 'B' },
 ];
 
+/** One hologram look: tint, how much of the model's own colour shows, and the variation effects. */
+interface HoloLook {
+  color: string;
+  colorMix: number;
+  intensity: number;
+  flicker: number;
+  scanDensity: number;
+  beam: boolean;
+  particles: boolean;
+  mono: number;
+  edge: number;
+  slices: number;
+  dots: number;
+  /** sweep band in the accent colour (0..1) */
+  accent: number;
+}
+
+/** Hologram looks for Victor & Imanol. "Custom" uses the sliders below. */
+export const HOLO_LOOKS: Record<string, HoloLook> = {
+  // the original: the model's colours under a cyan hologram
+  Classic: { color: '#5ef2ff', colorMix: 0.85, intensity: 2.2, flicker: 0.6, scanDensity: 220, beam: true, particles: true, mono: 0, edge: 0, slices: 0, dots: 0, accent: 0 },
+  // white monochrome, soft and clean; no particles; the sweep in signal orange
+  'Mono Ghost': { color: '#f2efe9', colorMix: 0, intensity: 1.6, flicker: 0.2, scanDensity: 260, beam: true, particles: false, mono: 1, edge: 0.35, slices: 0, dots: 0, accent: 0.8 },
+  // only the outline glows, in signal orange; the body almost transparent
+  'Signal Wire': { color: '#ff6b2c', colorMix: 0, intensity: 2.6, flicker: 0.3, scanDensity: 320, beam: false, particles: false, mono: 1, edge: 1, slices: 0, dots: 0, accent: 0 },
+  // printed dot-matrix figure in off-white, orange sweep
+  Halftone: { color: '#f2efe9', colorMix: 0, intensity: 1.9, flicker: 0.15, scanDensity: 40, beam: false, particles: false, mono: 1, edge: 0, slices: 0, dots: 1, accent: 0.9 },
+  // the figure built from stacked horizontal slices, like a CT scan; orange sweep
+  'Slice Scan': { color: '#f2efe9', colorMix: 0, intensity: 1.8, flicker: 0.25, scanDensity: 40, beam: true, particles: false, mono: 1, edge: 0.15, slices: 1, dots: 0, accent: 1 },
+  // the model's real colours, muted, with only an orange sweep (no cyan)
+  'True Colour': { color: '#f2efe9', colorMix: 0.95, intensity: 1.5, flicker: 0.15, scanDensity: 300, beam: false, particles: false, mono: 0, edge: 0, slices: 0, dots: 0, accent: 0.7 },
+};
+
 /** Shared look of all hologram presenters. */
 function useHoloStyle() {
-  return useControls('Hologram', {
+  const { look } = useControls('Hologram', {
+    look: { value: 'True Colour', options: [...Object.keys(HOLO_LOOKS), 'Custom'] },
+  });
+  const custom = useControls('Hologram', {
     enabled: true,
     color: '#5ef2ff',
     colorMix: { value: 0.85, min: 0, max: 1, step: 0.01, label: 'model color' },
@@ -328,6 +387,17 @@ function useHoloStyle() {
       particles: true,
     }),
   });
+  const preset = HOLO_LOOKS[look];
+  const fx = preset ?? { mono: 0, edge: 0, slices: 0, dots: 0, accent: 0 };
+  return {
+    ...custom,
+    ...(preset ? { color: preset.color, colorMix: preset.colorMix, intensity: preset.intensity, flicker: preset.flicker, scanDensity: preset.scanDensity, beam: preset.beam, particles: preset.particles } : {}),
+    mono: fx.mono,
+    edge: fx.edge,
+    slices: fx.slices,
+    dots: fx.dots,
+    accent: fx.accent,
+  };
 }
 
 export function Hologram() {
@@ -433,6 +503,10 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
   }, [figure]);
 
   useEffect(() => () => holoMaterials.forEach((m) => m.dispose()), [holoMaterials]);
+  const liveMats = useRef<THREE.ShaderMaterial[] | null>(null);
+  useEffect(() => {
+    liveMats.current = null;
+  }, [figure, holoMaterials]);
 
   // placement relative to the radio (its local axes), facing between radio and camera
   const radio = sceneData.radio;
@@ -510,6 +584,13 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
       }),
     [],
   );
+  // base: outline ring only
+  const baseMats = useMemo(
+    () => ({ ring: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, toneMapped: false }) }),
+    [],
+  );
+  useEffect(() => () => baseMats.ring.dispose(), [baseMats]);
+
   const pointsMat = useMemo(
     () =>
       new THREE.PointsMaterial({ size: 0.0016, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -618,9 +699,21 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
       }
     }
 
-    // uniforms
+    // uniforms: update the materials actually on the meshes (in dev, StrictMode runs the
+    // material memo twice, so the memo's return value may not be what the figure wears)
+    if (!liveMats.current) {
+      const list: THREE.ShaderMaterial[] = [];
+      figure.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          if ((mat as THREE.ShaderMaterial).uniforms?.uMono) list.push(mat as THREE.ShaderMaterial);
+        }
+      });
+      liveMats.current = list;
+    }
     const col = new THREE.Color(c.color);
-    for (const mat of holoMaterials) {
+    for (const mat of liveMats.current) {
       const u = mat.uniforms;
       u.uTime.value = t;
       u.uColor.value.copy(col);
@@ -632,7 +725,13 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
       u.uScanDensity.value = c.scanDensity;
       u.uBaseY.value = tableY;
       u.uHeight.value = c.height;
+      u.uMono.value = c.mono;
+      u.uEdge.value = c.edge;
+      u.uSlices.value = c.slices;
+      u.uDots.value = c.dots;
+      u.uAccentAmt.value = c.accent;
     }
+    baseMats.ring.color.copy(col).multiplyScalar(0.7);
     for (const m of [beamMat, glowMat]) {
       m.uniforms.uTime.value = t;
       m.uniforms.uColor.value.copy(col);
@@ -661,18 +760,10 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
         <primitive object={figure} />
       </group>
 
-      {/* projector puck on the table */}
+      {/* base: just an outline ring on the floor */}
       <group position={pos}>
-        <mesh position={[0, 0.0025, 0]}>
-          <cylinderGeometry args={[discR, discR * 1.06, 0.005, 64]} />
-          <meshStandardMaterial color="#0c0d0e" roughness={0.35} metalness={0.6} />
-        </mesh>
-        <mesh position={[0, 0.0052, 0]} rotation={[-Math.PI / 2, 0, 0]} material={glowMat}>
-          <planeGeometry args={[discR * 2.2, discR * 2.2]} />
-        </mesh>
-        {/* soft light pool on the table around the puck */}
-        <mesh position={[0, 0.0003, 0]} rotation={[-Math.PI / 2, 0, 0]} material={glowMat} scale={1.5}>
-          <planeGeometry args={[discR * 2.2, discR * 2.2]} />
+        <mesh position={[0, 0.0004, 0]} rotation={[-Math.PI / 2, 0, 0]} material={baseMats.ring}>
+          <ringGeometry args={[discR * 0.985, discR, 128]} />
         </mesh>
         {c.beam && (
           <mesh position={[0, 0.005 + (c.height * 1.15) / 2, 0]} material={beamMat}>
@@ -686,3 +777,9 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
 }
 
 Object.values(MODELS).forEach((url) => useGLTF.preload(url));
+
+// Dev-only: switch the hologram look from the console, e.g. __nf01holo('Halftone')
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  (window as unknown as { __nf01holo: (look: string) => void }).__nf01holo = (look) =>
+    levaStore.setValueAtPath('Hologram.look', look, true);
+}

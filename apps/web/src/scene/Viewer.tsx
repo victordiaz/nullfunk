@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { Radio } from './Radio';
 import { Hologram } from './Hologram';
+import { Callouts } from './Callouts';
 import { CameraRig } from './CameraRig';
 import { Effects } from './Effects';
 import { exposureScale, sceneData, type Shot } from './sceneData';
-import { setSceneReady } from '../film/tour';
+import { setSceneReady, useTourActive, useTourStarted } from '../film/tour';
 
 RectAreaLightUniformsLib.init();
 
@@ -26,7 +27,10 @@ function SceneReadySignal() {
 
 function LoadingOverlay() {
   const { active, progress } = useProgress();
-  if (!active) return null;
+  const tourActive = useTourActive();
+  const tourStarted = useTourStarted();
+  const onSlate = tourActive && !tourStarted; // the launch slate shows its own progress
+  if (!active || onSlate) return null;
   return <div className="loader">Loading NF-01 studio… {progress.toFixed(0)}%</div>;
 }
 
@@ -105,6 +109,7 @@ export function Viewer({ shot, depthOfField, glow, tourActive }: ViewerProps) {
           <StudioLights />
           <Radio url={asset(sceneData.model)} exposure={exposureScale} />
           <Hologram />
+          <Callouts />
           <Effects shot={shot} depthOfField={depthOfField} glow={glow} tourActive={tourActive} />
           <SceneReadySignal />
         </Suspense>

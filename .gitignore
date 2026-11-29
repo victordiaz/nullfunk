@@ -62,3 +62,6 @@ labs/3d-model/nf01/nf01_device.glb
 
 # Playwright CLI session artifacts
 .playwright-cli/
+
+# Playwright MCP screenshots / logs
+.playwright-mcp/

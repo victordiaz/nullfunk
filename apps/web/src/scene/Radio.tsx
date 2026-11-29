@@ -16,11 +16,38 @@ import {
 } from '@nullfunk/screen';
 import { sounds } from '../audio/sounds';
 import { wasmAudio } from '../audio/wasmAudioEngine';
-import { tour } from '../film/tour';
+import { lineAt, tour } from '../film/tour';
 import { radioMove } from './sceneData';
 
 /** Genres on the six preset keys (Key_1 … Key_6). */
 export const PRESET_GENRES: LiveGenre[] = ['berlin-techno', 'acid-house', 'dub-techno', 'synthwave', 'jazz', 'ambient'];
+
+// ── film choreography: what the device does on its own during the film ──────
+/** TUNE sweep during "turn the dial" (line-local seconds → MHz). */
+const DIAL_SWEEP: [number, number][] = [
+  [0, 94.2],
+  [1.0, 94.2],
+  [4.6, 101.7],
+  [7.2, 89.8],
+  [9.6, 97.1],
+];
+function sweepAt(t: number): number {
+  for (let i = 1; i < DIAL_SWEEP.length; i++) {
+    const [t1, f1] = DIAL_SWEEP[i];
+    const [t0, f0] = DIAL_SWEEP[i - 1];
+    if (t <= t1) {
+      const u = THREE.MathUtils.smootherstep(t, t0, t1);
+      return f0 + (f1 - f0) * u;
+    }
+  }
+  return DIAL_SWEEP[DIAL_SWEEP.length - 1][1];
+}
+/** Keys pressed one after another over the faceplate macro (intro). */
+function introKeyAt(t: number): number {
+  const k = Math.floor((t - 0.9) / 0.5);
+  const phase = t - 0.9 - k * 0.5;
+  return k >= 0 && k < 6 && phase < 0.24 ? k : -1;
+}
 
 /** First touch of a control starts the Rust synth (browsers need a gesture); not during the film. */
 function ensureAudio() {
@@ -284,8 +311,37 @@ export function Radio({ url, exposure }: RadioProps) {
 
   // ── per frame: mock generator, screen, knob angles, key travel + glow ─
   const time = useRef(0);
+  const film = useRef({ key: -1, tuned: 0, clicked: 0, directed: false });
   useFrame((_, dt) => {
     time.current += dt;
+
+    // film choreography (keys light up in sequence, TUNE sweeps the dial)
+    let filmKey = -1;
+    let volumeWiggle = 0;
+    const f = film.current;
+    if (tour.active && tour.started) {
+      const { index, line, local } = lineAt(tour.now);
+      if (index === 0) f.directed = false;
+      if (line.cam === 'introMacro') filmKey = introKeyAt(local);
+      if (line.cam === 'dialMacro') {
+        const mhz = Math.round(sweepAt(local) * 10) / 10;
+        if (Math.abs(mhz - f.tuned) >= 0.1) {
+          f.tuned = mhz;
+          radio.tune(mhz);
+          if (Math.abs(mhz - f.clicked) >= 0.3) {
+            f.clicked = mhz;
+            sounds.knobDetent(0.12);
+          }
+        }
+        if (local > 7) volumeWiggle = 0.12 * Math.sin((local - 7) * 2.2) * Math.min(1, (local - 7) / 0.6);
+      }
+      // the JSON directive itself is applied by TourAudio during the 'demo2' beat
+    }
+    if (filmKey !== f.key) {
+      if (filmKey >= 0) sounds.buttonDown();
+      f.key = filmKey;
+    }
+
     radio.tick(dt);
     const active = PRESET_GENRES.indexOf(radio.snapshot.current_genre);
     setTransportState(radio.transport);
@@ -303,16 +359,17 @@ export function Radio({ url, exposure }: RadioProps) {
 
     parts.knobs.forEach((k, i) => {
       if (!k) return;
-      const angle = (knobValue(i) - 0.5) * SWEEP; // 0.5 → indicator at 12 o'clock
+      const angle = (knobValue(i) + (i === 1 ? volumeWiggle : 0) - 0.5) * SWEEP; // 0.5 → indicator at 12 o'clock
       k.node.quaternion.copy(k.base).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -angle));
     });
 
     parts.keys.forEach((k, i) => {
       if (!k) return;
-      k.press += (k.target - k.press) * Math.min(1, dt * 30);
+      const pressed = k.target > 0 || filmKey === i ? 1 : 0;
+      k.press += (pressed - k.press) * Math.min(1, dt * 30);
       const up = UP.clone().applyQuaternion(k.node.quaternion);
       k.node.position.copy(k.base).addScaledVector(up, -KEY_TRAVEL * k.press);
-      const want = k.target > 0 ? keyLook.pressed : i === active ? keyLook.selected : keyLook.idle;
+      const want = pressed ? keyLook.pressed : i === active ? keyLook.selected : keyLook.idle;
       // light comes on fast and fades out slowly, like a warm backlight
       k.glow += (want - k.glow) * Math.min(1, dt * (want > k.glow ? 22 : 5));
       k.material.emissiveIntensity = k.glow * exposure;

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220" role="img" aria-label="Nullfunk Partners — BR-03 Architectural">
+  <rect width="320" height="220" fill="#C8E2F8"/>
+  <rect x="320" width="320" height="220" fill="#121213"/>
+  <g transform="translate(86, 18)" fill="none" stroke="#111214" stroke-width="1.4">
+    <circle cx="74" cy="48" r="28"/>
+    <circle cx="98" cy="62" r="28"/>
+    <circle cx="98" cy="88" r="28"/>
+    <circle cx="74" cy="102" r="28"/>
+    <circle cx="50" cy="88" r="28"/>
+    <circle cx="50" cy="62" r="28"/>
+  </g>
+  <line x1="24" y1="158" x2="296" y2="158" stroke="#111214" stroke-width="1"/>
+  <text x="24" y="186" font-family="Georgia, serif" font-size="22" fill="#111214">Built offline.</text>
+  <text x="24" y="204" font-family="'JetBrains Mono', monospace" font-size="9.5" letter-spacing="1.8" fill="#111214">NULLFUNK NF-01 · BERLIN</text>
+  <g font-family="'JetBrains Mono', monospace" fill="#F2EFE9">
+    <text x="348" y="44" font-size="10" letter-spacing="2.5" fill="#C8E2F8">PARTNER STACK</text>
+    <text x="348" y="80" font-size="15" font-weight="700" letter-spacing="2">01 · DISTIL LABS</text>
+    <text x="348" y="106" font-size="15" font-weight="700" letter-spacing="2">02 · GEMINI</text>
+    <text x="348" y="132" font-size="15" font-weight="700" letter-spacing="2">03 · TAVILY</text>
+    <text x="348" y="158" font-size="15" font-weight="700" letter-spacing="2">04 · AIKIDO</text>
+    <text x="348" y="184" font-size="15" font-weight="700" letter-spacing="2">05 · F13</text>
+  </g>
+</svg>
