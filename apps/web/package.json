@@ -9,11 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@nullfunk/inference": "file:../../packages/inference",
     "@nullfunk/screen": "file:../../packages/screen",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@wllama/wllama": "^4.0.0",
     "button-sounds": "^1.0.0",
     "leva": "^0.10.1",
     "postprocessing": "^6.39.6",

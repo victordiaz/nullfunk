@@ -1,7 +1,10 @@
 import initWasm, { NullfunkWasm } from '@nullfunk/wasm';
 import {
+  BrowserGgufProvider,
+  BrowserOnnxProvider,
   InferenceOrchestrator,
   type InferenceBackendId,
+  type PreferredBackend,
 } from '@nullfunk/inference';
 import {
   radio,
@@ -12,7 +15,13 @@ import {
 
 export type EnginePhase = 'idle' | 'loading' | 'ready' | 'running' | 'paused' | 'error';
 export type Sf2Status = 'idle' | 'loading' | 'ready' | 'error';
+export type BrowserModelStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type AudioMode = 'worklet' | 'script-processor' | 'none';
+
+export const DEFAULT_BROWSER_MODEL_URL = 'models/nullfunk-dj-v2-qwen3-0.6b-q4.gguf';
+export const DEFAULT_BROWSER_MODEL_NAME = 'Qwen3-0.6B Q4 (WASM)';
+export const DEFAULT_WEBGPU_MODEL_ID = 'onnx-qwen3-0.6b-v2';
+export const DEFAULT_WEBGPU_MODEL_NAME = 'Qwen3-0.6B Q4F16 (WebGPU)';
 
 export interface WasmAudioState {
   phase: EnginePhase;
@@ -20,7 +29,11 @@ export interface WasmAudioState {
   audioMode: AudioMode;
   backendId: InferenceBackendId;
   backendLabel: string;
+  preferredBackend: PreferredBackend;
   llamaReady: boolean;
+  browserModelStatus: BrowserModelStatus;
+  browserModelProgress: number;
+  browserModelName: string | null;
   directing: boolean;
   lastLatencyMs: number | null;
   lastPrompt: string;
@@ -62,7 +75,11 @@ class WasmAudioEngine {
     audioMode: 'none',
     backendId: 'wasm-fallback',
     backendLabel: 'WASM OFFLINE DJ',
+    preferredBackend: 'auto',
     llamaReady: false,
+    browserModelStatus: 'idle',
+    browserModelProgress: 0,
+    browserModelName: null,
     directing: false,
     lastLatencyMs: null,
     lastPrompt: '',
@@ -123,9 +140,31 @@ class WasmAudioEngine {
         });
       }
 
-      // Wire 4-tier offline AI DJ orchestrator (`local-llama` -> browser local -> `wasm-fallback`).
+      // Wire 4-tier offline AI DJ orchestrator (`local-llama` -> WebGPU ONNX / WASM GGUF -> `wasm-fallback`).
+      const modelsBaseUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${import.meta.env.BASE_URL}models/`
+          : `${import.meta.env.BASE_URL}models/`;
       this.orchestrator = new InferenceOrchestrator({
         localLlama: { baseUrl: '/api/llm' },
+        browserOnnx: {
+          modelId: DEFAULT_WEBGPU_MODEL_ID,
+          localModelPath: modelsBaseUrl,
+          dtype: 'q4f16',
+          device: 'webgpu',
+          maxTokens: 320,
+          temperature: 0.35,
+          loadTransformersModule: () =>
+            import('@huggingface/transformers') as Promise<Record<string, unknown>>,
+        },
+        browserGguf: {
+          wasmPaths: { default: `${import.meta.env.BASE_URL}wllama/wllama.wasm` },
+          loadWllamaModule: () =>
+            import('@wllama/wllama') as Promise<Record<string, unknown>>,
+          contextSize: 2048,
+          maxTokens: 320,
+          temperature: 0.35,
+        },
         directOffline: (prompt) => {
           if (!this.wasm) {
             throw new Error('WASM engine not initialized');
@@ -146,9 +185,9 @@ class WasmAudioEngine {
       this.setState({ phase: 'ready' });
       this.startSnapshotSync();
 
-      // Probe local llama-server + load SoundFont2 asynchronously in background.
-      void this.probeInferenceBackends();
+      // Auto-load fastest in-browser model (WebGPU ONNX first, WASM GGUF fallback) + SoundFont2.
       void this.loadSoundFontInBackground();
+      void this.autoLoadBestBrowserModel();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.setState({ phase: 'error', error: msg });
@@ -360,6 +399,253 @@ class WasmAudioEngine {
     }
   }
 
+  async loadBrowserModel(source?: string | File): Promise<void> {
+    if (!this.wasm) {
+      await this.init();
+    }
+    if (!this.orchestrator) return;
+    const provider = this.orchestrator.getProvider('browser-gguf');
+    if (!(provider instanceof BrowserGgufProvider)) {
+      throw new Error('BrowserGgufProvider is not registered in InferenceOrchestrator.');
+    }
+
+    const isFile = typeof File !== 'undefined' && source instanceof File;
+    const modelName = isFile
+      ? source.name
+      : typeof source === 'string'
+        ? source.split('/').pop() || DEFAULT_BROWSER_MODEL_NAME
+        : DEFAULT_BROWSER_MODEL_NAME;
+    const startedAt = Date.now();
+
+    this.setState({
+      browserModelStatus: 'loading',
+      browserModelProgress: 0,
+      browserModelName: modelName,
+      error: null,
+    });
+    radio.setModelActivity({
+      phase: 'loading',
+      backend: 'BROWSER WASM',
+      modelName,
+      detail: isFile
+        ? `Loading ${modelName} into WebAssembly...`
+        : `Streaming ${modelName} into WebAssembly (0%)...`,
+      startedAtMs: startedAt,
+    });
+
+    try {
+      if (isFile) {
+        await provider.loadModelFile(source);
+      } else {
+        const url =
+          typeof source === 'string'
+            ? source
+            : `${import.meta.env.BASE_URL}${DEFAULT_BROWSER_MODEL_URL}`;
+        await provider.loadModelFromUrl(url, {
+          modelName,
+          useCache: true,
+          onProgress: (loaded, total) => {
+            const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+            this.setState({ browserModelProgress: pct });
+            radio.setModelActivity({
+              phase: 'loading',
+              backend: 'BROWSER WASM',
+              modelName,
+              detail:
+                pct < 100
+                  ? `Loading ${modelName} in browser WASM (${pct}%)...`
+                  : `Initializing ${modelName} WASM context...`,
+              startedAtMs: startedAt,
+            });
+          },
+        });
+      }
+
+      this.orchestrator.setPreferredBackend('browser-gguf');
+      const loadMs = Math.max(0, Date.now() - startedAt);
+      this.setState({
+        browserModelStatus: 'ready',
+        browserModelProgress: 100,
+        browserModelName: modelName,
+        preferredBackend: 'browser-gguf',
+        backendId: 'browser-gguf',
+        backendLabel: 'BROWSER WASM',
+      });
+      radio.setModelActivity({
+        phase: 'ready',
+        backend: 'BROWSER WASM',
+        modelName,
+        detail: `${modelName} loaded in browser (${(loadMs / 1000).toFixed(1)}s) — ready`,
+        lastLatencyMs: loadMs,
+        startedAtMs: undefined,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.setState({
+        browserModelStatus: 'error',
+        error: msg,
+      });
+      radio.setModelActivity({
+        phase: 'error',
+        backend: 'BROWSER WASM',
+        modelName,
+        detail: msg,
+        startedAtMs: undefined,
+      });
+      throw err;
+    }
+  }
+
+  /**
+   * Automatically pick the fastest 100% in-browser runtime:
+   * 1. WebGPU ONNX (`@huggingface/transformers`, Qwen3-0.6B q4f16 — 10-30x faster on GPU)
+   * 2. WASM GGUF (`@wllama/wllama`, Qwen3-0.6B Q4 — CPU fallback when WebGPU is absent)
+   * 3. Local llama-server / deterministic Rust WASM fallback if both fail.
+   */
+  private async autoLoadBestBrowserModel(): Promise<void> {
+    const gpu =
+      typeof navigator !== 'undefined'
+        ? (navigator as unknown as { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu
+        : undefined;
+    let hasWebGpu = false;
+    if (gpu?.requestAdapter) {
+      try {
+        hasWebGpu = (await gpu.requestAdapter()) !== null;
+      } catch {
+        hasWebGpu = false;
+      }
+    }
+
+    if (hasWebGpu) {
+      try {
+        await this.loadBrowserWebGpuModel();
+        return;
+      } catch (err) {
+        console.warn('[NULLFUNK] WebGPU ONNX load failed, falling back to browser WASM GGUF:', err);
+      }
+    }
+
+    try {
+      await this.loadBrowserModel();
+    } catch (err) {
+      console.warn('[NULLFUNK] Browser WASM auto-load failed, probing local fallback:', err);
+      void this.probeInferenceBackends();
+    }
+  }
+
+  /**
+   * Load the self-hosted Qwen3-0.6B Q4F16 ONNX model onto WebGPU via `@huggingface/transformers`.
+   */
+  async loadBrowserWebGpuModel(): Promise<void> {
+    if (!this.wasm || !this.orchestrator) {
+      await this.init();
+    }
+    if (!this.orchestrator) {
+      throw new Error('Inference orchestrator not initialized.');
+    }
+    const provider = this.orchestrator.getProvider('browser-onnx');
+    if (!(provider instanceof BrowserOnnxProvider)) {
+      throw new Error('BrowserOnnxProvider is not registered.');
+    }
+
+    const modelName = DEFAULT_WEBGPU_MODEL_NAME;
+    const startedAt = Date.now();
+    this.setState({
+      browserModelStatus: 'loading',
+      browserModelProgress: 0,
+      browserModelName: modelName,
+      error: null,
+    });
+    radio.setModelActivity({
+      phase: 'loading',
+      backend: 'BROWSER WEBGPU',
+      modelName,
+      detail: `Loading ${modelName} onto WebGPU (0%)...`,
+      startedAtMs: startedAt,
+    });
+
+    let lastPct = -1;
+    await provider.loadModel({
+      onProgress: (loaded, total) => {
+        if (total <= 0) return;
+        const pct = Math.max(0, Math.min(100, Math.round((loaded / total) * 100)));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          this.setState({ browserModelProgress: pct });
+          radio.setModelActivity({
+            phase: 'loading',
+            backend: 'BROWSER WEBGPU',
+            modelName,
+            detail:
+              pct < 100
+                ? `Loading ${modelName} onto WebGPU (${pct}%)...`
+                : `Compiling ${modelName} WebGPU shaders...`,
+            startedAtMs: startedAt,
+          });
+        }
+      },
+    });
+
+    this.orchestrator.setPreferredBackend('browser-onnx');
+    const loadMs = Math.max(0, Date.now() - startedAt);
+    this.setState({
+      browserModelStatus: 'ready',
+      browserModelProgress: 100,
+      browserModelName: modelName,
+      preferredBackend: 'browser-onnx',
+      backendId: 'browser-onnx',
+      backendLabel: 'BROWSER WEBGPU',
+    });
+    radio.setModelActivity({
+      phase: 'ready',
+      backend: 'BROWSER WEBGPU',
+      modelName,
+      detail: `${modelName} ready on WebGPU (${(loadMs / 1000).toFixed(1)}s)`,
+      lastLatencyMs: loadMs,
+      startedAtMs: undefined,
+    });
+  }
+
+  setPreferredBackend(backend: PreferredBackend): void {
+    if (!this.orchestrator) return;
+    this.orchestrator.setPreferredBackend(backend);
+    const isWebGpu = backend === 'browser-onnx' && this.state.browserModelStatus === 'ready';
+    const isBrowser = backend === 'browser-gguf' && this.state.browserModelStatus === 'ready';
+    const nextBackendId: InferenceBackendId = isWebGpu
+      ? 'browser-onnx'
+      : isBrowser
+        ? 'browser-gguf'
+        : this.state.llamaReady
+          ? 'local-llama'
+          : 'wasm-fallback';
+    const nextLabel = isWebGpu
+      ? 'BROWSER WEBGPU'
+      : isBrowser
+        ? 'BROWSER WASM'
+        : this.state.llamaReady
+          ? 'LOCAL SERVER'
+          : 'WASM OFFLINE';
+    const nextModel = isWebGpu
+      ? DEFAULT_WEBGPU_MODEL_NAME
+      : isBrowser
+        ? this.state.browserModelName ?? DEFAULT_BROWSER_MODEL_NAME
+        : this.state.llamaReady
+          ? 'LFM2.5-1.2B'
+          : 'radio-director';
+    this.setState({
+      preferredBackend: backend,
+      backendId: nextBackendId,
+      backendLabel: nextLabel,
+    });
+    radio.setModelActivity({
+      phase: nextBackendId === 'wasm-fallback' ? 'fallback' : 'ready',
+      backend: nextLabel,
+      modelName: nextModel,
+      detail: `${nextModel} selected — type any mood or scene`,
+      startedAtMs: undefined,
+    });
+  }
+
   /**
    * Run a Survivor Field Log / DJ prompt through `@nullfunk/inference` (`InferenceOrchestrator`)
    * and apply the resulting `DjDirective` to `NullfunkWasm`.
@@ -377,8 +663,26 @@ class WasmAudioEngine {
       void this.unlockAndPlay();
     }
 
-    const activeBackendLabel = this.state.llamaReady ? 'LOCAL 0.8B' : 'WASM OFFLINE';
-    const activeModelName = this.state.llamaReady ? 'Qwen3.5-0.8B' : 'radio-director';
+    const usingWebGpu =
+      this.state.preferredBackend === 'browser-onnx' &&
+      this.state.browserModelStatus === 'ready';
+    const usingBrowserWasm =
+      this.state.preferredBackend === 'browser-gguf' &&
+      this.state.browserModelStatus === 'ready';
+    const activeBackendLabel = usingWebGpu
+      ? 'BROWSER WEBGPU'
+      : usingBrowserWasm
+        ? 'BROWSER WASM'
+        : this.state.llamaReady
+          ? 'LOCAL SERVER'
+          : 'WASM OFFLINE';
+    const activeModelName = usingWebGpu
+      ? DEFAULT_WEBGPU_MODEL_NAME
+      : usingBrowserWasm
+        ? this.state.browserModelName ?? DEFAULT_BROWSER_MODEL_NAME
+        : this.state.llamaReady
+          ? 'LFM2.5-1.2B'
+          : 'radio-director';
     const startedAt = Date.now();
 
     this.setState({ directing: true, lastPrompt: clean, error: null });
@@ -428,15 +732,25 @@ class WasmAudioEngine {
         typeof result.latencyMs === 'number'
           ? Math.round(result.latencyMs)
           : Math.max(0, Date.now() - startedAt);
-      const finalBackend = usedFallback ? 'WASM OFFLINE' : 'LOCAL 0.8B';
-      const finalModel = usedFallback ? 'radio-director' : 'Qwen3.5-0.8B';
+      const finalBackend = usedFallback
+        ? 'WASM OFFLINE'
+        : result.backend === 'browser-onnx'
+          ? 'BROWSER WEBGPU'
+          : result.backend === 'browser-gguf'
+            ? 'BROWSER WASM'
+            : 'LOCAL SERVER';
+      const finalModel = usedFallback
+        ? 'radio-director'
+        : result.backend === 'browser-onnx'
+          ? DEFAULT_WEBGPU_MODEL_NAME
+          : result.modelName || activeModelName;
 
       this.syncFromWasm();
       this.setState({
         directing: false,
         backendId: usedFallback ? 'wasm-fallback' : result.backend,
         backendLabel: finalBackend,
-        llamaReady: !usedFallback ? true : this.state.llamaReady,
+        llamaReady: result.backend === 'local-llama' && !usedFallback ? true : this.state.llamaReady,
         lastLatencyMs: elapsed,
       });
       radio.setModelActivity({

@@ -1,4 +1,11 @@
 import {
+  drawHeroVisual,
+  HERO_H,
+  HERO_VISUAL_MODES,
+  HERO_W,
+  type HeroVisualMode,
+} from './heroVisuals';
+import {
   drawScreen,
   LAYOUT_NAMES,
   LIVE_GENRES,
@@ -69,6 +76,42 @@ const canvas = document.getElementById('nf-screen') as HTMLCanvasElement;
 canvas.width = SCREEN_W;
 canvas.height = SCREEN_H;
 const ctx = canvas.getContext('2d')!;
+
+const heroCanvas = document.getElementById('nf-hero-canvas') as HTMLCanvasElement | null;
+if (heroCanvas) {
+  heroCanvas.width = HERO_W;
+  heroCanvas.height = HERO_H;
+}
+const heroCtx = heroCanvas?.getContext('2d') ?? null;
+const heroModeButtonsEl = document.getElementById('hero-mode-buttons') as HTMLElement | null;
+const heroWrapEl = document.getElementById('hero-canvas-wrap') as HTMLElement | null;
+let activeHeroMode: HeroVisualMode = 'chassis';
+const heroModeButtons = new Map<HeroVisualMode, HTMLButtonElement>();
+
+function setHeroMode(mode: HeroVisualMode) {
+  activeHeroMode = mode;
+  heroModeButtons.forEach((btn, id) => {
+    btn.classList.toggle('active', id === mode);
+  });
+}
+
+if (heroModeButtonsEl) {
+  for (const m of HERO_VISUAL_MODES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `nf-btn${m.id === activeHeroMode ? ' active' : ''}`;
+    btn.textContent = m.label;
+    btn.addEventListener('click', () => setHeroMode(m.id));
+    heroModeButtonsEl.appendChild(btn);
+    heroModeButtons.set(m.id, btn);
+  }
+}
+
+heroWrapEl?.addEventListener('click', () => {
+  const idx = HERO_VISUAL_MODES.findIndex((m) => m.id === activeHeroMode);
+  const next = HERO_VISUAL_MODES[(idx + 1) % HERO_VISUAL_MODES.length].id;
+  setHeroMode(next);
+});
 
 const aiStripEl = document.getElementById('nf-ai-strip') as HTMLElement;
 const aiPhaseEl = document.getElementById('nf-ai-phase') as HTMLElement;
@@ -461,6 +504,18 @@ function loop(nowMs: number) {
   // Keep elapsed timer live on the HTML AI strip when active
   if (ACTIVE_PHASES.has(radio.modelActivity.phase) && radio.modelActivity.startedAtMs) {
     aiTimerEl.textContent = `${Math.max(0, (Date.now() - radio.modelActivity.startedAtMs) / 1000).toFixed(1)}s`;
+  }
+
+  if (heroCtx) {
+    drawHeroVisual(
+      heroCtx,
+      activeHeroMode,
+      radio.snapshot,
+      radio.transport.playing,
+      nowMs / 1000,
+      PALETTES[activePalette],
+      radio.modelActivity,
+    );
   }
 
   drawScreen(

@@ -47,6 +47,58 @@
         gap: 8px;
       }
 
+      /* ── Hero NF-01 Interactive Hardware Visual Stage ── */
+      .nf-hero-stage {
+        background: linear-gradient(180deg, #15181f 0%, #0b0d11 100%);
+        border: 1px solid var(--hairline-hi);
+        border-radius: 6px;
+        padding: 8px;
+        box-shadow:
+          0 12px 28px rgba(0, 0, 0, 0.55),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .nf-hero-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .nf-hero-title {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+
+      .nf-hero-modes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .nf-hero-canvas-wrap {
+        position: relative;
+        border-radius: 4px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: #050608;
+        cursor: pointer;
+      }
+
+      #nf-hero-canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 960 / 420;
+        background: #050608;
+      }
+
       /* ── Top OLED Hardware Bezel ── */
       .nf-bezel {
         background: #040506;
@@ -538,6 +590,17 @@
   </head>
   <body>
     <main class="nf-shell">
+      <!-- Hero NF-01 Audio-Reactive Hardware Visual Stage (inspired by 3D Web App) -->
+      <section class="nf-hero-stage">
+        <div class="nf-hero-bar">
+          <span class="nf-hero-title">NF-01 VISUAL STAGE // TAP TO CYCLE</span>
+          <div class="nf-hero-modes" id="hero-mode-buttons" aria-label="Hero visual modes"></div>
+        </div>
+        <div class="nf-hero-canvas-wrap" id="hero-canvas-wrap" title="Tap to switch visual mode">
+          <canvas id="nf-hero-canvas" width="960" height="420"></canvas>
+        </div>
+      </section>
+
       <!-- Top Hardware OLED Bezel -->
       <section class="nf-bezel">
         <canvas id="nf-screen" width="2048" height="448"></canvas>
