@@ -76,11 +76,13 @@ The app works immediately with zero model files via `nullfunk-radio-director`'s 
 
 ```bash
 adb shell mkdir -p /sdcard/Android/data/ai.technooligarchs.nullfunk/files
-adb push distil/nullfunk-dj-v1-0.8b-q4.gguf \
-  /sdcard/Android/data/ai.technooligarchs.nullfunk/files/nullfunk-dj-v1-0.8b.gguf
+adb push distil/nullfunk-dj-q4km.gguf \
+  /sdcard/Android/data/ai.technooligarchs.nullfunk/files/nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf
 ```
 
-Auto-loaded filenames checked in app external files dir, internal files dir, and `/sdcard/Download/`:
-- `nullfunk-dj-v1-0.8b.gguf`
-- `nullfunk-dj-q4km.gguf`
-- `nullfunk-dj-v1-0.8b-q4.gguf`
+Auto-loaded filenames checked in app external files dir, internal files dir, and `/sdcard/Download/` (recommended on Android ARM64 CPU: **`Qwen3.5-0.8B Q4_K_M`**, 510 MB, fastest CPU p50 at `5.92 s` and `29.1 tok/s`; see [`distil/BENCHMARKS_V2.md`](../../distil/BENCHMARKS_V2.md)):
+- `nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf` *(recommended for Android ARM64)*
+- `nullfunk-dj-v2-qwen3-0.6b-q4.gguf`
+- `nullfunk-dj-v2-lfm2.5-1.2b-q4.gguf`
+- `nullfunk-dj.gguf` / `nullfunk-dj-q4km.gguf`
+- `nullfunk-dj-v1-0.8b.gguf` / `nullfunk-dj-v1-0.8b-q4.gguf` *(legacy fallback)*
