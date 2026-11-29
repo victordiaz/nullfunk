@@ -74,6 +74,36 @@
 
 ---
 
+## Outline
+
+- [Visual Showcase — One Rust Core, Three Live Surfaces](#visual-showcase--one-rust-core-three-live-surfaces)
+  - [1. 3D Web Hardware Studio & Narrated Film (`apps/web`)](#1-3d-web-hardware-studio--narrated-film-appsweb)
+  - [2. Reference Desktop Hardware GUI & Autonomous MCP Radio (`crates/audio-engine` + `crates/radio-director`)](#2-reference-desktop-hardware-gui--autonomous-mcp-radio-cratesaudio-engine--cratesradio-director)
+  - [3. Android Pocket Hardware (`apps/android`)](#3-android-pocket-hardware-appsandroid)
+- [Industrial Design — Blender 5.2 Cycles Renders](#industrial-design--blender-52-cycles-renders)
+- [The Why — Motivation](#the-why--motivation)
+  - [WALL-E Meets Teenage Engineering](#wall-e-meets-teenage-engineering)
+  - [Why Tiny DJ SLMs + Procedural Rust Beat Raw AI Audio](#why-tiny-dj-slms--procedural-rust-beat-raw-ai-audio)
+  - [The 28-Genre Sonic Universe & 5-Mode Shared OLED (`@nullfunk/screen`)](#the-28-genre-sonic-universe--5-mode-shared-oled-nullfunkscreen)
+- [Quickstart — Play in 60 Seconds](#quickstart--play-in-60-seconds)
+  - [1. Download the Pre-Trained Offline Models (Optional — 0 ms Rust Fallback Built In)](#1-download-the-pre-trained-offline-models-optional--0-ms-rust-fallback-built-in)
+  - [2. Run the 3D Web Presentation & Live Synth (`apps/web`)](#2-run-the-3d-web-presentation--live-synth-appsweb)
+  - [3. Run the Reference Desktop Native GUI (`./start-nullfunk.sh`)](#3-run-the-reference-desktop-native-gui-start-nullfunksh)
+  - [4. Build & Install the Android Pocket App (`apps/android`)](#4-build--install-the-android-pocket-app-appsandroid)
+  - [5. Run the Rust Test Suite, WASM Build & Autonomous MCP CLI](#5-run-the-rust-test-suite-wasm-build--autonomous-mcp-cli)
+- [Architecture & DSP Pipeline](#architecture--dsp-pipeline)
+  - [1. Unified Multi-Target Workspace (`crates/` + `packages/` + `apps/`)](#1-unified-multi-target-workspace-crates--packages--apps)
+  - [2. Pure Safe Rust Procedural Audio & Mastering DSP Chain](#2-pure-safe-rust-procedural-audio--mastering-dsp-chain)
+  - [3. 4-Tier Pluggable Inference & Compact v3 Wire Schema](#3-4-tier-pluggable-inference--compact-v3-wire-schema)
+  - [4. Security by Design (Aikido)](#4-security-by-design-aikido)
+- [Offline SLM Benchmarks](#offline-slm-benchmarks)
+  - [Real 100% Offline Sample Outputs (`LFM2.5-1.2B Q4_K_M`)](#real-100-offline-sample-outputs-lfm25-12b-q4_k_m)
+- [Partner Technologies & Stack](#partner-technologies--stack)
+- [Repository Map](#repository-map)
+  - [Further Reading](#further-reading)
+
+---
+
 ## Visual Showcase — One Rust Core, Three Live Surfaces
 
 A **single pure-Rust workspace** (`crates/`) and a **shared OLED screen & 4-tier AI inference layer** (`packages/`) compile into **three complete, runnable applications** plus **publicly hosted offline DJ models**.
