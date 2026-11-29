@@ -2,24 +2,34 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>NULLFUNK NF-01 // Hardware Faceplate</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>NULLFUNK NF-01</title>
     <style>
+      @font-face {
+        font-family: 'Orbitron';
+        src: url('./fonts/Orbitron.ttf') format('truetype');
+        font-weight: 400 900;
+        font-display: swap;
+      }
+
       :root {
-        --bg: #090a0c;
-        --chassis: #101216;
-        --panel: #15181e;
-        --hairline: #23262b;
-        --hairline-hi: #343942;
-        --text: #eceee9;
-        --muted: #7d8590;
-        --accent: #ffb02e;
-        --accent-soft: rgba(255, 176, 46, 0.14);
-        --phosphor: #45ff80;
-        --alert: #ff5c28;
-        --rec: #ff3b30;
-        --mono: 'SF Mono', ui-monospace, Menlo, Monaco, 'Cascadia Mono', monospace;
-        --sans: 'DIN Alternate', 'Helvetica Neue', system-ui, -apple-system, sans-serif;
+        color-scheme: dark;
+        --bg: #050607;
+        --ink: #f2efe9;
+        --muted: rgba(242, 239, 233, 0.56);
+        --faint: rgba(242, 239, 233, 0.34);
+        --line: rgba(242, 239, 233, 0.14);
+        --line-strong: rgba(242, 239, 233, 0.28);
+        --signal: #ff6b2c;
+        --live: #8bf5b5;
+        --glass: rgba(8, 9, 11, 0.78);
+        --glass-strong: rgba(8, 9, 11, 0.94);
+        --display: 'Orbitron', -apple-system, sans-serif;
+        --mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+        --sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
       }
 
       * {
@@ -31,680 +41,874 @@
       body {
         margin: 0;
         padding: 0;
+        width: 100%;
+        height: 100%;
         background: var(--bg);
-        color: var(--text);
-        font-family: var(--mono);
-        min-height: 100%;
+        color: var(--ink);
+        font-family: var(--sans);
         -webkit-font-smoothing: antialiased;
-      }
-
-      .nf-shell {
-        max-width: 1220px;
-        margin: 0 auto;
-        padding: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      /* ── Hero NF-01 Interactive Hardware Visual Stage ── */
-      .nf-hero-stage {
-        background: linear-gradient(180deg, #15181f 0%, #0b0d11 100%);
-        border: 1px solid var(--hairline-hi);
-        border-radius: 6px;
-        padding: 8px;
-        box-shadow:
-          0 12px 28px rgba(0, 0, 0, 0.55),
-          inset 0 1px 0 rgba(255, 255, 255, 0.06);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .nf-hero-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .nf-hero-title {
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        color: var(--muted);
-        text-transform: uppercase;
-      }
-
-      .nf-hero-modes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-
-      .nf-hero-canvas-wrap {
-        position: relative;
-        border-radius: 4px;
         overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: #050608;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
         cursor: pointer;
       }
 
-      #nf-hero-canvas {
-        display: block;
-        width: 100%;
-        aspect-ratio: 960 / 420;
-        background: #050608;
-      }
-
-      /* ── Top OLED Hardware Bezel ── */
-      .nf-bezel {
-        background: #040506;
-        border: 1px solid var(--hairline-hi);
-        border-radius: 4px;
-        padding: 6px;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      /* ── Full-bleed Landscape Stage ── */
+      .nf-stage {
+        position: relative;
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+        background: var(--bg);
       }
 
       #nf-screen {
-        display: block;
+        position: absolute;
+        inset: 0;
         width: 100%;
-        aspect-ratio: 2048 / 448;
-        background: #050607;
-        border-radius: 2px;
+        height: 100%;
+        display: block;
+        cursor: pointer;
       }
 
-      /* ── Live AI Status Strip ── */
-      .nf-ai-strip {
+      /* Chamfered square button primitive (matches apps/web main) */
+      .cut-btn {
+        --cut: 7px;
+        position: relative;
+        isolation: isolate;
+        appearance: none;
+        border: 0;
+        background: var(--line);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        padding: 7px 12px;
+        clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .cut-btn::before {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        z-index: -1;
+        background: var(--glass);
+        clip-path: polygon(
+          0 0,
+          calc(100% - var(--cut) + 0.4px) 0,
+          100% calc(var(--cut) - 0.4px),
+          100% 100%,
+          0 100%
+        );
+      }
+
+      .cut-btn:active {
+        transform: translateY(1px);
+      }
+
+      .cut-btn.solid {
+        background: var(--ink);
+        color: #090a0c;
+        font-weight: 700;
+      }
+
+      .cut-btn.solid::before {
+        display: none;
+      }
+
+      .cut-btn.on {
+        background: var(--ink);
+        color: #090a0c;
+      }
+
+      .cut-btn.on::before {
+        display: none;
+      }
+
+      .cut-btn.rec {
+        color: rgba(255, 107, 44, 0.78);
+      }
+
+      .cut-btn.rec.on {
+        background: var(--signal);
+        color: #fff;
+      }
+
+      .cut-btn.icon {
+        width: 32px;
+        height: 30px;
+        padding: 0;
+        font-size: 11px;
+      }
+
+      /* ── Floating Minimal Top HUD ── */
+      .hud-top {
+        position: absolute;
+        top: max(12px, env(safe-area-inset-top, 0px));
+        left: max(16px, env(safe-area-inset-left, 0px));
+        right: max(16px, env(safe-area-inset-right, 0px));
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 6px 10px;
-        padding: 7px 11px;
-        background: var(--chassis);
-        border: 1px solid var(--hairline);
-        border-radius: 3px;
+        gap: 10px;
+        z-index: 12;
+        pointer-events: none;
+      }
+
+      .hud-top > * {
+        pointer-events: auto;
+      }
+
+      .hud-brand {
+        --cut: 8px;
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 30px;
+        padding: 0 12px 0 10px;
+        background: var(--line);
+        clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+        min-width: 0;
+      }
+
+      .hud-brand::before {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        z-index: -1;
+        background: var(--glass);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        clip-path: polygon(
+          0 0,
+          calc(100% - var(--cut) + 0.4px) 0,
+          100% calc(var(--cut) - 0.4px),
+          100% 100%,
+          0 100%
+        );
+      }
+
+      .brand-sq {
+        width: 6px;
+        height: 6px;
+        background: var(--signal);
+        flex: none;
+      }
+
+      .brand-name {
+        font-family: var(--display);
         font-size: 11px;
-        letter-spacing: 0.06em;
-        min-height: 36px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        color: var(--ink);
+        flex: none;
       }
 
-      .nf-ai-strip.active {
-        border-color: var(--accent);
+      .brand-sep {
+        color: var(--faint);
+        font-family: var(--mono);
+        font-size: 10px;
       }
 
-      .nf-ai-strip.error {
-        border-color: var(--rec);
+      .brand-station {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 260px;
       }
 
-      .nf-ai-left {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-        flex: 1 1 auto;
-      }
-
-      .nf-ai-sub {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex: 1 1 100%;
-        min-width: 0;
-        padding-top: 2px;
-        border-top: 1px solid rgba(255, 255, 255, 0.05);
-      }
-
-      .nf-ai-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--phosphor);
-        flex-shrink: 0;
-      }
-
-      .nf-ai-strip.active .nf-ai-dot {
-        background: var(--accent);
-        animation: nf-pulse 0.9s ease-in-out infinite;
-      }
-
-      .nf-ai-strip.fallback .nf-ai-dot {
+      .hud-seek {
+        appearance: none;
+        border: 0;
         background: transparent;
-        border: 1.5px solid var(--accent);
-        border-radius: 0;
-        transform: rotate(45deg);
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 13px;
+        padding: 0 4px;
+        line-height: 1;
       }
 
-      .nf-ai-strip.error .nf-ai-dot {
-        background: var(--rec);
+      .hud-seek:active {
+        color: var(--ink);
       }
 
-      @keyframes nf-pulse {
-        0%,
-        100% {
-          opacity: 0.35;
-        }
-        50% {
-          opacity: 1;
-        }
+      .hud-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
 
-      .nf-ai-eq {
+      /* Minimal Model Status */
+      .hud-model {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 8px;
+        height: 30px;
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .hud-model.active {
+        color: var(--ink);
+      }
+
+      .model-dot {
+        width: 5px;
+        height: 5px;
+        background: var(--live);
+        flex: none;
+      }
+
+      .hud-model.fallback .model-dot {
+        background: rgba(242, 239, 233, 0.45);
+      }
+
+      .hud-model.error .model-dot {
+        background: var(--signal);
+      }
+
+      .hud-model.active .model-dot {
+        display: none;
+      }
+
+      .eq-bars {
         display: none;
         align-items: flex-end;
         gap: 2px;
-        height: 12px;
-        flex-shrink: 0;
+        height: 10px;
       }
 
-      .nf-ai-strip.active .nf-ai-eq {
-        display: flex;
+      .hud-model.active .eq-bars {
+        display: inline-flex;
       }
 
-      .nf-ai-eq span {
-        width: 2.5px;
+      .eq-bars i {
+        display: block;
+        width: 2px;
         height: 4px;
-        background: var(--accent);
-        animation: nf-eq 0.75s ease-in-out infinite;
+        background: var(--signal);
+        animation: nf-eq 0.7s ease-in-out infinite;
       }
 
-      .nf-ai-eq span:nth-child(2) {
-        animation-delay: 0.12s;
+      .eq-bars i:nth-child(2) {
+        animation-delay: 0.15s;
       }
-      .nf-ai-eq span:nth-child(3) {
-        animation-delay: 0.24s;
-      }
-      .nf-ai-eq span:nth-child(4) {
-        animation-delay: 0.36s;
-      }
-      .nf-ai-eq span:nth-child(5) {
-        animation-delay: 0.48s;
+      .eq-bars i:nth-child(3) {
+        animation-delay: 0.3s;
       }
 
       @keyframes nf-eq {
         0%,
         100% {
           height: 3px;
-          opacity: 0.5;
+          opacity: 0.45;
         }
         50% {
-          height: 12px;
+          height: 10px;
           opacity: 1;
         }
       }
 
-      .nf-ai-phase {
-        font-weight: 700;
-        color: var(--accent);
-        text-transform: uppercase;
-        white-space: nowrap;
+      .model-timer {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
       }
 
-      .nf-ai-strip.error .nf-ai-phase {
-        color: var(--rec);
-      }
-
-      .nf-ai-model {
-        color: var(--muted);
-        white-space: nowrap;
-        font-size: 10px;
-      }
-
-      .nf-ai-detail {
-        color: var(--text);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        min-width: 0;
-      }
-
-      .nf-ai-right {
+      /* ── Floating Minimal Bottom HUD ── */
+      .hud-bottom {
+        position: absolute;
+        bottom: max(12px, env(safe-area-inset-bottom, 0px));
+        left: max(16px, env(safe-area-inset-left, 0px));
+        right: max(16px, env(safe-area-inset-right, 0px));
         display: flex;
         align-items: center;
-        gap: 8px;
-        flex-shrink: 0;
+        justify-content: space-between;
+        gap: 14px;
+        z-index: 12;
+        pointer-events: none;
       }
 
-      .nf-ai-timer {
-        font-variant-numeric: tabular-nums;
-        font-weight: 700;
-        color: var(--accent);
-        min-width: 34px;
-        text-align: right;
+      .hud-bottom > * {
+        pointer-events: auto;
       }
 
-      .nf-gguf-btn {
+      .hud-modes {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .hud-modes::-webkit-scrollbar {
         display: none;
       }
 
-      .nf-gguf-btn.visible {
-        display: inline-flex;
+      .hud-mode-btn {
+        appearance: none;
+        border: 0;
+        border-bottom: 1px solid transparent;
+        background: transparent;
+        color: var(--faint);
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        padding: 4px 0;
+        white-space: nowrap;
+        flex: none;
+        transition: color 0.15s ease, border-color 0.15s ease;
       }
 
-      /* ── Cards & Layout ── */
-      .nf-card {
-        background: var(--chassis);
-        border: 1px solid var(--hairline);
-        border-radius: 3px;
-        padding: 9px 11px;
+      .hud-mode-btn.active {
+        color: var(--ink);
+        border-bottom-color: var(--signal);
+      }
+
+      .hud-prompt {
+        --cut: 8px;
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: min(300px, 42vw);
+        height: 32px;
+        padding: 0 4px 0 11px;
+        background: var(--line);
+        clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+        flex: none;
+      }
+
+      .hud-prompt::before {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        z-index: -1;
+        background: var(--glass);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        clip-path: polygon(
+          0 0,
+          calc(100% - var(--cut) + 0.4px) 0,
+          100% calc(var(--cut) - 0.4px),
+          100% 100%,
+          0 100%
+        );
+      }
+
+      .hud-prompt input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        outline: none;
+      }
+
+      .hud-prompt input::placeholder {
+        color: var(--faint);
+      }
+
+      .hud-send {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 13px;
+        width: 26px;
+        height: 26px;
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+      }
+
+      .hud-send:active {
+        color: var(--signal);
+      }
+
+      /* ── Slide-up Chamfered Synth Sheet (exact apps/web main aesthetic) ── */
+      .synth-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        background: rgba(5, 6, 7, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease;
+      }
+
+      .synth-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .synth {
+        position: absolute;
+        left: max(14px, env(safe-area-inset-left, 0px));
+        right: max(14px, env(safe-area-inset-right, 0px));
+        bottom: max(12px, env(safe-area-inset-bottom, 0px));
+        z-index: 24;
+        pointer-events: none;
+        visibility: hidden;
+        opacity: 0;
+        transform: translateY(18px);
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
+      }
+
+      .synth.open {
+        visibility: visible;
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+      }
+
+      .synth-sheet {
+        --sheet-cut: 18px;
+        position: relative;
+        isolation: isolate;
+        width: 100%;
+        max-height: calc(100dvh - 54px);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px 16px 12px;
+        background: rgba(242, 239, 233, 0.16);
+        clip-path: polygon(
+          0 0,
+          calc(100% - var(--sheet-cut)) 0,
+          100% var(--sheet-cut),
+          100% 100%,
+          0 100%
+        );
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+      }
+
+      .synth-sheet::before {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        z-index: -1;
+        background: var(--glass-strong);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        clip-path: polygon(
+          0 0,
+          calc(100% - var(--sheet-cut) + 0.4px) 0,
+          100% calc(var(--sheet-cut) - 0.4px),
+          100% 100%,
+          0 100%
+        );
+      }
+
+      .synth-sheet::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        clip-path: polygon(0 0, 100% 0, 100% 100%);
+        transform: translate(-5px, 5px);
+      }
+
+      .synth-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex: none;
+      }
+
+      .synth-station {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .synth-freq {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .synth-freq strong {
+        font-family: var(--display);
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--ink);
+        line-height: 1;
+      }
+
+      .synth-freq span {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .synth-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) auto minmax(0, 0.85fr);
+        gap: 16px;
+        align-items: stretch;
+        min-height: 0;
+      }
+
+      /* Left: Families + Genre Pills */
+      .synth-col-genres {
         display: flex;
         flex-direction: column;
         gap: 8px;
+        min-width: 0;
       }
 
-      .nf-card-head {
+      .synth-families {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 10px;
-        letter-spacing: 0.14em;
-        color: var(--muted);
-        text-transform: uppercase;
+        gap: 10px;
+        overflow-x: auto;
+        scrollbar-width: none;
       }
 
-      .nf-card-meta {
-        color: var(--accent);
+      .synth-families::-webkit-scrollbar {
+        display: none;
+      }
+
+      .synth-families button,
+      .synth-modes button {
+        appearance: none;
+        border: 0;
+        border-bottom: 1px solid transparent;
+        background: transparent;
+        color: var(--faint);
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        padding: 3px 0 4px;
+        white-space: nowrap;
+      }
+
+      .synth-families button.on,
+      .synth-modes button.on {
+        color: var(--ink);
+        border-bottom-color: var(--ink);
+      }
+
+      .synth-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        max-height: 118px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+      }
+
+      .genre-btn {
+        --cut: 6px;
+        font-size: 10px;
+        letter-spacing: 0.04em;
+        text-transform: none;
+        padding: 5px 11px 5px 8px;
+      }
+
+      .genre-btn.hidden {
+        display: none;
+      }
+
+      /* Center: 7 Monochrome Vertical Faders */
+      .synth-faders {
+        display: flex;
+        gap: 7px;
+        padding: 0 14px;
+        border-left: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+        align-items: center;
+      }
+
+      .fader {
+        display: grid;
+        justify-items: center;
+        gap: 5px;
+        width: 28px;
+      }
+
+      .fader output {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ink);
         font-variant-numeric: tabular-nums;
       }
 
-      /* ── Display Options Row ── */
-      .nf-display-row {
+      .fader span {
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.12em;
+        color: var(--faint);
+      }
+
+      .fader input[type='range'] {
+        writing-mode: vertical-lr;
+        direction: rtl;
+        width: 24px;
+        height: 98px;
+        margin: 0;
+        appearance: none;
+        -webkit-appearance: none;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .fader input[type='range']::-webkit-slider-runnable-track {
+        width: 2px;
+        background: linear-gradient(to top, var(--ink), rgba(255, 255, 255, 0.12));
+      }
+
+      .fader input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 7px;
+        margin-left: -7px;
+        border-radius: 0;
+        background: var(--ink);
+        clip-path: polygon(0 0, calc(100% - 3px) 0, 100% 3px, 100% 100%, 0 100%);
+      }
+
+      /* Right: Screen Modes + Chamfered Swatches */
+      .synth-screen {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .synth-modes {
         display: flex;
         flex-wrap: wrap;
+        gap: 3px 10px;
+      }
+
+      .synth-swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .swatch-btn {
+        width: 17px;
+        height: 17px;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
+        opacity: 0.55;
+        transition: opacity 0.15s ease, transform 0.15s ease;
+      }
+
+      .swatch-btn.on {
+        opacity: 1;
+        outline: 1px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      /* Sheet Footer: Quick Mood Chips */
+      .synth-foot {
+        display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
       }
 
-      .nf-group {
+      .mood-chips {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: 4px;
+        gap: 6px;
       }
 
-      .nf-sep {
-        width: 1px;
-        height: 22px;
-        background: var(--hairline);
-        margin: 0 2px;
-      }
-
-      .nf-btn {
+      .mood-chip {
         appearance: none;
-        border: 1px solid var(--hairline);
-        background: var(--panel);
-        color: var(--text);
-        font-family: var(--mono);
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        padding: 6px 9px;
-        border-radius: 2px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        transition: border-color 0.1s, background 0.1s, color 0.1s;
-      }
-
-      .nf-btn:hover {
-        border-color: var(--hairline-hi);
-      }
-
-      .nf-btn:active {
-        transform: translateY(1px);
-      }
-
-      .nf-btn.active {
-        background: var(--accent);
-        color: #090a0c;
-        border-color: var(--accent);
-        font-weight: 700;
-      }
-
-      .nf-btn.rec.active {
-        background: var(--rec);
-        color: #fff;
-        border-color: var(--rec);
-      }
-
-      .nf-swatch-btn {
-        appearance: none;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 2px;
-        border: 1px solid var(--hairline);
-        background: var(--panel);
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .nf-swatch-btn .dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 1px;
-      }
-
-      .nf-swatch-btn.active {
-        border-color: var(--text);
-        box-shadow: inset 0 0 0 1px var(--bg);
-      }
-
-      /* ── Genre Selector ── */
-      .nf-family-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-
-      .nf-family-btn {
-        appearance: none;
-        border: 1px solid var(--hairline);
+        border: 0;
         background: transparent;
         color: var(--muted);
         font-family: var(--mono);
         font-size: 10px;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        padding: 4px 8px;
-        border-radius: 2px;
-        cursor: pointer;
+        letter-spacing: 0.06em;
+        padding: 3px 6px;
       }
 
-      .nf-family-btn.active {
-        border-color: var(--accent);
-        color: var(--accent);
-        background: var(--accent-soft);
-        font-weight: 700;
+      .mood-chip:active {
+        color: var(--signal);
       }
 
-      .nf-genre-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-        gap: 5px;
-      }
-
-      .nf-genre-pill {
-        appearance: none;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
-        padding: 6px 8px;
-        border-radius: 2px;
-        border: 1px solid var(--hairline);
-        background: var(--panel);
-        color: var(--text);
-        cursor: pointer;
+      .sheet-hint {
         font-family: var(--mono);
-        text-align: left;
-      }
-
-      .nf-genre-pill:hover {
-        border-color: var(--hairline-hi);
-      }
-
-      .nf-genre-pill .meta {
         font-size: 9px;
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .nf-genre-pill .name {
-        font-size: 11px;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        width: 100%;
-      }
-
-      .nf-genre-pill.active {
-        border-color: var(--accent);
-        background: var(--accent-soft);
-      }
-
-      .nf-genre-pill.active .meta,
-      .nf-genre-pill.active .name {
-        color: var(--accent);
-      }
-
-      .nf-genre-pill.hidden {
-        display: none;
-      }
-
-      /* ── Two-Column Bottom Section ── */
-      .nf-two-col {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 8px;
-      }
-
-      @media (min-width: 860px) {
-        .nf-two-col {
-          grid-template-columns: 1.35fr 1fr;
-        }
-      }
-
-      /* ── DSP Macro Rack (7 sliders) ── */
-      .nf-macros {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 6px;
-      }
-
-      @media (min-width: 560px) {
-        .nf-macros {
-          grid-template-columns: repeat(4, 1fr);
-        }
-      }
-
-      .nf-slider-box {
-        background: var(--panel);
-        border: 1px solid var(--hairline);
-        border-radius: 2px;
-        padding: 7px 8px;
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
-
-      .nf-slider-label {
-        display: flex;
-        justify-content: space-between;
-        font-size: 10px;
-        letter-spacing: 0.1em;
-        color: var(--muted);
+        letter-spacing: 0.12em;
         text-transform: uppercase;
-      }
-
-      .nf-slider-label .val {
-        color: var(--text);
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .nf-slider-box input[type='range'] {
-        width: 100%;
-        margin: 0;
-        accent-color: var(--accent);
-        cursor: pointer;
-      }
-
-      /* ── Survivor Field Log / AI DJ Prompt ── */
-      .nf-prompt-form {
-        display: flex;
-        gap: 6px;
-      }
-
-      .nf-prompt-input {
-        flex: 1;
-        min-width: 0;
-        background: #090b0e;
-        border: 1px solid var(--hairline);
-        border-radius: 2px;
-        color: var(--text);
-        font-family: var(--mono);
-        font-size: 11px;
-        padding: 8px 10px;
-        outline: none;
-      }
-
-      .nf-prompt-input:focus {
-        border-color: var(--accent);
-      }
-
-      .nf-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-      }
-
-      .nf-chip {
-        appearance: none;
-        background: var(--panel);
-        border: 1px solid var(--hairline);
-        color: var(--muted);
-        border-radius: 2px;
-        padding: 4px 8px;
-        font-family: var(--mono);
-        font-size: 10px;
-        letter-spacing: 0.04em;
-        cursor: pointer;
-      }
-
-      .nf-chip:hover {
-        border-color: var(--accent);
-        color: var(--accent);
+        color: var(--faint);
       }
     </style>
-    <script type="module" crossorigin src="./assets/faceplate-dc4wsL-5.js"></script>
+    <script type="module" crossorigin src="./assets/faceplate-CAf7EnhG.js"></script>
   </head>
   <body>
-    <main class="nf-shell">
-      <!-- Hero NF-01 Audio-Reactive Hardware Visual Stage (inspired by 3D Web App) -->
-      <section class="nf-hero-stage">
-        <div class="nf-hero-bar">
-          <span class="nf-hero-title">NF-01 VISUAL STAGE // TAP TO CYCLE</span>
-          <div class="nf-hero-modes" id="hero-mode-buttons" aria-label="Hero visual modes"></div>
-        </div>
-        <div class="nf-hero-canvas-wrap" id="hero-canvas-wrap" title="Tap to switch visual mode">
-          <canvas id="nf-hero-canvas" width="960" height="420"></canvas>
-        </div>
-      </section>
+    <main class="nf-stage">
+      <!-- Full-bleed Landscape Visualization (Mono Deck default, tap to cycle) -->
+      <canvas id="nf-screen"></canvas>
 
-      <!-- Top Hardware OLED Bezel -->
-      <section class="nf-bezel">
-        <canvas id="nf-screen" width="2048" height="448"></canvas>
-      </section>
+      <!-- Floating Minimal Top HUD -->
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="brand-sq" aria-hidden="true"></span>
+          <span class="brand-name">NF-01</span>
+          <span class="brand-sep">·</span>
+          <button class="hud-seek" id="hud-prev" type="button" aria-label="Previous station">‹</button>
+          <span class="brand-station" id="hud-station">94.2 · BUNKER 04 // BERLIN DUST</span>
+          <button class="hud-seek" id="hud-next" type="button" aria-label="Next station">›</button>
+        </div>
 
-      <!-- Live AI Status Strip -->
-      <section class="nf-ai-strip" id="nf-ai-strip" aria-live="polite">
-        <div class="nf-ai-left">
-          <span class="nf-ai-dot" id="nf-ai-dot"></span>
-          <span class="nf-ai-eq" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span>
-          </span>
-          <span class="nf-ai-phase" id="nf-ai-phase">OFFLINE BRAIN</span>
-        </div>
-        <div class="nf-ai-right">
-          <span class="nf-ai-timer" id="nf-ai-timer"></span>
-          <button class="nf-btn nf-gguf-btn" id="btn-load-gguf" type="button">LOAD .GGUF</button>
-        </div>
-        <div class="nf-ai-sub">
-          <span class="nf-ai-model" id="nf-ai-model">radio-director</span>
-          <span class="nf-ai-detail" id="nf-ai-detail">Standby — ready for transmission</span>
-        </div>
-      </section>
+        <div class="hud-right">
+          <button class="hud-model" id="nf-model-pill" type="button" title="On-device SLM status" aria-live="polite">
+            <span class="model-dot" aria-hidden="true"></span>
+            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="nf-ai-phase">OFFLINE</span>
+            <span class="model-timer" id="nf-ai-timer"></span>
+          </button>
 
-      <!-- Display Options Row: 5 Modes + 6 Palettes + Transport -->
-      <section class="nf-card">
-        <div class="nf-display-row">
-          <div class="nf-group" id="layout-buttons" aria-label="Visual modes"></div>
-          <div class="nf-group" id="palette-swatches" aria-label="OLED palettes"></div>
-          <div class="nf-group" aria-label="Transport controls">
-            <button class="nf-btn" id="btn-seek-prev" type="button">◀ PREV</button>
-            <button class="nf-btn active" id="btn-play" type="button">▶ PLAY</button>
-            <button class="nf-btn" id="btn-stop" type="button">■ STOP</button>
-            <button class="nf-btn rec" id="btn-rec" type="button">● REC</button>
-            <button class="nf-btn" id="btn-seek-next" type="button">NEXT ▶</button>
-          </div>
+          <button class="cut-btn icon on" id="btn-play" type="button" title="Play / Pause" aria-label="Play / Pause">
+            ❚❚
+          </button>
+          <button class="cut-btn icon rec" id="btn-rec" type="button" title="Record" aria-label="Record">
+            ●
+          </button>
+          <button class="cut-btn solid" id="btn-synth" type="button" aria-expanded="false">
+            SYNTH
+          </button>
         </div>
-      </section>
+      </header>
 
-      <!-- Survivor Field Log / AI DJ Director (visible immediately above fold) -->
-      <section class="nf-card">
-        <div class="nf-card-head">
-          <span>SURVIVOR FIELD LOG // AI DJ DIRECTOR</span>
-          <span>OFFLINE SLM</span>
-        </div>
-        <form class="nf-prompt-form" id="prompt-form">
+      <!-- Floating Minimal Bottom HUD -->
+      <footer class="hud-bottom">
+        <div class="hud-modes" id="hud-modes" aria-label="Minimal visualizers"></div>
+
+        <form class="hud-prompt" id="prompt-form">
           <input
-            class="nf-prompt-input"
             id="prompt-input"
             type="text"
-            placeholder="Transmit field log or mood (e.g. salty green)…"
+            placeholder="A mood, a scene, a tempo…"
             autocomplete="off"
           />
-          <button class="nf-btn active" type="submit">TRANSMIT</button>
+          <button class="hud-send" type="submit" aria-label="Transmit">↵</button>
         </form>
-        <div class="nf-chips" id="mood-chips"></div>
-      </section>
+      </footer>
 
-      <!-- 28-Genre Selector (compact scrollable) + DSP Macro Rack -->
-      <section class="nf-two-col">
-        <div class="nf-card">
-          <div class="nf-card-head">
-            <span>GENRE SELECTOR // 28-CHANNEL BAND</span>
-            <span class="nf-card-meta" id="active-station-meta">94.2 MHz · BERLIN TECHNO</span>
+      <!-- Slide-up Chamfered Synth Overlay (hidden by default) -->
+      <div class="synth-backdrop" id="synth-backdrop"></div>
+      <section class="synth" id="synth-overlay" aria-label="Synth controls" aria-hidden="true" inert>
+        <div class="synth-sheet">
+          <div class="synth-head">
+            <div class="synth-station">
+              <button class="cut-btn icon" id="sheet-prev" type="button" aria-label="Previous station">‹</button>
+              <div class="synth-freq">
+                <strong id="station-freq">94.2</strong>
+                <span id="station-sub">BUNKER 04 // BERLIN DUST · 134 · F MINOR</span>
+              </div>
+              <button class="cut-btn icon" id="sheet-next" type="button" aria-label="Next station">›</button>
+            </div>
+            <button class="cut-btn" id="btn-synth-close" type="button">CLOSE</button>
           </div>
-          <div class="nf-family-bar" id="family-bar"></div>
-          <div class="nf-genre-grid" id="genre-grid" style="max-height: 210px; overflow-y: auto; padding-right: 2px;"></div>
-        </div>
 
-        <div class="nf-card">
-          <div class="nf-card-head">
-            <span>DSP MACRO RACK</span>
-            <span>REAL-TIME ENGINE</span>
+          <div class="synth-body">
+            <div class="synth-col-genres">
+              <div class="synth-families" id="family-bar"></div>
+              <div class="synth-pills" id="genre-grid"></div>
+            </div>
+
+            <div class="synth-faders">
+              <label class="fader">
+                <output id="val-energy">62</output>
+                <input id="slider-energy" type="range" min="0" max="1" step="0.01" value="0.62" />
+                <span>NRG</span>
+              </label>
+              <label class="fader">
+                <output id="val-radio_static">8</output>
+                <input id="slider-radio_static" type="range" min="0" max="1" step="0.01" value="0.08" />
+                <span>STA</span>
+              </label>
+              <label class="fader">
+                <output id="val-tape_wear">22</output>
+                <input id="slider-tape_wear" type="range" min="0" max="1" step="0.01" value="0.22" />
+                <span>TPE</span>
+              </label>
+              <label class="fader">
+                <output id="val-rain">32</output>
+                <input id="slider-rain" type="range" min="0" max="1" step="0.01" value="0.32" />
+                <span>RAI</span>
+              </label>
+              <label class="fader">
+                <output id="val-reverb">34</output>
+                <input id="slider-reverb" type="range" min="0" max="1" step="0.01" value="0.34" />
+                <span>REV</span>
+              </label>
+              <label class="fader">
+                <output id="val-delay">32</output>
+                <input id="slider-delay" type="range" min="0" max="1" step="0.01" value="0.32" />
+                <span>DLY</span>
+              </label>
+              <label class="fader">
+                <output id="val-cutoff">3.6k</output>
+                <input id="slider-cutoff" type="range" min="0" max="1" step="0.01" value="0.68" />
+                <span>CUT</span>
+              </label>
+            </div>
+
+            <div class="synth-screen">
+              <div class="synth-modes" id="layout-buttons"></div>
+              <div class="synth-swatches" id="palette-swatches"></div>
+            </div>
           </div>
-          <div class="nf-macros">
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>ENERGY</span><span class="val" id="val-energy">62%</span></span>
-              <input id="slider-energy" type="range" min="0" max="1" step="0.01" value="0.62" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>STATIC</span><span class="val" id="val-radio_static">8%</span></span>
-              <input id="slider-radio_static" type="range" min="0" max="1" step="0.01" value="0.08" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>TAPE</span><span class="val" id="val-tape_wear">22%</span></span>
-              <input id="slider-tape_wear" type="range" min="0" max="1" step="0.01" value="0.22" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>RAIN</span><span class="val" id="val-rain">32%</span></span>
-              <input id="slider-rain" type="range" min="0" max="1" step="0.01" value="0.32" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>REVERB</span><span class="val" id="val-reverb">34%</span></span>
-              <input id="slider-reverb" type="range" min="0" max="1" step="0.01" value="0.34" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>DELAY</span><span class="val" id="val-delay">32%</span></span>
-              <input id="slider-delay" type="range" min="0" max="1" step="0.01" value="0.32" />
-            </label>
-            <label class="nf-slider-box">
-              <span class="nf-slider-label"><span>CUTOFF</span><span class="val" id="val-cutoff">68%</span></span>
-              <input id="slider-cutoff" type="range" min="0" max="1" step="0.01" value="0.68" />
-            </label>
+
+          <div class="synth-foot">
+            <div class="mood-chips" id="mood-chips"></div>
+            <span class="sheet-hint">TAP SCREEN TO CYCLE LOOK</span>
           </div>
         </div>
       </section>

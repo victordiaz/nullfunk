@@ -1,20 +1,15 @@
 import {
-  drawHeroVisual,
-  HERO_H,
-  HERO_VISUAL_MODES,
-  HERO_W,
-  type HeroVisualMode,
-} from './heroVisuals';
-import {
-  drawScreen,
+  drawScreen32,
+  GENRE_BPM,
   LAYOUT_NAMES,
   LIVE_GENRES,
   loadScreenFont,
+  MINIMAL_LAYOUT_NAMES,
   PALETTE_NAMES,
   PALETTES,
   radio,
-  SCREEN_H,
-  SCREEN_W,
+  SCREEN32_H,
+  SCREEN32_W,
   setTransportState,
   type GenreFamily,
   type LayoutName,
@@ -25,6 +20,7 @@ import {
   type RadioSnapshot,
   type WorldState,
 } from './index';
+import { MINIMAL_LAYOUTS } from './minimal';
 
 /** Optional `@JavascriptInterface` injected by Android WebView (`apps/android`). */
 interface NullfunkAndroidBridge {
@@ -33,6 +29,7 @@ interface NullfunkAndroidBridge {
   getModelState?: () => string;
   getModelStatus?: () => string;
   pickModel?: () => void;
+  isPlaying?: () => boolean;
   setPlaying?: (playing: boolean) => void;
   setRecording?: (recording: boolean) => void;
   setMacro?: (name: string, value: number) => void;
@@ -50,13 +47,13 @@ declare global {
 const MOOD_CHIPS = ['salty green', 'spicy berlin', '3 AM ash rain', 'velvet rust'] as const;
 const FAMILIES: ReadonlyArray<'All' | GenreFamily> = [
   'All',
-  'Ambient',
-  'Classical',
-  'Groove',
   'Club',
+  'Groove',
+  'Ambient',
+  'Bass',
   'Synth',
   'Guitar',
-  'Bass',
+  'Classical',
 ];
 
 type RackMacro = 'energy' | 'radio_static' | 'tape_wear' | 'rain' | 'reverb' | 'delay' | 'cutoff';
@@ -71,67 +68,41 @@ const RACK_MACROS: readonly RackMacro[] = [
 ];
 
 const ACTIVE_PHASES = new Set<ModelPhase>(['loading', 'thinking', 'generating', 'applying']);
+const isMinimalLayout = (name: LayoutName): name is keyof typeof MINIMAL_LAYOUTS =>
+  name in MINIMAL_LAYOUTS;
 
 const canvas = document.getElementById('nf-screen') as HTMLCanvasElement;
-canvas.width = SCREEN_W;
-canvas.height = SCREEN_H;
 const ctx = canvas.getContext('2d')!;
+const legacyOffscreen = document.createElement('canvas');
+legacyOffscreen.width = SCREEN32_W;
+legacyOffscreen.height = SCREEN32_H;
+const legacyCtx = legacyOffscreen.getContext('2d')!;
 
-const heroCanvas = document.getElementById('nf-hero-canvas') as HTMLCanvasElement | null;
-if (heroCanvas) {
-  heroCanvas.width = HERO_W;
-  heroCanvas.height = HERO_H;
-}
-const heroCtx = heroCanvas?.getContext('2d') ?? null;
-const heroModeButtonsEl = document.getElementById('hero-mode-buttons') as HTMLElement | null;
-const heroWrapEl = document.getElementById('hero-canvas-wrap') as HTMLElement | null;
-let activeHeroMode: HeroVisualMode = 'chassis';
-const heroModeButtons = new Map<HeroVisualMode, HTMLButtonElement>();
-
-function setHeroMode(mode: HeroVisualMode) {
-  activeHeroMode = mode;
-  heroModeButtons.forEach((btn, id) => {
-    btn.classList.toggle('active', id === mode);
-  });
-}
-
-if (heroModeButtonsEl) {
-  for (const m of HERO_VISUAL_MODES) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `nf-btn${m.id === activeHeroMode ? ' active' : ''}`;
-    btn.textContent = m.label;
-    btn.addEventListener('click', () => setHeroMode(m.id));
-    heroModeButtonsEl.appendChild(btn);
-    heroModeButtons.set(m.id, btn);
-  }
-}
-
-heroWrapEl?.addEventListener('click', () => {
-  const idx = HERO_VISUAL_MODES.findIndex((m) => m.id === activeHeroMode);
-  const next = HERO_VISUAL_MODES[(idx + 1) % HERO_VISUAL_MODES.length].id;
-  setHeroMode(next);
-});
-
-const aiStripEl = document.getElementById('nf-ai-strip') as HTMLElement;
+const hudStationEl = document.getElementById('hud-station') as HTMLElement;
+const hudModesEl = document.getElementById('hud-modes') as HTMLElement;
+const modelPillEl = document.getElementById('nf-model-pill') as HTMLButtonElement;
 const aiPhaseEl = document.getElementById('nf-ai-phase') as HTMLElement;
-const aiModelEl = document.getElementById('nf-ai-model') as HTMLElement;
-const aiDetailEl = document.getElementById('nf-ai-detail') as HTMLElement;
 const aiTimerEl = document.getElementById('nf-ai-timer') as HTMLElement;
-const btnLoadGguf = document.getElementById('btn-load-gguf') as HTMLButtonElement;
 
-const stationMetaEl = document.getElementById('active-station-meta') as HTMLElement;
+const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
+const btnRec = document.getElementById('btn-rec') as HTMLButtonElement;
+const btnSynth = document.getElementById('btn-synth') as HTMLButtonElement;
+const btnSynthClose = document.getElementById('btn-synth-close') as HTMLButtonElement;
+const synthBackdrop = document.getElementById('synth-backdrop') as HTMLElement;
+const synthOverlay = document.getElementById('synth-overlay') as HTMLElement;
+
+const hudPrev = document.getElementById('hud-prev') as HTMLButtonElement;
+const hudNext = document.getElementById('hud-next') as HTMLButtonElement;
+const sheetPrev = document.getElementById('sheet-prev') as HTMLButtonElement;
+const sheetNext = document.getElementById('sheet-next') as HTMLButtonElement;
+
+const stationFreqEl = document.getElementById('station-freq') as HTMLElement;
+const stationSubEl = document.getElementById('station-sub') as HTMLElement;
 const layoutButtonsEl = document.getElementById('layout-buttons') as HTMLElement;
 const paletteSwatchesEl = document.getElementById('palette-swatches') as HTMLElement;
 const familyBarEl = document.getElementById('family-bar') as HTMLElement;
 const genreGridEl = document.getElementById('genre-grid') as HTMLElement;
 const moodChipsEl = document.getElementById('mood-chips') as HTMLElement;
-
-const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
-const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
-const btnRec = document.getElementById('btn-rec') as HTMLButtonElement;
-const btnSeekPrev = document.getElementById('btn-seek-prev') as HTMLButtonElement;
-const btnSeekNext = document.getElementById('btn-seek-next') as HTMLButtonElement;
 
 const promptForm = document.getElementById('prompt-form') as HTMLFormElement;
 const promptInput = document.getElementById('prompt-input') as HTMLInputElement;
@@ -146,11 +117,40 @@ const sliders = Object.fromEntries(
   ]),
 ) as Record<RackMacro, { input: HTMLInputElement; val: HTMLElement }>;
 
-let activeLayout: LayoutName = radio.getLayout();
-let activePalette: PaletteName = radio.getPalette();
+// Default to the updated Mono Deck + Signal palette from main
+let activeLayout: LayoutName = 'Mono Deck';
+let activePalette: PaletteName = 'Signal';
 let activeFamily: 'All' | GenreFamily = 'All';
+let synthOpen = false;
 
 const android = typeof window !== 'undefined' ? window.NullfunkAndroid : undefined;
+
+// ── Responsive Full-Bleed Landscape Canvas Sizing ──────────────────────────
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(320, Math.round(window.innerWidth * dpr));
+  const h = Math.max(200, Math.round(window.innerHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ── Synth Sheet Toggle ─────────────────────────────────────────────────────
+function setSynthOpen(open: boolean) {
+  synthOpen = open;
+  synthOverlay.classList.toggle('open', open);
+  synthBackdrop.classList.toggle('open', open);
+  synthOverlay.inert = !open;
+  synthOverlay.setAttribute('aria-hidden', String(!open));
+  btnSynth.setAttribute('aria-expanded', String(open));
+}
+
+btnSynth.addEventListener('click', () => setSynthOpen(!synthOpen));
+btnSynthClose.addEventListener('click', () => setSynthOpen(false));
+synthBackdrop.addEventListener('click', () => setSynthOpen(false));
 
 // ── Android WebView bridge wiring ──────────────────────────────────────────
 function pollLegacyModelStatus() {
@@ -161,28 +161,28 @@ function pollLegacyModelStatus() {
     if (upper.includes('LOAD')) {
       radio.setModelActivity({
         phase: 'loading',
-        backend: 'ON-DEVICE 0.8B',
-        modelName: 'Qwen3.5-0.8B Q4_K_M',
+        backend: 'ON-DEVICE',
+        modelName: 'Qwen3-0.6B v3 Q4',
         detail: raw,
       });
     } else if (upper.includes('THINK') || upper.includes('GEN')) {
       radio.setModelActivity({
         phase: 'thinking',
-        backend: 'ON-DEVICE 0.8B',
-        modelName: 'Qwen3.5-0.8B Q4_K_M',
+        backend: 'ON-DEVICE',
+        modelName: 'Qwen3-0.6B v3 Q4',
         detail: raw,
       });
-    } else if (upper.includes('0.8B') || upper.includes('READY')) {
+    } else if (upper.includes('0.6B') || upper.includes('0.8B') || upper.includes('READY')) {
       radio.setModelActivity({
         phase: 'ready',
-        backend: 'ON-DEVICE 0.8B',
-        modelName: 'Qwen3.5-0.8B Q4_K_M',
+        backend: 'ON-DEVICE',
+        modelName: 'Qwen3-0.6B v3 Q4',
         detail: raw || 'On-device SLM ready',
       });
     } else if (raw) {
       radio.setModelActivity({
         phase: 'fallback',
-        backend: 'OFFLINE BRAIN',
+        backend: 'OFFLINE',
         modelName: 'radio-director',
         detail: raw,
       });
@@ -193,9 +193,17 @@ function pollLegacyModelStatus() {
 }
 
 if (android) {
+  if (typeof android.isPlaying === 'function') {
+    try {
+      setTransportState({ ...radio.transport, playing: Boolean(android.isPlaying()) });
+    } catch {
+      // Ignore bridge errors
+    }
+  }
+
   if (typeof android.pickModel === 'function') {
-    btnLoadGguf.classList.add('visible');
-    btnLoadGguf.addEventListener('click', () => {
+    modelPillEl.title = 'Tap to load local .gguf model';
+    modelPillEl.addEventListener('click', () => {
       try {
         android.pickModel?.();
       } catch {
@@ -224,7 +232,6 @@ if (android) {
     }
   };
 
-  // Poll native engine snapshot, WorldState, and ModelActivity at ~30 FPS
   window.setInterval(() => {
     try {
       const snapJson = android.nativeGetSnapshot?.();
@@ -238,6 +245,13 @@ if (android) {
       if (worldJson) {
         const w = JSON.parse(worldJson) as Partial<WorldState> & { day_count?: number };
         if (w) radio.setWorldState(w);
+      }
+      if (typeof android.isPlaying === 'function') {
+        const nativePlaying = Boolean(android.isPlaying());
+        if (radio.transport.playing !== nativePlaying) {
+          setTransportState({ ...radio.transport, playing: nativePlaying });
+          syncControls();
+        }
       }
       if (typeof android.getModelState === 'function') {
         const modelJson = android.getModelState();
@@ -259,42 +273,58 @@ if (android) {
   }
 }
 
-// ── Build Display Mode Buttons (5 real modes) ──────────────────────────────
+// ── Tap canvas to cycle minimal layouts ────────────────────────────────────
+canvas.addEventListener('click', () => {
+  const idx = MINIMAL_LAYOUT_NAMES.indexOf(activeLayout as (typeof MINIMAL_LAYOUT_NAMES)[number]);
+  const next = MINIMAL_LAYOUT_NAMES[(idx + 1) % MINIMAL_LAYOUT_NAMES.length];
+  setLayout(next);
+});
+
+// ── Bottom HUD minimal mode bar ────────────────────────────────────────────
+const hudModeButtons = new Map<LayoutName, HTMLButtonElement>();
+for (const name of MINIMAL_LAYOUT_NAMES) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `hud-mode-btn${name === activeLayout ? ' active' : ''}`;
+  btn.textContent = name.replace(/^Mono\s+/i, '');
+  btn.addEventListener('click', () => setLayout(name));
+  hudModeButtons.set(name, btn);
+  hudModesEl.appendChild(btn);
+}
+
+// ── Synth Sheet Mode Buttons (minimal + legacy) ────────────────────────────
 const layoutButtons = new Map<LayoutName, HTMLButtonElement>();
 for (const name of LAYOUT_NAMES) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `nf-btn${name === activeLayout ? ' active' : ''}`;
+  btn.className = name === activeLayout ? 'on' : '';
   btn.textContent = name;
   btn.addEventListener('click', () => setLayout(name));
   layoutButtons.set(name, btn);
   layoutButtonsEl.appendChild(btn);
 }
 
-// ── Build 6 Palette Swatches ───────────────────────────────────────────────
+// ── Chamfered Accent Swatches ──────────────────────────────────────────────
 const paletteSwatches = new Map<PaletteName, HTMLButtonElement>();
 for (const name of PALETTE_NAMES) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `nf-swatch-btn${name === activePalette ? ' active' : ''}`;
+  btn.className = `swatch-btn${name === activePalette ? ' on' : ''}`;
   btn.title = name;
   btn.setAttribute('aria-label', name);
-  const dot = document.createElement('span');
-  dot.className = 'dot';
-  dot.style.background = PALETTES[name].main;
-  btn.appendChild(dot);
+  btn.style.background = PALETTES[name].main;
   btn.addEventListener('click', () => setPalette(name));
   paletteSwatches.set(name, btn);
   paletteSwatchesEl.appendChild(btn);
 }
 
-// ── Build Genre Family Filter + 28-Genre Grid ──────────────────────────────
+// ── Genre Family Filter + Chamfered Genre Pills ────────────────────────────
 const familyButtons = new Map<'All' | GenreFamily, HTMLButtonElement>();
 for (const fam of FAMILIES) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `nf-family-btn${fam === activeFamily ? ' active' : ''}`;
-  btn.textContent = fam.toUpperCase();
+  btn.className = fam === activeFamily ? 'on' : '';
+  btn.textContent = fam;
   btn.addEventListener('click', () => setFamilyFilter(fam));
   familyButtons.set(fam, btn);
   familyBarEl.appendChild(btn);
@@ -304,14 +334,8 @@ const genreButtons = new Map<string, { btn: HTMLButtonElement; family: GenreFami
 for (const g of LIVE_GENRES) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'nf-genre-pill';
-  const metaSpan = document.createElement('span');
-  metaSpan.className = 'meta';
-  metaSpan.textContent = `${g.frequencyMhz.toFixed(1)} MHz · ${g.defaultBpm} BPM`;
-  const nameSpan = document.createElement('span');
-  nameSpan.className = 'name';
-  nameSpan.textContent = g.displayName;
-  btn.append(metaSpan, nameSpan);
+  btn.className = 'cut-btn genre-btn';
+  btn.textContent = g.displayName;
   btn.addEventListener('click', () => {
     radio.selectGenre(g.slug);
     syncControls();
@@ -320,29 +344,28 @@ for (const g of LIVE_GENRES) {
   genreGridEl.appendChild(btn);
 }
 
-// ── Build Mood Chips ───────────────────────────────────────────────────────
+// ── Mood Chips + Prompt Submission ─────────────────────────────────────────
 let mockPromptTimer: number | undefined;
 function submitFieldLog(text: string) {
   const clean = text.trim();
   if (!clean) return;
   radio.directPrompt(clean);
 
-  // In standalone mock preview (no Android bridge), demonstrate live thinking state
   if (!android) {
     if (mockPromptTimer !== undefined) window.clearTimeout(mockPromptTimer);
     const startedAtMs = Date.now();
     radio.setModelActivity({
       phase: 'thinking',
-      backend: 'LOCAL 0.8B',
-      modelName: 'Qwen3.5-0.8B Q4_K_M',
+      backend: 'LOCAL 0.6B',
+      modelName: 'Qwen3-0.6B v3 Q4_K_M',
       detail: `Thinking: "${clean}"…`,
       startedAtMs,
     });
     mockPromptTimer = window.setTimeout(() => {
       radio.setModelActivity({
         phase: 'ready',
-        backend: 'LOCAL 0.8B',
-        modelName: 'Qwen3.5-0.8B Q4_K_M',
+        backend: 'LOCAL 0.6B',
+        modelName: 'Qwen3-0.6B v3 Q4_K_M',
         detail: `Directive applied for "${clean}"`,
         lastLatencyMs: Date.now() - startedAtMs,
       });
@@ -353,11 +376,12 @@ function submitFieldLog(text: string) {
 for (const chip of MOOD_CHIPS) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'nf-chip';
+  btn.className = 'mood-chip';
   btn.textContent = chip;
   btn.addEventListener('click', () => {
     promptInput.value = chip;
     submitFieldLog(chip);
+    setSynthOpen(false);
   });
   moodChipsEl.appendChild(btn);
 }
@@ -366,52 +390,60 @@ for (const chip of MOOD_CHIPS) {
 function setLayout(name: LayoutName) {
   activeLayout = name;
   radio.setLayout(name);
-  layoutButtons.forEach((btn, k) => btn.classList.toggle('active', k === name));
+  hudModeButtons.forEach((btn, k) => btn.classList.toggle('active', k === name));
+  layoutButtons.forEach((btn, k) => btn.classList.toggle('on', k === name));
 }
 
 function setPalette(name: PaletteName) {
   activePalette = name;
   radio.setPalette(name);
-  paletteSwatches.forEach((btn, k) => btn.classList.toggle('active', k === name));
-  const p = PALETTES[name];
-  document.documentElement.style.setProperty('--accent', p.main);
-  document.documentElement.style.setProperty('--accent-soft', `${p.main}24`);
+  paletteSwatches.forEach((btn, k) => btn.classList.toggle('on', k === name));
+  document.documentElement.style.setProperty('--signal', PALETTES[name].accentA);
 }
 
 function setFamilyFilter(fam: 'All' | GenreFamily) {
   activeFamily = fam;
-  familyButtons.forEach((btn, k) => btn.classList.toggle('active', k === fam));
+  familyButtons.forEach((btn, k) => btn.classList.toggle('on', k === fam));
   genreButtons.forEach(({ btn, family }) => {
     btn.classList.toggle('hidden', fam !== 'All' && family !== fam);
   });
 }
 
 btnPlay.addEventListener('click', () => {
-  radio.transportAction('play');
-  syncControls();
-});
-btnStop.addEventListener('click', () => {
-  radio.transportAction('stop');
+  radio.transportAction(radio.transport.playing ? 'stop' : 'play');
   syncControls();
 });
 btnRec.addEventListener('click', () => {
   radio.transportAction('rec');
   syncControls();
 });
-btnSeekPrev.addEventListener('click', () => {
+
+const seekPrev = () => {
   radio.seek(-1);
   syncControls();
-});
-btnSeekNext.addEventListener('click', () => {
+};
+const seekNext = () => {
   radio.seek(1);
   syncControls();
-});
+};
+hudPrev.addEventListener('click', seekPrev);
+hudNext.addEventListener('click', seekNext);
+sheetPrev.addEventListener('click', seekPrev);
+sheetNext.addEventListener('click', seekNext);
+
+function formatMacroValue(macro: RackMacro, v: number): string {
+  if (macro === 'cutoff') {
+    const hz = Math.round(120 * Math.pow(150, v));
+    return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}`;
+  }
+  return `${Math.round(v * 100)}`;
+}
 
 RACK_MACROS.forEach((macro) => {
   const { input, val } = sliders[macro];
   input.addEventListener('input', () => {
     const v = parseFloat(input.value);
-    val.textContent = `${Math.round(v * 100)}%`;
+    val.textContent = formatMacroValue(macro, v);
     radio.setMacro(macro as MacroName, v);
   });
 });
@@ -424,28 +456,30 @@ promptForm.addEventListener('submit', (e) => {
   promptInput.value = '';
 });
 
-function syncAiStrip() {
+function syncModelPill() {
   const m = radio.modelActivity;
   const active = ACTIVE_PHASES.has(m.phase);
-  aiStripEl.classList.toggle('active', active);
-  aiStripEl.classList.toggle('fallback', m.phase === 'fallback');
-  aiStripEl.classList.toggle('error', m.phase === 'error');
+  modelPillEl.classList.toggle('active', active);
+  modelPillEl.classList.toggle('fallback', m.phase === 'fallback');
+  modelPillEl.classList.toggle('error', m.phase === 'error');
 
-  if (m.phase === 'loading') aiPhaseEl.textContent = 'LOADING 0.8B';
-  else if (m.phase === 'thinking') aiPhaseEl.textContent = 'AI THINKING';
+  if (m.phase === 'loading') aiPhaseEl.textContent = 'LOADING';
+  else if (m.phase === 'thinking') aiPhaseEl.textContent = 'THINKING';
   else if (m.phase === 'generating') aiPhaseEl.textContent = 'GENERATING';
   else if (m.phase === 'applying') aiPhaseEl.textContent = 'APPLYING';
-  else if (m.phase === 'fallback') aiPhaseEl.textContent = 'OFFLINE BRAIN';
-  else if (m.phase === 'error') aiPhaseEl.textContent = 'AI ERROR';
-  else aiPhaseEl.textContent = m.backend.toUpperCase() || 'READY';
+  else if (m.phase === 'fallback') aiPhaseEl.textContent = 'OFFLINE';
+  else if (m.phase === 'error') aiPhaseEl.textContent = 'ERROR';
+  else aiPhaseEl.textContent = (m.backend || 'LOCAL 0.6B').toUpperCase();
 
-  aiModelEl.textContent = m.modelName;
-  aiDetailEl.textContent = m.detail || 'Standby';
+  modelPillEl.title = `${m.modelName} — ${m.detail}`;
 
   if (active && m.startedAtMs) {
     aiTimerEl.textContent = `${Math.max(0, (Date.now() - m.startedAtMs) / 1000).toFixed(1)}s`;
   } else if (typeof m.lastLatencyMs === 'number') {
-    aiTimerEl.textContent = `${(m.lastLatencyMs / 1000).toFixed(1)}s`;
+    aiTimerEl.textContent =
+      m.lastLatencyMs < 1000
+        ? `${Math.round(m.lastLatencyMs)}ms`
+        : `${(m.lastLatencyMs / 1000).toFixed(1)}s`;
   } else {
     aiTimerEl.textContent = '';
   }
@@ -454,7 +488,6 @@ function syncAiStrip() {
 function normalizeCutoff(v?: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 0.68;
   if (v <= 1) return Math.max(0, Math.min(1, v));
-  // Convert Hz (80..18000) to normalized 0..1 log scale
   return Math.max(0, Math.min(1, Math.log(v / 80) / Math.log(18000 / 80)));
 }
 
@@ -463,7 +496,7 @@ function syncSlider(macro: RackMacro, value: number) {
   if (document.activeElement !== input) {
     const v = Math.max(0, Math.min(1, value));
     input.value = String(v);
-    val.textContent = `${Math.round(v * 100)}%`;
+    val.textContent = formatMacroValue(macro, v);
   }
 }
 
@@ -472,14 +505,18 @@ function syncControls() {
   const t = radio.transport;
   setTransportState(t);
 
-  btnPlay.classList.toggle('active', t.playing);
-  btnStop.classList.toggle('active', !t.playing);
-  btnRec.classList.toggle('active', t.recording);
+  btnPlay.classList.toggle('on', t.playing);
+  btnPlay.textContent = t.playing ? '❚❚' : '▶';
+  btnRec.classList.toggle('on', t.recording);
 
-  stationMetaEl.textContent = `${s.frequency_mhz.toFixed(1)} MHz · ${s.current_genre.replace(/-/g, ' ').toUpperCase()}`;
+  const bpm = Math.round(s.bpm ?? GENRE_BPM[s.current_genre] ?? 124);
+  const key = (s.current_key || 'F MINOR').toUpperCase();
+  hudStationEl.textContent = `${s.frequency_mhz.toFixed(1)} · ${s.station_name}`;
+  stationFreqEl.textContent = s.frequency_mhz.toFixed(1);
+  stationSubEl.textContent = `${s.station_name} · ${bpm} · ${key}`;
 
   genreButtons.forEach(({ btn }, slug) => {
-    btn.classList.toggle('active', slug === s.current_genre);
+    btn.classList.toggle('on', slug === s.current_genre);
   });
 
   syncSlider('energy', s.energy);
@@ -490,14 +527,15 @@ function syncControls() {
   syncSlider('delay', s.delay_mix ?? 0.32);
   syncSlider('cutoff', normalizeCutoff(s.filter_cutoff));
 
-  syncAiStrip();
+  syncModelPill();
 }
 
 radio.subscribe(syncControls);
 setPalette(activePalette);
+setLayout(activeLayout);
 syncControls();
 
-// ── Render loop ────────────────────────────────────────────────────────────
+// ── Render loop (native full-bleed landscape for minimal layouts) ──────────
 void loadScreenFont();
 
 let lastMs = performance.now();
@@ -507,33 +545,55 @@ function loop(nowMs: number) {
   radio.tick(dt);
   setTransportState(radio.transport);
 
-  // Keep elapsed timer live on the HTML AI strip when active
   if (ACTIVE_PHASES.has(radio.modelActivity.phase) && radio.modelActivity.startedAtMs) {
     aiTimerEl.textContent = `${Math.max(0, (Date.now() - radio.modelActivity.startedAtMs) / 1000).toFixed(1)}s`;
   }
 
-  if (heroCtx) {
-    drawHeroVisual(
-      heroCtx,
-      activeHeroMode,
+  const palette = PALETTES[activePalette];
+  const w = canvas.width;
+  const h = canvas.height;
+  const time = nowMs / 1000;
+
+  if (isMinimalLayout(activeLayout)) {
+    // Give the minimal visualizer comfortable safe-zone padding from the floating top/bottom HUD
+    ctx.fillStyle = '#050607';
+    ctx.fillRect(0, 0, w, h);
+    const padTop = Math.round(h * 0.11);
+    const padBot = Math.round(h * 0.11);
+    const padX = Math.round(w * 0.03);
+    ctx.save();
+    ctx.translate(padX, padTop);
+    MINIMAL_LAYOUTS[activeLayout]({
+      ctx,
+      s: radio.snapshot,
+      c: radio.controls,
+      t: time,
+      accent: palette.accentA,
+      w: w - padX * 2,
+      h: h - padTop - padBot,
+    });
+    ctx.restore();
+  } else {
+    drawScreen32(
+      legacyCtx,
       radio.snapshot,
-      radio.transport.playing,
-      nowMs / 1000,
-      PALETTES[activePalette],
+      radio.controls,
+      time,
+      activeLayout,
+      palette,
+      radio.world,
       radio.modelActivity,
     );
+    ctx.fillStyle = '#050607';
+    ctx.fillRect(0, 0, w, h);
+    const availH = h * 0.78;
+    const availW = w * 0.94;
+    const scale = Math.min(availW / SCREEN32_W, availH / SCREEN32_H);
+    const dw = SCREEN32_W * scale;
+    const dh = SCREEN32_H * scale;
+    ctx.drawImage(legacyOffscreen, (w - dw) / 2, (h - dh) / 2, dw, dh);
   }
 
-  drawScreen(
-    ctx,
-    radio.snapshot,
-    radio.controls,
-    nowMs / 1000,
-    activeLayout,
-    PALETTES[activePalette],
-    radio.world,
-    radio.modelActivity,
-  );
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
