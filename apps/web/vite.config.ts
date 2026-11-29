@@ -152,10 +152,12 @@ function attachBrowserWasmAssetsMiddleware(middlewares: {
       serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
       return;
     }
-    if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/')) {
+    if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/') || rawUrl.startsWith('/models/onnx-qwen3-0.6b-v3/')) {
       const rel = rawUrl.slice('/models/'.length);
       const resolved = path.resolve(distilModelsDir, rel);
-      if (!resolved.startsWith(path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v2') + path.sep)) {
+      const allowedV2 = path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v2') + path.sep;
+      const allowedV3 = path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v3') + path.sep;
+      if (!resolved.startsWith(allowedV2) && !resolved.startsWith(allowedV3)) {
         res.statusCode = 400;
         res.end('Invalid ONNX model path');
         return;

@@ -308,6 +308,24 @@ python3 distil/generate_teacher_samples.py --provider openai-compat --count 200 
 
 Every generated row is validated against the exact 17-field `DjDirective` bounds, canonical 14-station band map, `State: ...\nRequest: ...` prompt format, and an anti-DSP-jargon check on `dj_log`.
 
+### 5. Speed-First Compact v3 Pipeline (`Qwen3-0.6B` → ONNX `q4f16` WebGPU + GGUF `Q4_K_M`)
+
+For ultra-fast **in-browser WebGPU (`@huggingface/transformers`)** and **Android ARM64 CPU** inference, NULLFUNK NF-01 includes a backwards-compatible **compact v3 wire schema** (`crates/audio-engine/src/schema.rs` & `crates/radio-director/src/schema.rs` accept both verbose v2 keys and minified v3 keys `s,l,g,b,k,e,m,fm,fc,fr,rs,tw,dm,rm,tb` + optional `mr` with `lp|hp|bp|nt` filter aliases):
+
+- **~2.2× fewer output tokens:** `~73 tokens` vs `~160 tokens` in v2 (`~215-token` system prompt vs `~510 tokens`).
+- **3,500-row Gemini teacher generator (`distil/build_dataset_v3.py`):** stratified across all 28 genres (zero train/test overlap), 2× oversampled on modal scales, tactical stem-mute edits, and strict genre-BPM ranges.
+- **Training & Export Pipeline:** Follow [`distil/TRAINING_PROMPT.txt`](distil/TRAINING_PROMPT.txt) with [`distil/config_v3_qwen3_0.6b.yaml`](distil/config_v3_qwen3_0.6b.yaml), then run [`distil/export_onnx_q4f16.sh`](distil/export_onnx_q4f16.sh) to emit **both**:
+  - `distil/models/onnx-qwen3-0.6b-v3/` (`onnx/model_q4f16.onnx` for 100% offline WebGPU in `apps/web`), and
+  - `distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf` (~378 MB for Android `libllama_android.so` & Browser `wllama`).
+
+```bash
+# Generate the 3,500-row compact v3 dataset bundle with Gemini teacher
+python3 distil/build_dataset_v3.py --provider gemini --gemini-model gemini-4-neon --count 3500 --test-count 300 --workers 12
+
+# Export merged Distil Labs Qwen3-0.6B HF checkpoint -> ONNX q4f16 (WebGPU) + GGUF Q4_K_M (Android/WASM)
+LLAMA_CPP_DIR=/path/to/llama.cpp ./distil/export_onnx_q4f16.sh ./merged-v3-qwen3-0.6b v3
+```
+
 ---
 
 ## Partner Technologies Used (5 Partners)

@@ -1,33 +1,54 @@
-Pull latest `dev` in `techno-oligarchs` and follow `distil/hackathon-guide.md` along with `distil/job_description.json`, `distil/config.yaml`, and `distil/generate_teacher_samples.py`.
+Pull latest `dev` in `techno-oligarchs` and follow `distil/hackathon-guide.md` along with `distil/build_dataset_v3.py`, `distil/config_v3_qwen3_0.6b.yaml`, and `distil/export_onnx_q4f16.sh`.
 
-NOTE: This is **NULLFUNK NF-01 v2** — frequency-free **16-field `DjDirective`** (NO `frequency_mhz`!) across **28 rich genres** (`ambient`, `dark-ambient`, `drone`, `classical`, `neo-classical`, `lofi-hiphop`, `jazz`, `bossa-nova`, `soul-funk`, `reggae-dub`, `downtempo`, `afrobeat`, `berlin-techno`, `minimal-techno`, `dub-techno`, `acid-house`, `house`, `deep-house`, `melodic-techno`, `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock`, `trap`, `dubstep`, `drum-and-bass`, `liquid-dnb`).
+NOTE: This is **NULLFUNK NF-01 v3 (Compact Speed-First)** targeting **`Qwen3-0.6B`** for **Browser WebGPU ONNX (`@huggingface/transformers` `q4f16`)** and **Android ARM64 / CPU (`llama.cpp` `Q4_K_M`)**.
 
-1. Generate our v2 dataset with Gemini (`gemini-4-neon`, skip Distil `synthgen`):
+Why v3 Compact?
+- Output drops from ~160 tokens (v2) -> **~65–80 tokens** (minified JSON with 1–2 char keys: `s,l,g,b,k,e,m,fm,fc,fr,rs,tw,dm,rm,tb` + optional `mr` omitted when empty; `l <= 95 chars` evocative in-world line with zero DSP jargon; `fm` in `lp|hp|bp|nt`).
+- System prompt drops from ~510 tokens -> **~215 tokens** (~2.3x faster cold prompt eval).
+- Expected latency on `Qwen3-0.6B`: **<0.9s on Browser WebGPU (`q4f16`)**, **~1.5–2.2s on Android ARM64**, **~2.6–3.0s on laptop CPU**.
+- Rust (`crates/audio-engine/src/schema.rs` & `crates/radio-director/src/schema.rs`) already accepts BOTH verbose v2 and compact v3 via `#[serde(alias = "...")]` + `lp/hp/bp/nt` normalization!
+- Scaling to **3,500 Gemini teacher rows** with **2x oversampling on `Qwen3-0.6B`'s v2 weak spots** (modal scales `D dorian`/`E phrygian`/`F lydian`/`C mixolydian`, tactical single-channel stem-mute edits preserving genre, and strict genre-authentic BPM bounds) compensates for 0.6B capacity while cutting latency in half.
+
+1. Generate the 3,500-row Compact v3 dataset with Gemini (`gemini-4-neon`, skip Distil `synthgen`):
    - Run:
-     python3 distil/generate_teacher_samples.py --provider gemini --gemini-model gemini-4-neon --count 2000 --workers 10 --resume --out distil/teacher_samples_gemini_v2.jsonl
-   - Validate 100% pass & all 28/28 genres covered with:
-     python3 distil/generate_teacher_samples.py --validate-only distil/teacher_samples_gemini_v2.jsonl
-   - Split cleanly with zero input overlap (stratified across all 28 genres) into:
-     - distil/dataset_v2/train.jsonl (~1,800 rows)
-     - distil/dataset_v2/test.jsonl (200 rows)
-     - distil/dataset_v2/job_description.json (verbatim copy of distil/job_description.json)
-   - Spot-check 15 test rows (synesthetic vibes like "salty green" / "spicy berlin" / "fresh and nice" / "foggy pine", emotional scenes, tactical single-station edits, and AUTO-DJ SHIFT transitions; confirm zero `frequency_mhz` and zero DSP jargon).
+     ```bash
+     python3 distil/build_dataset_v3.py \
+       --provider gemini \
+       --gemini-model gemini-4-neon \
+       --count 3500 \
+       --test-count 300 \
+       --workers 12 \
+       --out-dir distil/dataset_v3
+     ```
+   - This automatically validates 100% pass across all 28/28 genres, strict compact v3 schema, zero DSP jargon in `l`, authentic BPM per genre, and outputs a stratified zero-overlap split into:
+     - `distil/dataset_v3/train.jsonl` (~3,220 rows)
+     - `distil/dataset_v3/test.jsonl` (~280–300 rows)
+     - `distil/dataset_v3/job_description.json` (compact v3 schema + judge prompt)
+   - Spot-check 15 test rows (synesthetic vibes like `"salty green"` / `"spicy berlin"` / `"fresh and nice"` / `"foggy pine"`, modal requests like `"E phrygian"` / `"D dorian"` / `"F lydian"`, tactical single-channel edits preserving genre + setting `mr`, and `AUTO-DJ SHIFT` transitions).
 
-2. Train v2 on Distil Labs (`distil` CLI) — launch multiple student models in parallel on the exact same dataset:
-   - Upload `distil/dataset_v2/` using the fast settings in `distil/hackathon-guide.md` (`llm_num_parallel_requests: 32`, `batch 4x4`, `lr 2e-4`, `2-3` epochs, judge `zai.glm-5.3-low-thinking`).
-   - Run the teacher baseline eval on `test.jsonl`, then submit these 3 student trainings **in parallel**:
-     1. **`Qwen3-0.6B`** — pure dense 0.6B (~400 MB `Q4_K_M` / ~610 MB `Q8_0`); fastest on Android Pixel 9 Pro ARM64 & CPU-only laptops.
-     2. **`Qwen3.5-0.8B`** — proven sweet-spot (~510 MB `Q4_K_M` / ~775 MB `Q8_0`); richest poetic `dj_log` under 1B.
-     3. **`LFM2.5-1.2B-Instruct`** — Liquid AI's edge-native 1.2B (~750 MB `Q4_K_M`); purpose-built for fast mobile/CPU inference + strong JSON adherence.
-     *(Optional 4th if budget/time allows: `Qwen3.5-2B` as the high-accuracy ceiling.)*
+2. Train `Qwen3-0.6B` on Distil Labs (`distil` CLI):
+   - Upload `distil/dataset_v3/` using `distil/config_v3_qwen3_0.6b.yaml` (`student_model_name: Qwen3-0.6B`, `num_train_epochs: 3`, `batch 4x4`, `lr 2e-4`, `train_generation_target: 0`, judge `zai.glm-5.3-low-thinking`).
+   - Run the teacher baseline eval on `test.jsonl`, then train `Qwen3-0.6B` student and evaluate on `test.jsonl`.
 
-3. Download, quantize & smoke-test locally:
-   - Download the best model, merge using Distil's `merge.py` (Qwen3.5 VL arch), convert to GGUF (`Q8_0` and `Q4_K_M`) at `distil/nullfunk-dj.gguf`.
+3. Merge & Export to BOTH ONNX `q4f16` (Browser WebGPU) AND GGUF `Q4_K_M` (Android ARM64 / `wllama`):
+   - Download and merge the LoRA adapter into a full HuggingFace `Qwen3-0.6B` directory (e.g., `./merged-v3-qwen3-0.6b`).
+   - Run the automated export pipeline:
+     ```bash
+     chmod +x distil/export_onnx_q4f16.sh
+     LLAMA_CPP_DIR=/path/to/llama.cpp ./distil/export_onnx_q4f16.sh ./merged-v3-qwen3-0.6b v3
+     ```
+   - Outputs:
+     1. **`distil/models/onnx-qwen3-0.6b-v3/`** (`onnx/model_q4f16.onnx` + external `.onnx_data` + tokenizer/chat_template) — served 100% offline by `apps/web/vite.config.ts` for `@huggingface/transformers` WebGPU.
+     2. **`distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf`** (~378 MB) — for Android `apps/android` (`libllama_android.so`), Browser `wllama`, and local `llama-server`.
+
+4. Smoke-test & Report:
    - Serve with:
-     llama-server -m distil/nullfunk-dj.gguf --jinja --host 127.0.0.1 --port 8080 --reasoning off -c 2048
-   - Smoke-test via `labs/radio-director`:
-     cd labs/radio-director && cargo run -- direct --prompt "salty green" --dry-run
-     cd labs/radio-director && cargo run -- direct --prompt "fresh and nice" --dry-run
-     cd labs/radio-director && cargo run -- direct --prompt "foggy pine in the hills" --dry-run
-     cd labs/radio-director && cargo run -- direct --prompt "It's 3 AM, ash rain on the roof, I can't sleep" --dry-run
-   - Report teacher vs student scores, 28-genre coverage, GGUF size, latency, and sample outputs. Do NOT commit `.gguf` or `.env`.
+     ```bash
+     llama-server -m distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf --jinja --host 127.0.0.1 --port 8080 --reasoning off -t 4 -c 2048
+     ```
+   - Test with compact v3 system prompt (`DJ_SYSTEM_PROMPT_V3_COMPACT`) on:
+     - `"salty green"`
+     - `"Give me dark E phrygian 303 acid from the reactor basement"`
+     - `"Stay on this station, drop the drums and leave just the haze"`
+     - `"It's 3 AM, ash rain on the roof, I can't sleep"`
+   - Report teacher vs student judge scores, 28-genre coverage, average output tokens (~70 expected), CPU & GPU p50 latency, and ONNX `q4f16` + GGUF file sizes. Do NOT commit `.gguf`, `.onnx`, `distil/dataset_v3/`, or `.env`.

@@ -306,6 +306,23 @@ mod tests {
     }
 
     #[test]
+    fn parses_compact_v3_aliases_and_normalizes_short_filter_modes() {
+        let raw = r#"{"s":"SPREE 09","l":"Ash rain on the tin. Keeping the pulse warm.","g":"dub-techno","b":118,"k":"E phrygian","e":0.55,"m":0.4,"fm":"lp","fc":1800,"fr":0.35,"rs":0.2,"tw":0.45,"dm":0.5,"rm":0.6,"tb":4}"#;
+        let d = DjDirective::parse_and_validate(raw).expect("compact v3 should parse");
+        assert_eq!(d.station_name, "SPREE 09");
+        assert_eq!(d.genre, "dub-techno");
+        assert_eq!(d.bpm, 118);
+        assert_eq!(d.key, "E phrygian");
+        assert_eq!(d.filter_mode, "low_pass");
+        assert!(d.muted_roles.is_empty());
+
+        let with_mr = r#"{"s":"BUNKER 04","l":"Stripping the floor back.","g":"berlin-techno","b":134,"k":"F minor","e":0.45,"m":0.3,"fm":"hp","fc":620,"fr":0.25,"rs":0.18,"tw":0.22,"dm":0.4,"rm":0.6,"tb":2,"mr":["drums","bass"]}"#;
+        let d2 = DjDirective::parse_and_validate(with_mr).expect("compact v3 with mr should parse");
+        assert_eq!(d2.filter_mode, "high_pass");
+        assert_eq!(d2.muted_roles, vec!["drums", "bass"]);
+    }
+
+    #[test]
     fn parses_v2_16_field_directive_without_frequency_and_omits_on_serialize() {
         let raw = r#"{
             "station_name": "FOGGY PINE // HAZE GAZE",
