@@ -1,0 +1,18 @@
+{
+  "station_name": "DRIFTWOOD 88 // KOTO ASH",
+  "dj_log": "Ash snow settling on the solar panels. Floating Japanese Hirajoshi harmonies with warm tape sheen and deep plate.",
+  "genre": "ambient",
+  "bpm": 74,
+  "key": "D hirajoshi",
+  "energy": 0.30,
+  "mutation_rate": 0.32,
+  "filter_mode": "low_pass",
+  "filter_cutoff": 5200.0,
+  "filter_resonance": 0.14,
+  "radio_static": 0.10,
+  "tape_wear": 0.36,
+  "delay_mix": 0.46,
+  "reverb_mix": 0.76,
+  "transition_bars": 1,
+  "muted_roles": ["drums"]
+}

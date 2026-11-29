@@ -999,4 +999,31 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn demo_preset_json_files_match_qwen_dj_directive_schema() {
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/demo-presets");
+        let mut count = 0usize;
+        for entry in std::fs::read_dir(&dir).expect("read assets/demo-presets") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&path).expect("read preset json");
+            let parsed = DjDirective::parse_and_validate(&raw).unwrap_or_else(|e| {
+                panic!("{} failed DjDirective validation: {e}", path.display())
+            });
+            assert!(
+                parsed.frequency_mhz.is_none(),
+                "{} must omit frequency_mhz to match v2/v3 Qwen SLM format",
+                path.display()
+            );
+            count += 1;
+        }
+        assert!(
+            count >= 8,
+            "expected at least 8 curated demo preset JSON files, found {count}"
+        );
+    }
 }

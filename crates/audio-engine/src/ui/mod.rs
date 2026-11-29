@@ -70,6 +70,64 @@ struct DjLogEntry {
     text: String,
 }
 
+struct DemoPreset {
+    label: &'static str,
+    file: &'static str,
+    prompt: &'static str,
+    json: &'static str,
+}
+
+const DEMO_PRESETS: &[DemoPreset] = &[
+    DemoPreset {
+        label: "01 ACID 303",
+        file: "01_acid_reactor_303.json",
+        prompt: "copper wire sparking in the bunker",
+        json: include_str!("../../../../assets/demo-presets/01_acid_reactor_303.json"),
+    },
+    DemoPreset {
+        label: "02 FUNK",
+        file: "02_chrome_soul_funk.json",
+        prompt: "found a warm tape under the floorboards",
+        json: include_str!("../../../../assets/demo-presets/02_chrome_soul_funk.json"),
+    },
+    DemoPreset {
+        label: "03 DUB",
+        file: "03_kingston_reggae_dub.json",
+        prompt: "heavy fog over the flooded subway",
+        json: include_str!("../../../../assets/demo-presets/03_kingston_reggae_dub.json"),
+    },
+    DemoPreset {
+        label: "04 MAQAM",
+        file: "04_eastern_maqam_downtempo.json",
+        prompt: "orange dust drifting across the dry basin",
+        json: include_str!("../../../../assets/demo-presets/04_eastern_maqam_downtempo.json"),
+    },
+    DemoPreset {
+        label: "05 JAZZ",
+        file: "05_smoke_jazz_club.json",
+        prompt: "last candle in the empty lounge",
+        json: include_str!("../../../../assets/demo-presets/05_smoke_jazz_club.json"),
+    },
+    DemoPreset {
+        label: "06 CLASSICAL",
+        file: "06_chamber_classical.json",
+        prompt: "rain on the cracked conservatory glass",
+        json: include_str!("../../../../assets/demo-presets/06_chamber_classical.json"),
+    },
+    DemoPreset {
+        label: "07 AMBIENT",
+        file: "07_ash_ambient_koto.json",
+        prompt: "3 AM ash snow, I can't sleep",
+        json: include_str!("../../../../assets/demo-presets/07_ash_ambient_koto.json"),
+    },
+    DemoPreset {
+        label: "08 DRONE",
+        file: "08_monolith_drone.json",
+        prompt: "just the reactor hum keeping the frost back",
+        json: include_str!("../../../../assets/demo-presets/08_monolith_drone.json"),
+    },
+];
+
 pub fn run_gui(
     initial_style: &str,
     initial_freq: Option<f32>,
@@ -208,6 +266,7 @@ struct NullfunkApp {
     vis_mid: f32,
     vis_high: f32,
     vis_time: f32,
+    active_demo_preset: Option<usize>,
 }
 
 impl NullfunkApp {
@@ -272,6 +331,7 @@ impl NullfunkApp {
             vis_mid: 0.0,
             vis_high: 0.0,
             vis_time: 0.0,
+            active_demo_preset: None,
         }
     }
 
@@ -458,6 +518,48 @@ impl NullfunkApp {
             None,
         );
         let _ = self.engine.set_playing(true);
+        self.active_demo_preset = None;
+    }
+
+    fn apply_demo_preset(&mut self, idx: usize) {
+        let Some(preset) = DEMO_PRESETS.get(idx) else {
+            return;
+        };
+        match DjDirective::parse_and_validate(preset.json) {
+            Ok(directive) => {
+                let _ = self.engine.set_playing(true);
+                match self.engine.apply_dj_directive(&directive) {
+                    Ok(radio) => {
+                        self.active_demo_preset = Some(idx);
+                        self.dj_prompt = preset.prompt.to_string();
+                        self.status_msg = format!(
+                            "DEMO {} · {} ({}, {} BPM, {})",
+                            preset.label,
+                            directive.station_name,
+                            directive.genre,
+                            directive.bpm,
+                            directive.key
+                        );
+                        self.last_transition_label = format!("DEMO · {}", preset.file);
+                        self.dj_history.push(DjLogEntry {
+                            bar: radio.bar_counter,
+                            latency_ms: 0,
+                            source: format!("QWEN DEMO · {}", preset.file),
+                            text: format!("\"{}\" -> {}", preset.prompt, directive.dj_log),
+                        });
+                        if self.dj_history.len() > 24 {
+                            self.dj_history.remove(0);
+                        }
+                    }
+                    Err(err) => {
+                        self.status_msg = format!("Demo preset error: {err}");
+                    }
+                }
+            }
+            Err(err) => {
+                self.status_msg = format!("Invalid demo JSON {}: {err}", preset.file);
+            }
+        }
     }
 }
 
@@ -815,9 +917,11 @@ impl NullfunkApp {
         let col_gap = 16.0;
         let left_w = (total_w * 0.54).max(480.0);
         let right_w = (total_w - left_w - col_gap).max(380.0);
-        let btn_h = (avail_h * 0.105).clamp(56.0, 78.0);
-        let dj_bar_est_h = 84.0;
-        let top_h = (avail_h - btn_h - dj_bar_est_h - 40.0).max(330.0);
+        let btn_h = (avail_h * 0.11).clamp(58.0, 82.0);
+        let dj_bar_est_h = 80.0;
+        let demo_bar_est_h = 38.0;
+        let bottom_deck_h = 88.0_f32.max(btn_h);
+        let top_h = (avail_h - bottom_deck_h - dj_bar_est_h - demo_bar_est_h - 32.0).max(260.0);
 
         // --- 2-COLUMN MAIN FACEPLATE ---
         ui.horizontal_top(|ui| {
@@ -1353,7 +1457,73 @@ impl NullfunkApp {
                 });
             });
 
-        ui.add_space(14.0);
+        ui.add_space(6.0);
+
+        // --- CURATED VIDEO DEMO PRESETS (exact Qwen SLM DjDirective JSONs from assets/demo-presets/) ---
+        egui::Frame::new()
+            .fill(Color32::from_rgb(0x14, 0x16, 0x12))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x36, 0x3A, 0x30)))
+            .corner_radius(CornerRadius::same(7))
+            .inner_margin(egui::Margin::symmetric(8, 3))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    ui.label(
+                        RichText::new("DEMO\nPRESETS")
+                            .monospace()
+                            .strong()
+                            .size(8.5)
+                            .color(OCHRE_GOLD),
+                    );
+                    let n = DEMO_PRESETS.len() as f32;
+                    let avail = (ui.available_width() - 4.0).max(320.0);
+                    let btn_w = ((avail - (n - 1.0) * 5.0) / n).max(58.0);
+                    let btn_h = 22.0_f32;
+                    for (idx, preset) in DEMO_PRESETS.iter().enumerate() {
+                        let active = self.active_demo_preset == Some(idx);
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(btn_w, btn_h), egui::Sense::click());
+                        let p = ui.painter();
+                        let bg = if active {
+                            TE_ORANGE
+                        } else if resp.hovered() {
+                            Color32::from_rgb(0x2B, 0x2F, 0x26)
+                        } else {
+                            Color32::from_rgb(0x1D, 0x20, 0x1A)
+                        };
+                        let stroke = if active {
+                            AMBER_OLED
+                        } else {
+                            Color32::from_rgb(0x44, 0x48, 0x3D)
+                        };
+                        p.rect_filled(rect, CornerRadius::same(5), bg);
+                        p.rect_stroke(
+                            rect,
+                            CornerRadius::same(5),
+                            Stroke::new(1.2_f32, stroke),
+                            egui::StrokeKind::Inside,
+                        );
+                        p.text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            preset.label,
+                            egui::FontId::monospace(9.5),
+                            if active { BONE_WHITE } else { TEXT_LIGHT },
+                        );
+                        if resp
+                            .on_hover_text(format!(
+                                "{}\nJSON: assets/demo-presets/{}",
+                                preset.prompt, preset.file
+                            ))
+                            .clicked()
+                        {
+                            self.apply_demo_preset(idx);
+                        }
+                    }
+                });
+            });
+
+        ui.add_space(6.0);
 
         // --- BOTTOM TACTILE 28-GENRE MATRIX & TRANSPORT DECK (frequency-free v2) ---
         ui.horizontal(|ui| {
@@ -1364,10 +1534,10 @@ impl NullfunkApp {
             let grid_w = (total_w - 3.0 * t_btn_w - 4.0 * gap).max(320.0);
             let cols = 7usize;
             let pill_w = ((grid_w - (cols as f32 - 1.0) * 4.0) / cols as f32).max(52.0);
-            let pill_h = 22.0_f32;
+            let pill_h = 19.5_f32;
 
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.spacing_mut().item_spacing.y = 3.0;
                 for row in LiveGenre::ALL.chunks(cols) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;

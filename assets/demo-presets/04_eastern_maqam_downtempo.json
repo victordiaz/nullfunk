@@ -1,0 +1,18 @@
+{
+  "station_name": "DESERT RELAY // MAQAM BAYATI",
+  "dj_log": "Quarter-tone signal drifting across the dry basin. Tuning microtonal Maqam Bayati at 92 BPM with warm tape delay.",
+  "genre": "downtempo",
+  "bpm": 92,
+  "key": "D maqam bayati",
+  "energy": 0.62,
+  "mutation_rate": 0.48,
+  "filter_mode": "low_pass",
+  "filter_cutoff": 7200.0,
+  "filter_resonance": 0.20,
+  "radio_static": 0.09,
+  "tape_wear": 0.28,
+  "delay_mix": 0.44,
+  "reverb_mix": 0.54,
+  "transition_bars": 1,
+  "muted_roles": []
+}

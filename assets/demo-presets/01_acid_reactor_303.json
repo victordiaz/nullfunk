@@ -1,0 +1,18 @@
+{
+  "station_name": "ACID REACTOR // 303 CORE",
+  "dj_log": "Reactor coolant humming at 126 BPM. Pushing 303 resonance into the red with crisp 909 hats and tight dub echoes.",
+  "genre": "acid-house",
+  "bpm": 126,
+  "key": "A minor",
+  "energy": 0.86,
+  "mutation_rate": 0.56,
+  "filter_mode": "low_pass",
+  "filter_cutoff": 9200.0,
+  "filter_resonance": 0.54,
+  "radio_static": 0.05,
+  "tape_wear": 0.14,
+  "delay_mix": 0.34,
+  "reverb_mix": 0.20,
+  "transition_bars": 1,
+  "muted_roles": []
+}
