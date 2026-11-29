@@ -35,24 +35,49 @@ export function detectBrowserCapabilities(): BrowserCapabilities {
   };
 }
 
+interface WllamaV4ChatResponse {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+    };
+  }>;
+}
+
 interface WllamaInstanceLike {
   loadModel(files: Blob[], config?: Record<string, unknown>): Promise<void>;
   loadModelFromUrl?(url: string, config?: Record<string, unknown>): Promise<void>;
+  getLoadedContextInfo?(): unknown;
+  isMultithread?(): boolean;
   createChatCompletion?(
-    messages: Array<{ role: string; content: string }>,
+    messagesOrOptions:
+      | Array<{ role: string; content: string }>
+      | Record<string, unknown>,
     options?: Record<string, unknown>
-  ): Promise<string>;
-  createCompletion?(prompt: string, options?: Record<string, unknown>): Promise<string>;
+  ): Promise<string | WllamaV4ChatResponse>;
+  createCompletion?(
+    promptOrOptions: string | Record<string, unknown>,
+    options?: Record<string, unknown>
+  ): Promise<string | { choices?: Array<{ text?: string }> }>;
   exit?(): Promise<void>;
 }
 
 export interface BrowserGgufOptions {
   /** Optional asset URL map for @wllama/wllama WASM binaries. */
   wasmPaths?: Record<string, string>;
+  /** Optional module loader (e.g. `() => import('@wllama/wllama')`) so bundlers like Vite resolve it statically. */
+  loadWllamaModule?: () => Promise<Record<string, unknown>>;
   /** Sampling temperature (default 0.35). */
   temperature?: number;
   /** Maximum tokens to predict (default 320). */
   maxTokens?: number;
+  /** Context window size in tokens (default 2048). */
+  contextSize?: number;
+}
+
+export interface BrowserGgufUrlLoadOptions {
+  modelName?: string;
+  useCache?: boolean;
+  onProgress?: (loaded: number, total: number) => void;
 }
 
 /**
@@ -78,10 +103,14 @@ export class BrowserGgufProvider implements InferenceProvider {
     return this.engine !== null && this.loadedModelName !== null;
   }
 
-  /**
-   * Dynamically loads `@wllama/wllama` (if installed) and mounts a user-selected `.gguf` File/Blob.
-   */
-  async loadModelFile(file: Blob & { name?: string }): Promise<void> {
+  getLoadedModelName(): string | null {
+    return this.loadedModelName;
+  }
+
+  private async createWllamaInstance(): Promise<{
+    instance: WllamaInstanceLike;
+    caps: BrowserCapabilities;
+  }> {
     const caps = detectBrowserCapabilities();
     if (!caps.webAssembly) {
       throw new Error('WebAssembly is not supported in this environment.');
@@ -90,7 +119,9 @@ export class BrowserGgufProvider implements InferenceProvider {
     const pkgName = '@wllama/wllama';
     let mod: Record<string, unknown>;
     try {
-      mod = (await import(pkgName)) as Record<string, unknown>;
+      mod = this.options.loadWllamaModule
+        ? await this.options.loadWllamaModule()
+        : ((await import(pkgName)) as Record<string, unknown>);
     } catch {
       throw new Error(
         'Optional package "@wllama/wllama" is not installed. Install it in your web app to run local GGUF files in the browser, or use local llama-server.'
@@ -98,7 +129,10 @@ export class BrowserGgufProvider implements InferenceProvider {
     }
 
     const WllamaCtor = mod.Wllama as
-      | (new (paths?: Record<string, string>) => WllamaInstanceLike)
+      | (new (
+          paths?: Record<string, string>,
+          config?: Record<string, unknown>
+        ) => WllamaInstanceLike)
       | undefined;
 
     if (typeof WllamaCtor !== 'function') {
@@ -109,13 +143,62 @@ export class BrowserGgufProvider implements InferenceProvider {
       await this.engine.exit().catch(() => undefined);
     }
 
-    const instance = new WllamaCtor(this.options.wasmPaths);
-    await instance.loadModel([file], {
-      n_threads: caps.wasmThreads ? undefined : 1,
-    });
+    const instance = new WllamaCtor(this.options.wasmPaths, { allowOffline: true });
+    // Disable wllama's default jsDelivr CDN compat fallback so offline mode never requires internet access.
+    (instance as { setCompat?: (compat: unknown) => void }).setCompat?.(null);
+    return { instance, caps };
+  }
+
+  private buildLoadParams(caps: BrowserCapabilities): Record<string, unknown> {
+    const hwThreads =
+      typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
+        ? Math.max(1, Math.min(4, navigator.hardwareConcurrency))
+        : 2;
+    return {
+      n_ctx: this.options.contextSize ?? 2048,
+      n_threads: caps.wasmThreads ? hwThreads : 1,
+      jinja: true,
+      reasoning: false,
+      default_template_kwargs: { enable_thinking: false },
+    };
+  }
+
+  /**
+   * Dynamically loads `@wllama/wllama` (if installed) and mounts a user-selected `.gguf` File/Blob.
+   */
+  async loadModelFile(file: Blob & { name?: string }): Promise<void> {
+    const { instance, caps } = await this.createWllamaInstance();
+    await instance.loadModel([file], this.buildLoadParams(caps));
 
     this.engine = instance;
     this.loadedModelName = file.name || 'local-user-model.gguf';
+  }
+
+  /**
+   * Dynamically loads `@wllama/wllama` and streams/caches a `.gguf` model from a URL.
+   */
+  async loadModelFromUrl(url: string, options: BrowserGgufUrlLoadOptions = {}): Promise<void> {
+    const { instance, caps } = await this.createWllamaInstance();
+    if (typeof instance.loadModelFromUrl !== 'function') {
+      throw new Error('Loaded "@wllama/wllama" instance does not support loadModelFromUrl.');
+    }
+
+    const resolvedUrl =
+      typeof window !== 'undefined' ? new URL(url, window.location.href).href : url;
+
+    await instance.loadModelFromUrl(resolvedUrl, {
+      ...this.buildLoadParams(caps),
+      useCache: options.useCache ?? true,
+      progressCallback: options.onProgress
+        ? ({ loaded, total }: { loaded: number; total: number }) => {
+            options.onProgress?.(loaded, total);
+          }
+        : undefined,
+    });
+
+    this.engine = instance;
+    this.loadedModelName =
+      options.modelName || resolvedUrl.split('/').pop() || 'browser-model.gguf';
   }
 
   async unload(): Promise<void> {
@@ -172,23 +255,42 @@ export class BrowserGgufProvider implements InferenceProvider {
     const temperature = this.options.temperature ?? 0.35;
 
     let rawOutput: string;
+    const isWllamaV4 = typeof this.engine.getLoadedContextInfo === 'function';
     if (typeof this.engine.createChatCompletion === 'function') {
-      rawOutput = await this.engine.createChatCompletion(
-        [
-          { role: 'system', content: req.systemPrompt },
-          { role: 'user', content: req.userPrompt },
-        ],
-        {
+      const messages = [
+        { role: 'system', content: req.systemPrompt },
+        { role: 'user', content: req.userPrompt },
+      ];
+      if (isWllamaV4) {
+        const resp = (await this.engine.createChatCompletion({
+          messages,
+          max_tokens: maxTokens,
+          temperature,
+          stream: false,
+        })) as WllamaV4ChatResponse;
+        rawOutput = resp?.choices?.[0]?.message?.content ?? '';
+      } else {
+        const resp = await this.engine.createChatCompletion(messages, {
           nPredict: maxTokens,
           sampling: { temp: temperature },
-        }
-      );
+        });
+        rawOutput =
+          typeof resp === 'string' ? resp : (resp?.choices?.[0]?.message?.content ?? '');
+      }
     } else if (typeof this.engine.createCompletion === 'function') {
       const combined = `${req.systemPrompt}\n\n${req.userPrompt}\n`;
-      rawOutput = await this.engine.createCompletion(combined, {
-        nPredict: maxTokens,
-        sampling: { temp: temperature },
-      });
+      const resp = isWllamaV4
+        ? await this.engine.createCompletion({
+            prompt: combined,
+            max_tokens: maxTokens,
+            temperature,
+            stream: false,
+          })
+        : await this.engine.createCompletion(combined, {
+            nPredict: maxTokens,
+            sampling: { temp: temperature },
+          });
+      rawOutput = typeof resp === 'string' ? resp : (resp?.choices?.[0]?.text ?? '');
     } else {
       throw new Error('wllama engine does not expose createChatCompletion or createCompletion.');
     }
@@ -211,14 +313,26 @@ type TextGenerationPipelineLike = (
 ) => Promise<Array<{ generated_text?: string | Array<{ role: string; content: string }> }>>;
 
 export interface BrowserOnnxOptions {
-  /** Hugging Face ONNX model ID (default 'onnx-community/Qwen3-0.6B-ONNX'). */
+  /** Model ID or folder name under localModelPath (default 'onnx-community/Qwen3-0.6B-ONNX'). */
   modelId?: string;
+  /** Optional base URL for self-hosted ONNX models (sets env.localModelPath & disables remote). */
+  localModelPath?: string;
   /** Quantization dtype for Transformers.js (default 'q4f16'). */
   dtype?: string;
+  /** Execution device ('webgpu' | 'wasm', default 'webgpu'). */
+  device?: 'webgpu' | 'wasm';
   /** Maximum new tokens (default 320). */
   maxTokens?: number;
   /** Sampling temperature (default 0.35). */
   temperature?: number;
+  /** Optional local URL prefix or file map for ONNX Runtime Web WASM/MJS binaries (avoids jsDelivr CDN). */
+  wasmPaths?: string | Record<string, string>;
+  /** Optional custom loader for `@huggingface/transformers` (helps bundlers like Vite). */
+  loadTransformersModule?: () => Promise<Record<string, unknown>>;
+}
+
+export interface BrowserOnnxLoadOptions {
+  onProgress?: (loaded: number, total: number, file?: string) => void;
 }
 
 /**
@@ -232,16 +346,24 @@ export class BrowserOnnxProvider implements InferenceProvider {
   readonly label = 'Browser ONNX (WebGPU)';
 
   private readonly modelId: string;
+  private readonly localModelPath?: string;
   private readonly dtype: string;
+  private readonly device: 'webgpu' | 'wasm';
   private readonly maxTokens: number;
   private readonly temperature: number;
+  private readonly wasmPaths?: string | Record<string, string>;
+  private readonly loadTransformersModule?: () => Promise<Record<string, unknown>>;
   private generator: TextGenerationPipelineLike | null = null;
 
   constructor(options: BrowserOnnxOptions = {}) {
     this.modelId = options.modelId ?? 'onnx-community/Qwen3-0.6B-ONNX';
+    this.localModelPath = options.localModelPath;
     this.dtype = options.dtype ?? 'q4f16';
+    this.device = options.device ?? 'webgpu';
     this.maxTokens = options.maxTokens ?? 320;
     this.temperature = options.temperature ?? 0.35;
+    this.wasmPaths = options.wasmPaths;
+    this.loadTransformersModule = options.loadTransformersModule;
   }
 
   isLoaded(): boolean {
@@ -251,20 +373,44 @@ export class BrowserOnnxProvider implements InferenceProvider {
   /**
    * Dynamically loads `@huggingface/transformers` and initializes the WebGPU ONNX pipeline.
    */
-  async loadModel(): Promise<void> {
+  async loadModel(options: BrowserOnnxLoadOptions = {}): Promise<void> {
     const caps = detectBrowserCapabilities();
-    if (!caps.webGpu) {
-      throw new Error('WebGPU (navigator.gpu) is not available in this browser.');
+    if (this.device === 'webgpu') {
+      if (!caps.webGpu) {
+        throw new Error('WebGPU (navigator.gpu) is not available in this browser.');
+      }
+      const gpu = (navigator as unknown as { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
+      const adapter = gpu?.requestAdapter ? await gpu.requestAdapter() : null;
+      if (!adapter) {
+        throw new Error('No WebGPU adapter available on this device.');
+      }
     }
 
     const pkgName = '@huggingface/transformers';
     let mod: Record<string, unknown>;
     try {
-      mod = (await import(pkgName)) as Record<string, unknown>;
+      mod = this.loadTransformersModule
+        ? await this.loadTransformersModule()
+        : ((await import(pkgName)) as Record<string, unknown>);
     } catch {
       throw new Error(
         'Optional package "@huggingface/transformers" is not installed. Install it to enable WebGPU ONNX inference (Qwen3-0.6B).'
       );
+    }
+
+    const envObj = mod.env as Record<string, unknown> | undefined;
+    if (envObj && this.localModelPath) {
+      envObj.allowRemoteModels = false;
+      envObj.allowLocalModels = true;
+      envObj.localModelPath = this.localModelPath;
+    }
+    if (envObj && this.wasmPaths) {
+      const backends = envObj.backends as Record<string, unknown> | undefined;
+      const onnx = backends?.onnx as Record<string, unknown> | undefined;
+      const wasm = onnx?.wasm as Record<string, unknown> | undefined;
+      if (wasm) {
+        wasm.wasmPaths = this.wasmPaths;
+      }
     }
 
     const pipelineFn = mod.pipeline as
@@ -280,8 +426,17 @@ export class BrowserOnnxProvider implements InferenceProvider {
     }
 
     this.generator = await pipelineFn('text-generation', this.modelId, {
-      device: 'webgpu',
+      device: this.device,
       dtype: this.dtype,
+      progress_callback: options.onProgress
+        ? (ev: { loaded?: number; total?: number; file?: string; progress?: number }) => {
+            if (typeof ev?.loaded === 'number' && typeof ev?.total === 'number' && ev.total > 0) {
+              options.onProgress?.(ev.loaded, ev.total, ev.file);
+            } else if (typeof ev?.progress === 'number') {
+              options.onProgress?.(Math.round(ev.progress), 100, ev.file);
+            }
+          }
+        : undefined,
     });
   }
 
