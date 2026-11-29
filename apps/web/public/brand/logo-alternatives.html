@@ -153,14 +153,37 @@ function svgFor(v) {
 }
 function render() {
   const grid = document.getElementById('grid');
-  grid.innerHTML = '';
+  grid.replaceChildren();
   V.forEach((v) => {
     const card = document.createElement('article');
     card.className = 'card';
-    card.innerHTML = `<div class="stage"></div><div class="body"><div class="title"><strong>${v.code} · ${v.name}</strong><span class="code">${v.size}</span></div><p>${v.desc}</p><div class="row"><button data-act="replay">↻ Replay</button><button data-act="full">⤢ Full screen</button></div></div>`;
-    const stage = card.querySelector('.stage');
+    const stage = document.createElement('div');
+    stage.className = 'stage';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const title = document.createElement('div');
+    title.className = 'title';
+    const strong = document.createElement('strong');
+    strong.textContent = `${v.code} · ${v.name}`;
+    const codeSpan = document.createElement('span');
+    codeSpan.className = 'code';
+    codeSpan.textContent = v.size;
+    title.append(strong, codeSpan);
+    const p = document.createElement('p');
+    p.textContent = v.desc;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const replayBtn = document.createElement('button');
+    replayBtn.dataset.act = 'replay';
+    replayBtn.textContent = '↻ Replay';
+    const fullBtn = document.createElement('button');
+    fullBtn.dataset.act = 'full';
+    fullBtn.textContent = '⤢ Full screen';
+    row.append(replayBtn, fullBtn);
+    body.append(title, p, row);
+    card.append(stage, body);
     const mount = () => {
-      stage.innerHTML = '';
+      stage.replaceChildren();
       const svg = svgFor(v);
       const sh = () => stage.clientHeight, sw = () => stage.clientWidth;
       const size = () => {
@@ -175,14 +198,17 @@ function render() {
       wrap.appendChild(svg);
       stage.appendChild(wrap);
       const tag = document.createElement('div'); tag.className = 'tagline'; tag.textContent = 'The airwaves are dead. The radio plays on.';
-      const btns = document.createElement('div'); btns.className = 'btns'; btns.innerHTML = '<span>▶ Play film</span><span>Explore</span>';
+      const btns = document.createElement('div'); btns.className = 'btns';
+      const b1 = document.createElement('span'); b1.textContent = '▶ Play film';
+      const b2 = document.createElement('span'); b2.textContent = 'Explore';
+      btns.append(b1, b2);
       stage.append(tag, btns);
       size();
       new ResizeObserver(size).observe(stage);
     };
     mount();
-    card.querySelector('[data-act="replay"]').onclick = mount;
-    card.querySelector('[data-act="full"]').onclick = (e) => { card.classList.toggle('full'); e.target.textContent = card.classList.contains('full') ? '✕ Close' : '⤢ Full screen'; mount(); };
+    replayBtn.onclick = mount;
+    fullBtn.onclick = (e) => { card.classList.toggle('full'); e.target.textContent = card.classList.contains('full') ? '✕ Close' : '⤢ Full screen'; mount(); };
     grid.appendChild(card);
   });
 }

@@ -1,7 +1,8 @@
 import bpy, bmesh, math, os
+from pathlib import Path
 from mathutils import Matrix, Vector
 
-ROOT = "/Users/biquillo/Development/techno-oligarchs"
+ROOT = str(Path(__file__).resolve().parents[3])
 TEX_DIR = f"{ROOT}/labs/3d-model/textures"
 BAKED_DIR = f"{ROOT}/labs/3d-model/full-scenes/textures"
 VAR_DIR = f"{ROOT}/labs/3d-model/variations"

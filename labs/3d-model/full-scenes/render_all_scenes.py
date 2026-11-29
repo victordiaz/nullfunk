@@ -1,5 +1,6 @@
 import sys, os, math, bpy
-sys.path.insert(0, "/Users/biquillo/Development/techno-oligarchs/labs/3d-model/full-scenes")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scene_kit import *
 
 def render_cam(scene, cam, out_name):

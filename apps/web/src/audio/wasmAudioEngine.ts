@@ -275,8 +275,7 @@ class WasmAudioEngine {
     this.sf2Started = true;
     this.setState({ sf2Status: 'loading' });
     try {
-      const sf2Url = `${import.meta.env.BASE_URL}samples/TimGM6mb.sf2`;
-      const res = await fetch(sf2Url);
+      const res = await fetch(`${import.meta.env.BASE_URL}samples/TimGM6mb.sf2`);
       if (!res.ok) throw new Error(`HTTP ${res.status} fetching TimGM6mb.sf2`);
       const buf = await res.arrayBuffer();
       if (this.wasm) {

@@ -4,12 +4,14 @@
 # 3) captures a 360° HDR probe for reflections -> public/scene/environment.hdr
 # 4) writes the camera presets -> src/sceneData.json
 import bpy, json, math, os, shutil
+from pathlib import Path
 import numpy as np
 from mathutils import Matrix, Vector
 
-ROOT = "/Users/biquillo/Development/techno-oligarchs/labs/3d-viewer/"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+ROOT = str(_REPO_ROOT / "labs" / "3d-viewer") + "/"
 MAPS = ROOT + "_bake/maps/"
-MODEL_DIR = "/Users/biquillo/Development/techno-oligarchs/labs/3d-model/"
+MODEL_DIR = str(_REPO_ROOT / "labs" / "3d-model") + "/"
 sc = bpy.context.scene
 
 BAKED = {
