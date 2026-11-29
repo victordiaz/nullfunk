@@ -13,6 +13,7 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use super::synth::SAMPLE_RATE;
+use super::va_dsp::{NonlinearLadderFilter, blep_saw, tr808_metallic};
 
 /// Maximum WAV file size allowed to prevent memory exhaustion on untrusted paths.
 pub const MAX_SAMPLE_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -412,16 +413,24 @@ fn lcg_noise(seed: &mut u32) -> f32 {
 
 fn build_kick_909() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.42) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.44) as usize;
     let mut left = Vec::with_capacity(len);
     let mut phase = 0.0f32;
+    let mut seed = 0x9090_BEEFu32;
+    let mut hp_prev = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let freq = 46.0 + 165.0 * (-t * 38.0).exp();
-        phase += TAU * freq / sr as f32;
-        let body = phase.sin() * (-t * 9.5).exp();
-        let click = (TAU * 1800.0 * t).sin() * (-t * 220.0).exp() * 0.25;
-        let s = ((body + click) * 1.25).tanh() * 0.90;
+        let t = i as f32 / sr_f;
+        // Classic TR-909 pitch envelope: sharp 220 Hz punch settling to 48 Hz chest thump
+        let freq = 48.0 + 175.0 * (-t * 42.0).exp() + 45.0 * (-t * 140.0).exp();
+        phase += TAU * freq / sr_f;
+        let body = phase.sin() * (-t * 9.2).exp();
+        // Crisp 2.6 kHz beater transient + micro noise burst for club cut-through
+        let n = lcg_noise(&mut seed);
+        let hp_n = n - hp_prev * 0.85;
+        hp_prev = n;
+        let click = ((TAU * 2_600.0 * t).sin() * 0.28 + hp_n * 0.22) * (-t * 280.0).exp();
+        let s = ((body + click) * 1.38).tanh() * 0.92;
         left.push(s);
     }
     SampleData {
@@ -436,15 +445,17 @@ fn build_kick_909() -> SampleData {
 
 fn build_kick_808() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.85) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.85) as usize;
     let mut left = Vec::with_capacity(len);
     let mut phase = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let freq = 40.0 + 95.0 * (-t * 28.0).exp();
-        phase += TAU * freq / sr as f32;
-        let env = (-t * 3.8).exp();
-        let s = (phase.sin() * 1.2).tanh() * env * 0.88;
+        let t = i as f32 / sr_f;
+        let freq = 42.0 + 105.0 * (-t * 32.0).exp();
+        phase += TAU * freq / sr_f;
+        let env = (-t * 3.9).exp();
+        let punch = (TAU * 1_400.0 * t).sin() * (-t * 320.0).exp() * 0.16;
+        let s = ((phase.sin() * 1.25 + punch) * 1.15).tanh() * env * 0.88;
         left.push(s);
     }
     SampleData {
@@ -459,25 +470,35 @@ fn build_kick_808() -> SampleData {
 
 fn build_snare_909() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.26) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.28) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x1234_5678u32;
     let mut seed_r = 0x8765_4321u32;
     let mut prev_l = 0.0f32;
     let mut prev_r = 0.0f32;
+    let mut p1 = 0.0f32;
+    let mut p2 = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let body = (TAU * (185.0 + 60.0 * (-t * 40.0).exp()) * t).sin() * (-t * 22.0).exp() * 0.55;
+        let t = i as f32 / sr_f;
+        // Dual shell modes (195 Hz + 335 Hz) with punchy pitch drop
+        let f1 = 192.0 + 75.0 * (-t * 48.0).exp();
+        let f2 = 335.0 + 45.0 * (-t * 55.0).exp();
+        p1 += TAU * f1 / sr_f;
+        p2 += TAU * f2 / sr_f;
+        let body = (p1.sin() * 0.48 + p2.sin() * 0.22) * (-t * 21.0).exp();
+        // Crisp stereo snare-wire rattle (HPF noise + sharp attack crack)
         let nl = lcg_noise(&mut seed_l);
         let nr = lcg_noise(&mut seed_r);
-        let hp_l = nl - prev_l * 0.7;
-        let hp_r = nr - prev_r * 0.7;
+        let hp_l = nl - prev_l * 0.84;
+        let hp_r = nr - prev_r * 0.84;
         prev_l = nl;
         prev_r = nr;
-        let noise_env = (-t * 15.0).exp() * 0.62;
-        left.push(((body + hp_l * noise_env) * 1.05).tanh() * 0.78);
-        right.push(((body + hp_r * noise_env) * 1.05).tanh() * 0.78);
+        let snap = (-t * 120.0).exp() * 0.45;
+        let wire_env = (-t * 14.0).exp() * 0.68 + snap;
+        left.push(((body + hp_l * wire_env) * 1.15).tanh() * 0.84);
+        right.push(((body + hp_r * wire_env) * 1.15).tanh() * 0.84);
     }
     SampleData {
         name: "snare-909".to_string(),
@@ -491,7 +512,8 @@ fn build_snare_909() -> SampleData {
 
 fn build_snare_808() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.24) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.25) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x8080_1234u32;
@@ -501,20 +523,20 @@ fn build_snare_808() -> SampleData {
     let mut p1 = 0.0f32;
     let mut p2 = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
+        let t = i as f32 / sr_f;
         // Classic TR-808 dual bridged-T resonant tones (~180 Hz & ~330 Hz) + snappy HP noise
-        p1 = (p1 + 180.0 / sr as f32).fract();
-        p2 = (p2 + 330.0 / sr as f32).fract();
-        let body = ((TAU * p1).sin() * 0.48 + (TAU * p2).sin() * 0.24) * (-t * 24.0).exp();
+        p1 = (p1 + 180.0 / sr_f).fract();
+        p2 = (p2 + 330.0 / sr_f).fract();
+        let body = ((TAU * p1).sin() * 0.48 + (TAU * p2).sin() * 0.24) * (-t * 23.0).exp();
         let nl = lcg_noise(&mut seed_l);
         let nr = lcg_noise(&mut seed_r);
-        let hp_l = nl - prev_l * 0.82;
-        let hp_r = nr - prev_r * 0.82;
+        let hp_l = nl - prev_l * 0.86;
+        let hp_r = nr - prev_r * 0.86;
         prev_l = nl;
         prev_r = nr;
-        let snappy = (-t * 17.5).exp() * 0.65;
-        left.push(((body + hp_l * snappy) * 1.1).tanh() * 0.80);
-        right.push(((body + hp_r * snappy) * 1.1).tanh() * 0.80);
+        let snappy = (-t * 16.5).exp() * 0.72 + (-t * 130.0).exp() * 0.35;
+        left.push(((body + hp_l * snappy) * 1.15).tanh() * 0.84);
+        right.push(((body + hp_r * snappy) * 1.15).tanh() * 0.84);
     }
     SampleData {
         name: "snare-808".to_string(),
@@ -528,30 +550,45 @@ fn build_snare_808() -> SampleData {
 
 fn build_clap_909() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.28) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.30) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0xCAFE_BABEu32;
     let mut seed_r = 0xDEAD_BEEFu32;
+    // Simple 1.15 kHz resonant bandpass for authentic TR-909 handclap crack
+    let mut bp_l1 = 0.0f32;
+    let mut bp_l2 = 0.0f32;
+    let mut bp_r1 = 0.0f32;
+    let mut bp_r2 = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
+        let t = i as f32 / sr_f;
         let burst = |delay: f32| {
             if t >= delay {
-                (-(t - delay) * 110.0).exp()
+                (-(t - delay) * 125.0).exp()
             } else {
                 0.0
             }
         };
-        let env = burst(0.0) * 0.8
-            + burst(0.010) * 0.85
-            + burst(0.021) * 0.9
+        let env = burst(0.0) * 0.85
+            + burst(0.0095) * 0.90
+            + burst(0.0195) * 0.95
             + if t >= 0.028 {
-                (-(t - 0.028) * 16.0).exp() * 0.55
+                (-(t - 0.028) * 15.0).exp() * 0.58
             } else {
                 0.0
             };
-        left.push((lcg_noise(&mut seed_l) * env * 0.72).tanh());
-        right.push((lcg_noise(&mut seed_r) * env * 0.72).tanh());
+        let nl = lcg_noise(&mut seed_l);
+        let nr = lcg_noise(&mut seed_r);
+        // Bandpass shaping (~900 Hz - 4.5 kHz) removes muddy lows & keeps clap crisp
+        bp_l1 += 0.36 * (nl - bp_l1);
+        bp_l2 += 0.09 * (bp_l1 - bp_l2);
+        bp_r1 += 0.36 * (nr - bp_r1);
+        bp_r2 += 0.09 * (bp_r1 - bp_r2);
+        let sl = (bp_l1 - bp_l2) * 1.9;
+        let sr_v = (bp_r1 - bp_r2) * 1.9;
+        left.push((sl * env * 0.82).tanh());
+        right.push((sr_v * env * 0.82).tanh());
     }
     SampleData {
         name: "clap-909".to_string(),
@@ -565,24 +602,36 @@ fn build_clap_909() -> SampleData {
 
 fn build_hat_closed() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.08) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.085) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x1111_2222u32;
     let mut seed_r = 0x3333_4444u32;
-    let mut prev_l = 0.0f32;
-    let mut prev_r = 0.0f32;
+    let mut hp1_l = 0.0f32;
+    let mut hp2_l = 0.0f32;
+    let mut hp1_r = 0.0f32;
+    let mut hp2_r = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let nl = lcg_noise(&mut seed_l);
-        let nr = lcg_noise(&mut seed_r);
-        let hp_l = nl - prev_l * 0.88;
-        let hp_r = nr - prev_r * 0.88;
-        prev_l = nl;
-        prev_r = nr;
-        let env = (-t * 58.0).exp();
-        left.push(hp_l * env * 0.40);
-        right.push(hp_r * env * 0.40);
+        let t = i as f32 / sr_f;
+        // TR-808 6-oscillator metallic square cluster + airy stereo noise sizzle
+        let metal = tr808_metallic(t);
+        let raw_l = metal * 0.62 + lcg_noise(&mut seed_l) * 0.38;
+        let raw_r = metal * 0.62 + lcg_noise(&mut seed_r) * 0.38;
+        // 2-stage high-pass (~7.5 kHz) for crisp shimmering metallic hat
+        hp1_l += 0.55 * (raw_l - hp1_l);
+        let h1_l = raw_l - hp1_l;
+        hp2_l += 0.45 * (h1_l - hp2_l);
+        let out_l = h1_l - hp2_l;
+
+        hp1_r += 0.55 * (raw_r - hp1_r);
+        let h1_r = raw_r - hp1_r;
+        hp2_r += 0.45 * (h1_r - hp2_r);
+        let out_r = h1_r - hp2_r;
+
+        let env = (-t * 54.0).exp();
+        left.push((out_l * 1.65).tanh() * env * 0.56);
+        right.push((out_r * 1.65).tanh() * env * 0.56);
     }
     SampleData {
         name: "hat-closed".to_string(),
@@ -596,24 +645,34 @@ fn build_hat_closed() -> SampleData {
 
 fn build_hat_open() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.34) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.36) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let mut seed_l = 0x5555_6666u32;
     let mut seed_r = 0x7777_8888u32;
-    let mut prev_l = 0.0f32;
-    let mut prev_r = 0.0f32;
+    let mut hp1_l = 0.0f32;
+    let mut hp2_l = 0.0f32;
+    let mut hp1_r = 0.0f32;
+    let mut hp2_r = 0.0f32;
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let nl = lcg_noise(&mut seed_l);
-        let nr = lcg_noise(&mut seed_r);
-        let hp_l = nl - prev_l * 0.90;
-        let hp_r = nr - prev_r * 0.90;
-        prev_l = nl;
-        prev_r = nr;
-        let env = (-t * 9.5).exp();
-        left.push(hp_l * env * 0.38);
-        right.push(hp_r * env * 0.38);
+        let t = i as f32 / sr_f;
+        let metal = tr808_metallic(t);
+        let raw_l = metal * 0.58 + lcg_noise(&mut seed_l) * 0.42;
+        let raw_r = metal * 0.58 + lcg_noise(&mut seed_r) * 0.42;
+        hp1_l += 0.52 * (raw_l - hp1_l);
+        let h1_l = raw_l - hp1_l;
+        hp2_l += 0.40 * (h1_l - hp2_l);
+        let out_l = h1_l - hp2_l;
+
+        hp1_r += 0.52 * (raw_r - hp1_r);
+        let h1_r = raw_r - hp1_r;
+        hp2_r += 0.40 * (h1_r - hp2_r);
+        let out_r = h1_r - hp2_r;
+
+        let env = (-t * 8.8).exp();
+        left.push((out_l * 1.55).tanh() * env * 0.52);
+        right.push((out_r * 1.55).tanh() * env * 0.52);
     }
     SampleData {
         name: "hat-open".to_string(),
@@ -631,9 +690,11 @@ fn build_rimshot() -> SampleData {
     let mut left = Vec::with_capacity(len);
     for i in 0..len {
         let t = i as f32 / sr as f32;
-        let s = ((TAU * 480.0 * t).sin() * 0.6 + (TAU * 1650.0 * t).sin() * 0.4)
-            * (-t * 95.0).exp()
-            * 0.72;
+        let s = ((TAU * 480.0 * t).sin() * 0.55
+            + (TAU * 1_650.0 * t).sin() * 0.35
+            + (TAU * 3_400.0 * t).sin() * 0.18 * (-t * 200.0).exp())
+            * (-t * 92.0).exp()
+            * 0.78;
         left.push(s);
     }
     SampleData {
@@ -648,22 +709,25 @@ fn build_rimshot() -> SampleData {
 
 fn build_acid_stab() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.45) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.45) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
     let freq = 261.6256f32; // C4 (MIDI 60)
-    let mut lp_l = 0.0f32;
-    let mut lp_r = 0.0f32;
+    let dt_l = freq / sr_f;
+    let dt_r = (freq * 1.0045) / sr_f;
+    let mut lad_l = NonlinearLadderFilter::default();
+    let mut lad_r = NonlinearLadderFilter::default();
     for i in 0..len {
-        let t = i as f32 / sr as f32;
-        let saw_l = 2.0 * (freq * t).fract() - 1.0;
-        let saw_r = 2.0 * (freq * 1.004 * t).fract() - 1.0;
-        let cutoff_alpha = (0.03 + 0.42 * (-t * 14.0).exp()).clamp(0.01, 0.75);
-        lp_l += cutoff_alpha * (saw_l - lp_l);
-        lp_r += cutoff_alpha * (saw_r - lp_r);
-        let env = (t / 0.004).min(1.0) * (-t * 6.5).exp();
-        left.push((lp_l * 1.5).tanh() * env * 0.65);
-        right.push((lp_r * 1.5).tanh() * env * 0.65);
+        let t = i as f32 / sr_f;
+        let saw_l = blep_saw((freq * t).fract(), dt_l);
+        let saw_r = blep_saw((freq * 1.0045 * t).fract(), dt_r);
+        let cutoff = 320.0 + 4_600.0 * (-t * 13.0).exp();
+        let fl = lad_l.process(saw_l, cutoff, 0.58, 1.8, sr_f);
+        let fr = lad_r.process(saw_r, cutoff, 0.58, 1.8, sr_f);
+        let env = (t / 0.003).min(1.0) * (-t * 6.2).exp();
+        left.push(fl * env * 0.72);
+        right.push(fr * env * 0.72);
     }
     SampleData {
         name: "acid-stab".to_string(),
@@ -677,30 +741,33 @@ fn build_acid_stab() -> SampleData {
 
 fn build_dub_chord_stab() -> SampleData {
     let sr = SAMPLE_RATE;
-    let len = (sr as f32 * 0.85) as usize;
+    let sr_f = sr as f32;
+    let len = (sr_f * 0.85) as usize;
     let mut left = Vec::with_capacity(len);
     let mut right = Vec::with_capacity(len);
-    // Warm C minor 9 chord (C4, Eb4, G4, Bb4, D5)
+    // Warm C minor 9 chord (C4, Eb4, G4, Bb4, D5) with bandlimited PolyBLEP saws & 24dB ladder
     let freqs = [261.6256f32, 311.127, 391.995, 466.164, 587.33];
-    let mut lp_l = 0.0f32;
-    let mut lp_r = 0.0f32;
+    let mut lad_l = NonlinearLadderFilter::default();
+    let mut lad_r = NonlinearLadderFilter::default();
     for i in 0..len {
-        let t = i as f32 / sr as f32;
+        let t = i as f32 / sr_f;
         let mut sl = 0.0f32;
         let mut sr_v = 0.0f32;
         for (idx, &f) in freqs.iter().enumerate() {
-            let detune = 1.0 + (idx as f32 - 2.0) * 0.0022;
-            sl += 2.0 * (f * detune * t).fract() - 1.0;
-            sr_v += 2.0 * (f / detune * t).fract() - 1.0;
+            let detune = 1.0 + (idx as f32 - 2.0) * 0.0028;
+            let fl_hz = f * detune;
+            let fr_hz = f / detune;
+            sl += blep_saw((fl_hz * t).fract(), fl_hz / sr_f);
+            sr_v += blep_saw((fr_hz * t).fract(), fr_hz / sr_f);
         }
         sl /= freqs.len() as f32;
         sr_v /= freqs.len() as f32;
-        let alpha = (0.025 + 0.30 * (-t * 9.0).exp()).clamp(0.01, 0.65);
-        lp_l += alpha * (sl - lp_l);
-        lp_r += alpha * (sr_v - lp_r);
-        let env = (t / 0.006).min(1.0) * (-t * 4.2).exp();
-        left.push((lp_l * 1.35).tanh() * env * 0.72);
-        right.push((lp_r * 1.35).tanh() * env * 0.72);
+        let cutoff = 380.0 + 3_900.0 * (-t * 8.5).exp();
+        let yl = lad_l.process(sl, cutoff, 0.36, 1.45, sr_f);
+        let yr = lad_r.process(sr_v, cutoff, 0.36, 1.45, sr_f);
+        let env = (t / 0.005).min(1.0) * (-t * 4.0).exp();
+        left.push(yl * env * 0.78);
+        right.push(yr * env * 0.78);
     }
     SampleData {
         name: "dub-chord-stab".to_string(),
