@@ -21,22 +21,61 @@ function mimeForModelFile(filePath: string): string {
   return 'application/octet-stream';
 }
 
+function pipeStreamWithCleanup(
+  stream: fs.ReadStream,
+  res: {
+    statusCode: number;
+    writableEnded?: boolean;
+    headersSent?: boolean;
+    end(chunk?: unknown): void;
+    on?(event: string, listener: () => void): void;
+  }
+) {
+  res.on?.('close', () => {
+    if (!stream.destroyed) {
+      stream.destroy();
+    }
+  });
+  stream.on('error', () => {
+    if (!res.writableEnded) {
+      if (!res.headersSent) {
+        res.statusCode = 500;
+      }
+      res.end('Error reading asset');
+    }
+    if (!stream.destroyed) {
+      stream.destroy();
+    }
+  });
+  stream.pipe(res as unknown as NodeJS.WritableStream);
+}
+
 function serveFileWithRange(
   req: { method?: string; headers: Record<string, string | string[] | undefined> },
   res: {
     statusCode: number;
+    writableEnded?: boolean;
+    headersSent?: boolean;
     setHeader(name: string, value: string | number): void;
     end(chunk?: unknown): void;
+    on?(event: string, listener: () => void): void;
   },
   filePath: string,
   contentType: string
 ) {
-  if (!fs.existsSync(filePath)) {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
     res.statusCode = 404;
     res.end('Not found');
     return;
   }
-  const stat = fs.statSync(filePath);
+  if (!stat.isFile()) {
+    res.statusCode = 404;
+    res.end('Not found');
+    return;
+  }
   const total = stat.size;
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Type', contentType);
@@ -69,13 +108,13 @@ function serveFileWithRange(
     res.statusCode = 206;
     res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
     res.setHeader('Content-Length', end - start + 1);
-    fs.createReadStream(filePath, { start, end }).pipe(res as unknown as NodeJS.WritableStream);
+    pipeStreamWithCleanup(fs.createReadStream(filePath, { start, end }), res);
     return;
   }
 
   res.statusCode = 200;
   res.setHeader('Content-Length', total);
-  fs.createReadStream(filePath).pipe(res as unknown as NodeJS.WritableStream);
+  pipeStreamWithCleanup(fs.createReadStream(filePath), res);
 }
 
 function browserWasmAssetsPlugin(): Plugin {
