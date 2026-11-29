@@ -2,12 +2,16 @@ import { BAND_PAGES, type RadioControls, type RadioSnapshot } from './store';
 import { FM_MAX, FM_MIN, GENRE_BPM, RADIO_STATIONS } from './stations';
 
 /**
- * The radio's display. The canvas maps 1:1 onto the 217 × 47 mm screen of the
- * model (≈ 9.4 px per mm). Several layouts and palettes are available as
- * design explorations; pick them in the debug panel (Display).
+ * The radio's display. The canvas maps 1:1 onto the 180 × 120 mm (3:2) screen of
+ * the NF-01 model (≈ 13.3 px per mm). "NF-01" is the layout designed for it; the
+ * older strip layouts (made for a 2048 × 448 display) are kept as alternates and
+ * drawn letterboxed. Pick them in the debug panel (Display).
  */
-export const SCREEN_W = 2048;
-export const SCREEN_H = 448;
+export const SCREEN_W = 2400;
+export const SCREEN_H = 1600;
+/** Size of the legacy strip layouts, drawn offscreen and letterboxed into the screen. */
+const LW = 2048;
+const LH = 448;
 
 // ── palettes ────────────────────────────────────────────────────────────────
 export interface Palette {
@@ -61,7 +65,7 @@ interface Frame {
 function clear(ctx: Ctx) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
 function fitText(ctx: Ctx, text: string, maxW: number, size: number, font: string, weight = '') {
@@ -152,7 +156,7 @@ function staticSnow(f: Frame) {
   ctx.fillStyle = p.dim;
   for (let i = 0; i < n; i++) {
     ctx.globalAlpha = Math.random() * s.radio_static;
-    ctx.fillRect(Math.random() * SCREEN_W, Math.random() * SCREEN_H, 3, 3);
+    ctx.fillRect(Math.random() * ctx.canvas.width, Math.random() * ctx.canvas.height, 3, 3);
   }
   ctx.globalAlpha = 1;
 }
@@ -194,7 +198,7 @@ function classic(f: Frame) {
   ctx.fillText('MHz', Math.min(40 + w + 18, 1060), 372);
 
   const X = 1123;
-  const W = SCREEN_W - X - 24;
+  const W = LW - X - 24;
   ctx.textAlign = 'left';
   ctx.fillStyle = p.label;
   ctx.font = `28px ${UI}`;
@@ -265,15 +269,15 @@ function spectrumLayout(f: Frame) {
   ctx.fillStyle = p.main;
   ctx.font = `700 64px ${DIGITS}`;
   ctx.textAlign = 'right';
-  ctx.fillText(`${s.frequency_mhz.toFixed(1)}`, SCREEN_W - 150, 56);
+  ctx.fillText(`${s.frequency_mhz.toFixed(1)}`, LW - 150, 56);
   ctx.fillStyle = p.dim;
   ctx.font = `30px ${UI}`;
-  ctx.fillText('MHz', SCREEN_W - 40, 62);
+  ctx.fillText('MHz', LW - 40, 62);
   ctx.textAlign = 'left';
 
   const { spec: sp, peaks: pk } = spectrum(s.scope_wave, c.gain);
   const x0 = 110;
-  const x1 = SCREEN_W - 110;
+  const x1 = LW - 110;
   const top = 112;
   const bottom = 400;
   const bw = (x1 - x0) / SPEC_BANDS;
@@ -290,7 +294,7 @@ function spectrumLayout(f: Frame) {
     ctx.fillRect(x0 + b * bw + 3, pkY - 3, bw - 6, 4);
   }
   // vertical L/R meters at the edges
-  for (const [x, v, l] of [[40, s.meter_l, 'L'], [SCREEN_W - 80, s.meter_r, 'R']] as const) {
+  for (const [x, v, l] of [[40, s.meter_l, 'L'], [LW - 80, s.meter_r, 'R']] as const) {
     const lit = Math.round(v * segs);
     for (let k = 0; k < segs; k++) {
       ctx.fillStyle = k < lit ? p.main : p.ghost;
@@ -312,7 +316,7 @@ function dialLayout(f: Frame) {
   clear(ctx);
   ctx.textBaseline = 'middle';
   const x0 = 70;
-  const x1 = SCREEN_W - 70;
+  const x1 = LW - 70;
   const scaleY = 250;
   const fx = (mhz: number) => x0 + ((mhz - FM_MIN) / (FM_MAX - FM_MIN)) * (x1 - x0);
 
@@ -429,7 +433,7 @@ function terminalLayout(f: Frame) {
   }
   // scanline overlay for a CRT feel
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let y = 0; y < SCREEN_H; y += 4) ctx.fillRect(0, y, SCREEN_W, 2);
+  for (let y = 0; y < LH; y += 4) ctx.fillRect(0, y, LW, 2);
 }
 
 /** Huge station name, small readout underneath. */
@@ -443,7 +447,7 @@ function minimalLayout(f: Frame) {
   const w = ctx.measureText(name).width;
   ctx.fillStyle = p.main;
   ctx.globalAlpha = 0.6 + 0.4 * s.signal_strength;
-  if (w <= SCREEN_W - 80) {
+  if (w <= LW - 80) {
     ctx.fillText(name, 40, 190);
   } else {
     // marquee for long names
@@ -451,7 +455,7 @@ function minimalLayout(f: Frame) {
     const off = (t * 160) % (w + gap);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, SCREEN_W, SCREEN_H);
+    ctx.rect(0, 0, LW, LH);
     ctx.clip();
     ctx.fillText(name, 40 - off, 190);
     ctx.fillText(name, 40 - off + w + gap, 190);
@@ -461,9 +465,9 @@ function minimalLayout(f: Frame) {
   // thin progress line through the 8-bar section
   const progress = (s.bar_counter % 8) / 8;
   ctx.fillStyle = p.ghost;
-  ctx.fillRect(40, 330, SCREEN_W - 80, 6);
+  ctx.fillRect(40, 330, LW - 80, 6);
   ctx.fillStyle = p.main;
-  ctx.fillRect(40, 330, (SCREEN_W - 80) * progress, 6);
+  ctx.fillRect(40, 330, (LW - 80) * progress, 6);
   ctx.fillStyle = p.label;
   ctx.font = `40px ${UI}`;
   ctx.fillText(`${s.frequency_mhz.toFixed(1)} MHz   ·   ${s.current_genre.replace(/-/g, ' ').toUpperCase()}   ·   ${s.current_key.toUpperCase()}   ·   ${s.section_name}`, 40, 395);
@@ -476,10 +480,10 @@ function phosphorLayout(f: Frame) {
   // fade the previous frame instead of clearing → afterglow
   ctx.globalAlpha = 1;
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-  const cx = SCREEN_W / 2;
-  const cy = SCREEN_H / 2;
-  const R = SCREEN_H * 0.42;
+  ctx.fillRect(0, 0, LW, LH);
+  const cx = LW / 2;
+  const cy = LH / 2;
+  const R = LH * 0.42;
   // graticule
   ctx.strokeStyle = p.ghost;
   ctx.lineWidth = 2;
@@ -521,12 +525,141 @@ function phosphorLayout(f: Frame) {
   ctx.font = `26px ${UI}`;
   ctx.fillText(s.station_name, 30, 92);
   ctx.textAlign = 'right';
-  ctx.fillText(`X–Y  ·  ${s.section_name}`, SCREEN_W - 30, 44);
-  ctx.fillText(`GAIN ×${(0.4 + c.gain * 1.2).toFixed(1)}`, SCREEN_W - 30, 92);
+  ctx.fillText(`X–Y  ·  ${s.section_name}`, LW - 30, 44);
+  ctx.fillText(`GAIN ×${(0.4 + c.gain * 1.2).toFixed(1)}`, LW - 30, 92);
   ctx.textAlign = 'left';
 }
 
+// ── NF-01 layout (designed for the 3:2 screen) ─────────────────────────────
+const WAVE_BARS = 112;
+const waveLevels = new Float32Array(WAVE_BARS);
+let activePreset = -1;
+/** Which preset key (0–5) is lit, shown on the screen's preset strip; −1 = none. */
+export function setActivePreset(i: number) {
+  activePreset = i;
+}
+
+/**
+ * Station header, big frequency, a symmetric bar waveform (the look of the product
+ * render), meters, preset strip and the DJ log ticker.
+ */
+function nf01Layout(f: Frame) {
+  const { ctx, s, c, t, p } = f;
+  const W = SCREEN_W;
+  const M = 96; // margin
+  clear(ctx);
+  // faint warm vignette, like an OLED behind glass
+  const g = ctx.createRadialGradient(W / 2, SCREEN_H * 0.5, 80, W / 2, SCREEN_H * 0.5, W * 0.62);
+  g.addColorStop(0, 'rgba(255,140,60,0.07)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, SCREEN_H);
+
+  // header: station + frequency
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = p.label;
+  ctx.font = `40px ${MONO}`;
+  ctx.fillText(`NF-01  ·  ${s.section_name}  ·  BAR ${String(s.bar_counter).padStart(3, '0')}`, M, M + 34);
+  ctx.fillStyle = p.text;
+  fitText(ctx, s.station_name, W * 0.56, 104, UI, '700');
+  ctx.fillText(s.station_name, M, M + 160);
+  ctx.fillStyle = p.label;
+  ctx.font = `44px ${UI}`;
+  const bpm = GENRE_BPM[s.current_genre];
+  ctx.fillText(`${s.current_genre.replace(/-/g, ' ').toUpperCase()}   ·   ${s.current_key.toUpperCase()}   ·   ${bpm} BPM`, M, M + 236);
+
+  ctx.textAlign = 'right';
+  ctx.font = `700 196px ${DIGITS}`;
+  ctx.fillStyle = p.main;
+  ctx.globalAlpha = 0.55 + 0.45 * s.signal_strength;
+  ctx.fillText(s.frequency_mhz.toFixed(1), W - M, M + 186);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = p.dim;
+  ctx.font = `46px ${UI}`;
+  ctx.fillText('MHz', W - M, M + 246);
+  // signal bars under the frequency
+  bars(ctx, p, W - M - 330, M + 236, 9, Math.round(s.signal_strength * 9), 26, 12, 14, 52);
+  ctx.textAlign = 'left';
+
+  // divider
+  ctx.fillStyle = p.ghost;
+  ctx.fillRect(M, 392, W - 2 * M, 3);
+
+  // waveform: mirrored vertical bars from the scope, with a slow envelope
+  const top = 440;
+  const bottom = 1200;
+  const cy = (top + bottom) / 2;
+  const half = (bottom - top) / 2;
+  const wave = s.scope_wave;
+  const span = W - 2 * M;
+  const step = span / WAVE_BARS;
+  const barW = Math.max(4, step * 0.42);
+  const gain = 0.6 + c.volume * 0.8;
+  for (let i = 0; i < WAVE_BARS; i++) {
+    const a = Math.floor((i / WAVE_BARS) * wave.length);
+    const b = Math.floor(((i + 1) / WAVE_BARS) * wave.length);
+    let peak = 0;
+    for (let k = a; k < b; k++) peak = Math.max(peak, Math.abs(wave[k] ?? 0));
+    const x = i / (WAVE_BARS - 1);
+    const env = 0.25 + 0.75 * Math.pow(Math.sin(Math.PI * x), 1.4) * (0.75 + 0.25 * Math.sin(t * 0.9 + x * 7));
+    const target = Math.min(1, peak * env * gain);
+    waveLevels[i] = Math.max(target, waveLevels[i] * 0.9);
+  }
+  ctx.save();
+  ctx.shadowColor = p.main;
+  ctx.shadowBlur = 28;
+  for (let i = 0; i < WAVE_BARS; i++) {
+    const v = waveLevels[i];
+    const h = 6 + v * half;
+    const x = M + i * step + (step - barW) / 2;
+    const grad = ctx.createLinearGradient(0, cy - h, 0, cy + h);
+    grad.addColorStop(0, p.accentA);
+    grad.addColorStop(0.5, p.text);
+    grad.addColorStop(1, p.accentA);
+    ctx.fillStyle = v > 0.05 ? grad : p.dim;
+    ctx.globalAlpha = 0.35 + 0.65 * s.signal_strength;
+    ctx.fillRect(x, cy - h, barW, h * 2);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = p.dim;
+  ctx.fillRect(M, cy - 2, span, 4);
+
+  // meters
+  const my = 1270;
+  ctx.fillStyle = p.label;
+  ctx.font = `38px ${UI}`;
+  ctx.fillText('L', M, my + 30);
+  ctx.fillText('R', M, my + 96);
+  hbar(ctx, p, M + 50, my, 880, 34, s.meter_l);
+  hbar(ctx, p, M + 50, my + 66, 880, 34, s.meter_r);
+  ctx.fillText(`VOL ${Math.round(c.volume * 100)}`, M + 960, my + 30);
+  ctx.fillText(`ENERGY ${Math.round(s.energy * 100)}`, M + 960, my + 96);
+
+  // preset strip, mirrors the six keys
+  const px0 = W - M - 6 * 118 + 18;
+  for (let i = 0; i < 6; i++) {
+    const x = px0 + i * 118;
+    const on = i === activePreset;
+    ctx.fillStyle = on ? p.main : p.ghost;
+    ctx.fillRect(x, my - 4, 100, 104);
+    ctx.fillStyle = on ? '#000' : p.dim;
+    ctx.font = `700 58px ${UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(String(i + 1), x + 50, my + 70);
+    ctx.textAlign = 'left';
+  }
+
+  // DJ log ticker
+  ctx.fillStyle = p.ghost;
+  ctx.fillRect(M, 1430, W - 2 * M, 3);
+  ticker(f, M, 1500, W - 2 * M, 44, p.label);
+  staticSnow(f);
+}
+
 export const LAYOUTS = {
+  'NF-01': nf01Layout,
   Classic: classic,
   Spectrum: spectrumLayout,
   'Tuning dial': dialLayout,
@@ -536,20 +669,39 @@ export const LAYOUTS = {
 } as const;
 export type LayoutName = keyof typeof LAYOUTS;
 
+// legacy strip layouts render here, then get letterboxed into the 3:2 screen
+let strip: CanvasRenderingContext2D | null = null;
+function stripCtx() {
+  if (!strip) {
+    const cv = document.createElement('canvas');
+    cv.width = LW;
+    cv.height = LH;
+    strip = cv.getContext('2d')!;
+  }
+  return strip;
+}
+
 export function drawScreen(
   ctx: Ctx,
   s: RadioSnapshot,
   c: RadioControls,
   time: number,
-  layout: LayoutName = 'Classic',
-  palette: Palette = PALETTES['LCD green'],
+  layout: LayoutName = 'NF-01',
+  palette: Palette = PALETTES.Amber,
 ) {
+  const native = layout === 'NF-01';
+  const target = native ? ctx : stripCtx();
   // layouts with persistence (Phosphor) fade the previous frame: start clean on switch
-  if (lastLayout.get(ctx) !== layout) {
-    lastLayout.set(ctx, layout);
-    clear(ctx);
+  if (lastLayout.get(target) !== layout) {
+    lastLayout.set(target, layout);
+    clear(target);
   }
-  LAYOUTS[layout]({ ctx, s, c, t: time, p: palette });
+  LAYOUTS[layout]({ ctx: target, s, c, t: time, p: palette });
+  if (!native) {
+    clear(ctx);
+    const h = (SCREEN_W / LW) * LH;
+    ctx.drawImage(target.canvas, 0, (SCREEN_H - h) / 2, SCREEN_W, h);
+  }
   transportBadge(ctx, time, palette);
 }
 
@@ -561,26 +713,26 @@ export function setTransportState(t: { playing: boolean; recording: boolean }) {
 function transportBadge(ctx: Ctx, t: number, p: Palette) {
   const { playing, recording } = transportState;
   if (!recording && playing) return;
-  const x = SCREEN_W - 210;
-  const y = 30;
+  const x = ctx.canvas.width - 300;
+  const y = 60;
   ctx.fillStyle = '#000';
-  ctx.fillRect(x - 12, y - 24, 190, 48);
+  ctx.fillRect(x - 16, y - 34, 270, 68);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.font = `700 34px ${UI}`;
+  ctx.font = `700 50px ${UI}`;
   if (recording) {
     if (Math.sin(t * 6) > -0.3) {
       ctx.fillStyle = '#ff3b30';
       ctx.beginPath();
-      ctx.arc(x + 14, y, 12, 0, Math.PI * 2);
+      ctx.arc(x + 20, y, 17, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = '#ff6a60';
-    ctx.fillText('REC', x + 38, y + 2);
+    ctx.fillText('REC', x + 54, y + 2);
   } else {
     ctx.fillStyle = p.label;
-    ctx.fillRect(x + 4, y - 11, 22, 22);
-    ctx.fillText('STOP', x + 38, y + 2);
+    ctx.fillRect(x + 4, y - 16, 32, 32);
+    ctx.fillText('STOP', x + 54, y + 2);
   }
 }
 const lastLayout = new WeakMap<Ctx, LayoutName>();

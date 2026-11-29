@@ -4,8 +4,8 @@ import { useGLTF } from '@react-three/drei';
 import { useControls } from 'leva';
 import * as THREE from 'three';
 import { radio, type RadioControls } from '../radio/store';
-import { seekStation } from '../radio/stations';
-import { drawScreen, LAYOUTS, loadScreenFont, PALETTES, SCREEN_H, SCREEN_W, setTransportState, type LayoutName } from '../radio/screen';
+import { PRESETS, presetFor } from '../radio/stations';
+import { drawScreen, LAYOUTS, loadScreenFont, PALETTES, SCREEN_H, SCREEN_W, setActivePreset, setTransportState, type LayoutName } from '../radio/screen';
 import { sounds } from '../radio/sounds';
 import { radioMove } from '../sceneData';
 
@@ -15,65 +15,56 @@ interface RadioProps {
   exposure: number;
 }
 
-/** Knob index (Blender object Knob0..5) → control, and its number of detents. */
+/** Knob index (Blender object Knob0/Knob1) → control, and its number of detents. */
 const KNOBS: { key: keyof RadioControls; detents: number }[] = [
-  { key: 'tuner', detents: 205 }, // 0.1 MHz per detent
-  { key: 'band', detents: 2 }, //   3 positions
-  { key: 'sweep', detents: 24 },
-  { key: 'volume', detents: 24 },
-  { key: 'gain', detents: 24 },
-  { key: 'balance', detents: 24 },
+  { key: 'tuner', detents: 205 }, // Knob0, chrome "TUNE": 0.1 MHz per detent
+  { key: 'volume', detents: 24 }, // Knob1, black "VOLUME"
 ];
-const SWEEP = THREE.MathUtils.degToRad(270); // matches the printed tick ring (−135°…+135°)
-const BUTTON_TRAVEL = 0.0012; // metres
+const SWEEP = THREE.MathUtils.degToRad(300);
+const KEY_TRAVEL = 0.0028; // metres: the keys sit in wells, so they travel deeper than a tact switch
 const UP = new THREE.Vector3(0, 1, 0);
+const KEY_GLOW = new THREE.Color('#ffcf94');
 
-type ButtonAction = 'seek+' | 'seek-' | 'rec' | 'play' | 'stop';
-type Control = { kind: 'knob'; index: number } | { kind: 'button'; action: ButtonAction };
-
-/** Pushable parts (Blender object names) and what they do. */
-const BUTTONS: Record<string, ButtonAction> = {
-  Btn_Plus: 'seek+',
-  Btn_Minus: 'seek-',
-  Key_Rec: 'rec',
-  Key_Play: 'play',
-  Key_Stop: 'stop',
-};
+type Control = { kind: 'knob'; index: number } | { kind: 'key'; index: number };
 
 function controlOf(obj: THREE.Object3D | null): { node: THREE.Object3D; control: Control } | null {
   for (let o = obj; o; o = o.parent) {
     const k = /^Knob(\d)$/.exec(o.name);
-    if (k) return { node: o, control: { kind: 'knob', index: Number(k[1]) } };
-    if (o.name in BUTTONS) return { node: o, control: { kind: 'button', action: BUTTONS[o.name] } };
+    if (k && Number(k[1]) < KNOBS.length) return { node: o, control: { kind: 'knob', index: Number(k[1]) } };
+    const b = /^Key_(\d)$/.exec(o.name);
+    if (b) return { node: o, control: { kind: 'key', index: Number(b[1]) - 1 } };
   }
   return null;
 }
 
-const knobValue = (i: number) => {
-  const { key } = KNOBS[i];
-  const v = radio.controls[key] as number;
-  return key === 'band' ? v / 2 : v;
-};
+const knobValue = (i: number) => radio.controls[KNOBS[i].key] as number;
 
 function setKnobValue(i: number, v: number) {
-  const { key } = KNOBS[i];
-  const c = Math.min(1, Math.max(0, v));
-  if (key === 'band') radio.setControl('band', Math.round(c * 2) as 0 | 1 | 2);
-  else radio.setControl(key, c);
+  radio.setControl(KNOBS[i].key, Math.min(1, Math.max(0, v)));
+}
+
+interface KeyState {
+  node: THREE.Object3D;
+  base: THREE.Vector3;
+  press: number;
+  target: number;
+  glow: number;
+  material: THREE.MeshPhysicalMaterial;
+  led: THREE.MeshStandardMaterial | null;
 }
 
 /**
- * The exported scene plus everything live on the radio:
- * - surfaces with baked Cycles lighting (black base color + baked light as
- *   emissive; roughness/normal maps keep reflections live),
- * - the screen, drawn every frame from the radio store onto a canvas,
+ * The exported NF-01 scene plus everything live on the device:
+ * - real-time PBR materials lit by the studio rig in Viewer (no bake),
+ * - the 3:2 screen, drawn every frame from the radio store onto a canvas,
  * - a real-time glass cover over the screen,
- * - turnable knobs, pushable +/− seek buttons and Rec/Play/Stop keys, with click sounds.
+ * - turnable knobs (TUNE, VOLUME) with detent clicks,
+ * - six translucent preset keys that press into their wells, click, and glow from
+ *   inside; the selected preset stays softly lit together with its LED dot.
  */
 export function Radio({ url, exposure }: RadioProps) {
   const { scene } = useGLTF(url);
-  // Radio meshes are exported where the lighting was baked; carry them (not the room) to the
-  // viewer placement. Re-parenting keeps each part's local transform, so knobs/buttons still work.
+  // carry the device (not the floor) to the viewer placement; local transforms are kept
   useMemo(() => {
     if (scene.getObjectByName('RadioPlacement')) return;
     const holder = new THREE.Group();
@@ -84,9 +75,16 @@ export function Radio({ url, exposure }: RadioProps) {
   }, [scene]);
   const { mockGenerator } = useControls('Radio', { mockGenerator: { value: true, label: 'mock generator' } });
   const display = useControls('Display', {
-    layout: { value: 'Classic', options: Object.keys(LAYOUTS) },
-    palette: { value: 'LCD green', options: Object.keys(PALETTES) },
+    layout: { value: 'NF-01', options: Object.keys(LAYOUTS) },
+    palette: { value: 'Amber', options: Object.keys(PALETTES) },
     brightness: { value: 1, min: 0.2, max: 2.5, step: 0.05 },
+  });
+  const keyLook = useControls('Keys', {
+    glow: { value: '#ffcf94', label: 'glow colour' },
+    idle: { value: 0.0, min: 0, max: 1, step: 0.01, label: 'idle glow' },
+    selected: { value: 0.55, min: 0, max: 2, step: 0.01, label: 'selected glow' },
+    pressed: { value: 1.8, min: 0, max: 4, step: 0.05, label: 'pressed glow' },
+    transmission: { value: 0.35, min: 0, max: 1, step: 0.01 },
   });
   useEffect(() => {
     radio.mock = mockGenerator;
@@ -110,13 +108,40 @@ export function Radio({ url, exposure }: RadioProps) {
   // ── find the moving parts once ────────────────────────────────────────
   const parts = useMemo(() => {
     const knobs: { node: THREE.Object3D; base: THREE.Quaternion }[] = [];
-    const buttons = new Map<THREE.Object3D, { base: THREE.Vector3; press: number; target: number }>();
+    const keys: KeyState[] = [];
     scene.traverse((o) => {
       const k = /^Knob(\d)$/.exec(o.name);
-      if (k) knobs[Number(k[1])] = { node: o, base: o.quaternion.clone() };
-      if (o.name in BUTTONS) buttons.set(o, { base: o.position.clone(), press: 0, target: 0 });
+      if (k && Number(k[1]) < KNOBS.length) knobs[Number(k[1])] = { node: o, base: o.quaternion.clone() };
     });
-    return { knobs, buttons };
+    for (let i = 0; i < 6; i++) {
+      const node = scene.getObjectByName(`Key_${i + 1}`) as THREE.Mesh | undefined;
+      if (!node) continue;
+      // frosted, translucent key cap that can glow from inside
+      const material = new THREE.MeshPhysicalMaterial({
+        name: `KeyCap_${i + 1}`,
+        color: '#d4d4cf',
+        roughness: 0.48,
+        metalness: 0,
+        transmission: 0.35,
+        thickness: 0.008,
+        ior: 1.49,
+        attenuationColor: new THREE.Color('#fff1dc'),
+        attenuationDistance: 0.02,
+        sheen: 0.25,
+        sheenRoughness: 0.6,
+        emissive: KEY_GLOW.clone(),
+        emissiveIntensity: 0,
+      });
+      node.material = material;
+      const ledMesh = scene.getObjectByName(`Led_${i + 1}`) as THREE.Mesh | undefined;
+      let led: THREE.MeshStandardMaterial | null = null;
+      if (ledMesh) {
+        led = new THREE.MeshStandardMaterial({ name: `Led_${i + 1}`, color: '#120c0a', roughness: 0.2, emissive: '#ff8a2a', emissiveIntensity: 0 });
+        ledMesh.material = led;
+      }
+      keys[i] = { node, base: node.position.clone(), press: 0, target: 0, glow: 0, material, led };
+    }
+    return { knobs, keys };
   }, [scene]);
 
   // ── materials ─────────────────────────────────────────────────────────
@@ -124,77 +149,46 @@ export function Radio({ url, exposure }: RadioProps) {
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
+      const isFloor = mesh.name.startsWith('Room_');
+      mesh.castShadow = !isFloor;
+      mesh.receiveShadow = true;
       if (mesh.name === 'Radio_LiveScreen') {
         mesh.material = new THREE.MeshStandardMaterial({
           color: 0x000000,
           roughness: 0.35,
           emissive: 0xffffff,
           emissiveMap: screen.texture,
-          // same brightness as the LCD green in the Blender scene (strength 3.8)
-          emissiveIntensity: 3.8 * exposure,
+          emissiveIntensity: 2.2 * exposure,
           name: 'LiveScreenMaterial',
         });
+        mesh.castShadow = false;
         return;
       }
       if (mesh.name === 'Radio_DisplayGlass') {
         mesh.material = new THREE.MeshPhysicalMaterial({
-          color: '#eef6f1',
+          color: '#eef3f6',
           metalness: 0,
           roughness: 0.04,
           transmission: 1,
-          thickness: 0.0012,
-          ior: 1.5,
+          thickness: 0.0014,
+          ior: 1.52,
+          envMapIntensity: 1.2,
         });
         mesh.renderOrder = 2;
+        mesh.castShadow = false;
         return;
       }
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
         const m = mat as THREE.MeshStandardMaterial;
-        if (m.userData.exposureApplied) continue;
-        m.userData.exposureApplied = true;
-        // exposure is a linear scale on all light reaching the camera
-        if ('emissiveIntensity' in m) m.emissiveIntensity *= exposure;
-        if (m.emissiveMap) m.emissiveMap.anisotropy = 8;
+        if (m.userData.prepared) continue;
+        m.userData.prepared = true;
+        if (m.map) m.map.anisotropy = 8;
+        if (m.roughnessMap) m.roughnessMap.anisotropy = 8;
+        if (isFloor) m.envMapIntensity = 0.35; // matte painted floor: keep env reflections low
       }
     });
   }, [scene, exposure, screen]);
-
-  // ── room dimmer: darker surroundings so the cyan holograms read clearly ──
-  const ambience = useControls('Scene', {
-    // in stops (darker architectural studio so the NF-01 and subtle rim lighting pop)
-    room: { value: -4.6, min: -8, max: 0, step: 0.1, label: 'room light (stops)' },
-    table: { value: -1.5, min: -6, max: 0, step: 0.1, label: 'table light (stops)' },
-  });
-  const roomMats = useMemo(() => {
-    const list: { m: THREE.MeshStandardMaterial; table: boolean }[] = [];
-    scene.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.name.startsWith('Room_')) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) list.push({ m: mat as THREE.MeshStandardMaterial, table: mesh.name.startsWith('Room_Table') });
-    });
-    return list;
-  }, [scene]);
-  // Runs every frame but only writes when something changed. Reflections come from the
-  // scene environment, whose strength three.js takes from scene.environmentIntensity and not
-  // the material, so room materials get the environment map assigned directly and dim with it.
-  useFrame(({ scene: root }) => {
-    const env = root.environment;
-    for (const { m, table } of roomMats) {
-      const k = Math.pow(2, table ? ambience.table : ambience.room);
-      m.userData.baseEmissive ??= m.emissiveIntensity; // baked light, after exposure
-      const emissive = m.userData.baseEmissive * k;
-      const envI = root.environmentIntensity * k;
-      if (m.emissiveIntensity === emissive && m.envMap === env && m.envMapIntensity === envI) continue;
-      m.emissiveIntensity = emissive;
-      if (env && m.envMap !== env) {
-        m.envMap = env;
-        m.needsUpdate = true;
-      }
-      m.envMapIntensity = envI;
-    }
-  });
 
   useEffect(() => {
     loadScreenFont().catch(() => undefined);
@@ -203,24 +197,25 @@ export function Radio({ url, exposure }: RadioProps) {
   useEffect(() => {
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m?.name === 'LiveScreenMaterial') m.emissiveIntensity = 3.8 * exposure * display.brightness;
+      if (m?.name === 'LiveScreenMaterial') m.emissiveIntensity = 2.2 * exposure * display.brightness;
     });
   }, [scene, exposure, display.brightness]);
 
-  const recLed = useMemo(() => {
-    let m: THREE.MeshStandardMaterial | null = null;
-    scene.traverse((o) => {
-      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (mat?.name === 'KX_KeyRed') m = mat;
-    });
-    return m as THREE.MeshStandardMaterial | null;
-  }, [scene]);
+  useEffect(() => {
+    for (const k of parts.keys) {
+      if (!k) continue;
+      k.material.emissive.set(keyLook.glow);
+      k.material.transmission = keyLook.transmission;
+    }
+  }, [parts, keyLook.glow, keyLook.transmission]);
 
-  // ── per frame: mock generator, screen, knob angles, button travel ─────
+  // ── per frame: mock generator, screen, knob angles, key travel + glow ─
   const time = useRef(0);
   useFrame((_, dt) => {
     time.current += dt;
     radio.tick(dt);
+    const active = presetFor(radio.snapshot.frequency_mhz);
+    setActivePreset(active);
     setTransportState(radio.transport);
     drawScreen(screen.ctx, radio.snapshot, radio.controls, time.current, display.layout as LayoutName, PALETTES[display.palette]);
     screen.texture.needsUpdate = true;
@@ -230,15 +225,17 @@ export function Radio({ url, exposure }: RadioProps) {
       const angle = (knobValue(i) - 0.5) * SWEEP; // 0.5 → indicator at 12 o'clock
       k.node.quaternion.copy(k.base).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -angle));
     });
-    if (recLed) {
-      const on = radio.transport.recording && Math.sin(time.current * 6) > -0.3;
-      recLed.emissive.setRGB(1, 0.08, 0.05);
-      recLed.emissiveIntensity = on ? 0.9 * exposure : 0; // low enough to stay saturated red under AgX
-    }
-    parts.buttons.forEach((b, node) => {
-      b.press += (b.target - b.press) * Math.min(1, dt * 30);
-      const up = UP.clone().applyQuaternion(node.quaternion);
-      node.position.copy(b.base).addScaledVector(up, -BUTTON_TRAVEL * b.press);
+
+    parts.keys.forEach((k, i) => {
+      if (!k) return;
+      k.press += (k.target - k.press) * Math.min(1, dt * 30);
+      const up = UP.clone().applyQuaternion(k.node.quaternion);
+      k.node.position.copy(k.base).addScaledVector(up, -KEY_TRAVEL * k.press);
+      const want = k.target > 0 ? keyLook.pressed : i === active ? keyLook.selected : keyLook.idle;
+      // light comes on fast and fades out slowly, like a warm backlight
+      k.glow += (want - k.glow) * Math.min(1, dt * (want > k.glow ? 22 : 5));
+      k.material.emissiveIntensity = k.glow * exposure;
+      if (k.led) k.led.emissiveIntensity = (i === active ? 2.4 : 0) * exposure;
     });
   });
 
@@ -266,18 +263,14 @@ export function Radio({ url, exposure }: RadioProps) {
     sounds.init();
     if (orbit) orbit.enabled = false;
 
-    if (hit.control.kind === 'button') {
-      const b = parts.buttons.get(hit.node)!;
-      b.target = 1;
+    if (hit.control.kind === 'key') {
+      const k = parts.keys[hit.control.index];
+      if (!k) return;
+      k.target = 1;
       sounds.buttonDown();
-      const action = hit.control.action;
-      if (action === 'seek+' || action === 'seek-') {
-        radio.tune(seekStation(radio.snapshot.frequency_mhz, action === 'seek+' ? 1 : -1).frequency_mhz);
-      } else {
-        radio.transportAction(action);
-      }
+      radio.tune(PRESETS[hit.control.index]);
       const up = () => {
-        b.target = 0;
+        k.target = 0;
         sounds.buttonUp();
         if (orbit) orbit.enabled = true;
         window.removeEventListener('pointerup', up);
@@ -310,7 +303,7 @@ export function Radio({ url, exposure }: RadioProps) {
     if (!hit || hit.control.kind !== 'knob') return;
     e.stopPropagation();
     const i = hit.control.index;
-    const step = KNOBS[i].key === 'band' ? 0.5 : KNOBS[i].key === 'tuner' ? 1 / 205 : 1 / 48;
+    const step = KNOBS[i].key === 'tuner' ? 1 / 205 : 1 / 48;
     turn(i, knobValue(i) + (e.deltaY < 0 ? step : -step));
   };
 

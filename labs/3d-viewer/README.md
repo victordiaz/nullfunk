@@ -1,12 +1,15 @@
 # 3D Viewer: NF-01 Radio
 
-**Date:** 2026-11-28
+**Date:** 2026-11-28 · NF-01 scene swap 2026-11-29
 **Stack:** Vite 8 · React 19 · TypeScript · three.js 0.187 via React Three Fiber 9 (drei, postprocessing) · leva
-**Source scene:** [`../3d-model`](../3d-model) (Blender 5.2, Cycles)
+**Source scene:** [`../3d-model/nf01`](../3d-model/nf01) (Blender 5.2, Cycles), exported by [`export_viewer.py`](../3d-model/nf01/export_viewer.py)
 
-An interactive web viewer of the NF-01 radio scene. Its lighting comes from
-the Cycles renders, its screen is drawn live from the radio generator's
-state, and its controls work: the knobs turn, the buttons press and click.
+An interactive web viewer of the NF-01: a brushed-gunmetal wedge with a 3:2
+screen, two knurled knobs (TUNE, VOLUME) and six translucent preset keys, on
+a tiled studio floor. It is lit in real time by a copy of the Blender studio
+rig (no bake), its screen is drawn live from the radio generator's state, and
+its controls work: the knobs turn with detent clicks, the keys press into
+their wells, click and glow from inside.
 Two holographic presenters, Victor and Imanol, stand at either end of the
 radio and explain it in a narrated tour, with slow camera moves and subtitles.
 
@@ -56,12 +59,10 @@ it works offline.
 | Control | Action |
 |---|---|
 | **▶ Tour** (top bar) | Starts the narrated tour from the beginning (it also runs on load): the camera follows the narration and subtitles appear over the view. |
-| **Camera presets** (top bar) | Hero, Detail, Top down, Low angle and Backlit come from the Blender cameras; Presenters frames the radio with both figures. Picking one stops the tour; the camera glides between presets. |
+| **Camera presets** (top bar) | Hero, Detail, Top down, Low angle and Side come from `export_viewer.py` (Hero is the Blender `Cam_Hero`, fitted to the product reference); Presenters frames the device with both figures. Picking one stops the tour; the camera glides between presets. |
 | Drag / scroll / right-drag on empty space | Orbit, zoom, pan |
 | **Knobs** | Drag (up or right turns clockwise; hold Shift for fine control) or scroll over a knob. Detent clicks. |
-| **+ / −** | Seek to the next / previous station |
-| **Rec** | Toggles recording: the red key glows and the screen shows **● REC** |
-| **Play / Stop** | Runs or freezes the generator; the screen shows **■ STOP** when stopped |
+| **Keys 1–6** | Station presets. The key sinks 2.8 mm into its well with a click, flashes, and the selected preset stays softly lit with its LED dot; the screen's preset strip follows. |
 | Depth of field / Display glow | Bottom bar toggles |
 | **Compare with Cycles** | Fades the matching Cycles render over the live view (same framing) |
 
@@ -69,71 +70,45 @@ The knobs map to the device's printed labels:
 
 | Knob | Label | Drives |
 |---|---|---|
-| 0 | Tuner | `frequency_mhz` (87.5–108.0, 0.1 MHz detents) |
-| 1 | Band | Screen page in the Classic layout: STATION / SCOPE / MIX (3 positions) |
-| 2 | Sweep | `energy` |
-| 3 | Volume | Volume (meters, ticker) |
-| 4 | Gain Lvl | Scope and meter gain |
-| 5 | Balance | L/R balance |
+| `Knob0` (chrome, diamond knurl) | TUNE | `frequency_mhz` (87.5–108.0, 0.1 MHz detents) |
+| `Knob1` (black, straight knurl) | VOLUME | Volume (meters, waveform level, ticker) |
+
+| Key | Preset |
+|---|---|
+| 1 · 2 · 3 | 95.1 BUNKER 04 TECHNO · 96.5 ACID FALLOUT · 93.7 SUBWAY DUB |
+| 4 · 5 · 6 | 100.7 NEON WASTELAND · 92.3 RUINS JAZZ · 88.1 ASHES AMBIENT |
+
+(`PRESETS` in [`src/radio/stations.ts`](src/radio/stations.ts).)
 
 ---
 
-## How it matches the Cycles renders
+## Lighting (real time, no bake)
 
-Instead of approximating the lighting with real-time lights, it is **baked in Cycles**.
+The NF-01 scene is not baked: every surface is a plain PBR material
+(`GLTF_*`, written by `export_viewer.py`) and `Viewer.tsx` rebuilds the
+Blender studio rig in three.js:
 
-```mermaid
-flowchart LR
-    subgraph Blender["Blender (_bake/bake_scene.blend)"]
-        A[Scene meshes merged<br/>per material] --> B[Bake UVs]
-        B --> C[Cycles bake:<br/>diffuse light + colour<br/>direct + indirect]
-        B --> D[Roughness and<br/>normal maps]
-        E[Cycles 360° HDR probe<br/>from the radio, radio hidden]
-        F[AgX view transform<br/>pushed through a lattice]
-    end
-    C -->|8-bit sRGB + per-map strength| G[GLB<br/>black base colour,<br/>baked light as emissive]
-    D --> G
-    E --> H[environment.hdr]
-    F --> I[view_transform_lut.bin]
-    subgraph Viewer["three.js"]
-        G --> J[Diffuse light exactly as Cycles]
-        H --> K[Reflections through live<br/>roughness / normal maps]
-        J --> L[Depth of field · glow]
-        K --> L
-        L --> M[Blender AgX LUT]
-        I --> M
-    end
-```
+| Blender (`nf01_scene.blend`) | Viewer (`StudioLights`) |
+|---|---|
+| `Light_TopSoftbox` key on the camera's right | shadow-casting directional key (soft PCF shadows) |
+| `Light_ReflectionPanel` card along the hero mirror angle | `RectAreaLight` 3 × 1.6 m behind-right, so the brushed top reads silver |
+| `Light_RimBack` | cool directional rim from behind-left |
+| `studio_small_09` HDRI (Poly Haven) | same HDRI (1K) as the environment for reflections |
+| contact shadow from Cycles | drei `ContactShadows` under the device |
 
-- **Diffuse light.** Each surface is exported with a black base colour and
-  its baked Cycles lighting as an emissive texture. The soft window light,
-  the contact shadows and the light bouncing off the table and walls appear
-  exactly as Cycles computed them. Each map is stored as 8-bit sRGB with its
-  own scale, which is restored through `KHR_materials_emissive_strength`.
-- **Reflections.** Reflections come from a 360° HDR panorama rendered with
-  Cycles from the radio's position. They go through the surfaces' real
-  roughness and normal maps, so fingerprints and smears still catch the
-  window as you orbit.
-- **Colour.** Blender's **AgX** view transform is exported as a 33³ LUT.
-  Blender itself produces it, by running a grid of HDR values through its
-  colour management. A small postprocessing effect applies it, and it
-  matches Blender's output numerically. Blender's +0.5 EV exposure becomes a
-  linear ×√2 on all light.
-- **Camera.** Focal length, sensor width, f-stop and focus come from the
-  Blender cameras. The stage keeps the render's 1200 × 896 aspect, so the
-  compare overlay lines up.
-
-The small un-baked parts (labels, keys, knobs, the glass) are standard PBR
-materials, lit by the same probe.
-
----
+All of it is tunable under **Debug → Studio**. The colour pipeline is
+unchanged: Blender's AgX view transform as a 33³ LUT (exposure 0 EV).
+Fog fades the edges of the 3 m tiled floor into the background.
 
 ## The live screen
 
-The display is a 2048 × 448 canvas, mapped 1:1 onto the 217 × 47 mm screen
-under a real-time glass cover. It is redrawn every frame from the radio
-store. **Six layouts × six palettes** are available as design explorations
-(Debug → Display):
+The display is a 2400 × 1600 (3:2) canvas, mapped 1:1 onto the 180 × 120 mm
+screen under a real-time glass cover, and redrawn every frame from the radio
+store. The default **NF-01** layout is designed for it: station header, big
+frequency, a mirrored bar waveform (the look of the product render), L/R
+meters, a preset strip that mirrors the six keys, and the DJ-log ticker, in
+the **Amber** palette. The older strip layouts below were made for a
+2048 × 448 display; they are drawn offscreen and letterboxed (Debug → Display):
 
 ![Display layouts](docs/display-layouts.png)
 
@@ -203,11 +178,10 @@ at the knob end, **Imanol** at the speaker end (positions in `SPOTS`,
 - **Look:** a custom shader that works with the rig's skinning, with an edge
   glow (fresnel), world-height scanlines, a sweeping band, flicker, glitch
   slices and a fade at the feet, mixed with the model's own colours. The puck
-  has a glowing ring, a light pool on the table, a beam (which fades near the
+  has a glowing ring, a light pool on the floor, a beam (which fades near the
   camera so close-ups stay clean) and rising particles.
-- **Room dimmer:** *Scene → room light / table light* (in exposure stops)
-  darkens the baked room behind the figures so the holograms read clearly;
-  the radio keeps its full lighting.
+- **Placement:** they stand on the studio floor 27 cm either side of the
+  NF-01's centre (`SPOTS` in `src/tour.ts`), 22 cm tall by default.
 
 ---
 
@@ -283,9 +257,10 @@ Collapsed under the top bar; open it with the arrow.
 |---|---|
 | **Presenter · Victor / Imanol** | figure, animation (*Explain (auto)*, *Procedural Idle* or any clip), show, present radio + arm weight, along / across the radio, facing radio ↔ camera |
 | **Hologram** | shared look: enabled, colour, model colour mix, intensity, height · *effects*: flicker, glitch, scan speed/density, beam, particles |
-| **Scene** | room light and table light, in exposure stops |
+| **Studio** | key, reflection card, rim, fill, environment, contact shadow |
 | **Radio** | mock generator on/off |
 | **Display** | layout, palette, brightness |
+| **Keys** | glow colour, idle / selected / pressed glow, transmission (translucency) |
 
 ---
 
@@ -297,19 +272,19 @@ labs/3d-viewer/
 ├── docs/                      ← screenshots used in this README
 ├── public/
 │   ├── scene/
-│   │   ├── radio_scene.glb          ← exported scene (baked light, live parts as separate nodes)
-│   │   ├── environment.hdr          ← Cycles 360° probe for reflections
+│   │   ├── nf01_scene.glb           ← NF-01 device + tiled floor (PBR, live parts as separate nodes)
+│   │   ├── nf01_studio.hdr          ← studio_small_09 (Poly Haven, 1K) for reflections
+│   │   ├── radio_scene.glb · environment.hdr ← previous baked radio scene, no longer loaded
 │   │   └── view_transform_lut.*     ← Blender AgX as a 3D LUT
 │   ├── models/victor.glb · imanol.glb ← presenters (Meshy, Mixamo rig, 10 talking clips)
 │   ├── models/imanol-meshy.glb        ← Imanol's original Meshy download (2 clips)
 │   ├── models/mannequin.glb           ← Quaternius mannequin (CC0) + licence, no longer used
 │   ├── sounds/                ← hi75-knob, raddy-medium (button-sounds, MIT) + licence
 │   ├── fonts/Orbitron.ttf     ← display digits (OFL)
-│   └── reference/shot_*.png   ← Cycles renders for the compare slider
+│   └── reference/nf01_*.png   ← Cycles renders for the compare slider (shot_*.png: old scene)
 ├── src/
 │   ├── App.tsx · main.tsx · styles.css
-│   ├── sceneData.json/.ts     ← exposure, camera presets, radio pose (json written by the export script;
-│   │                            the .ts moves the radio to the table centre, see radioMove)
+│   ├── sceneData.json/.ts     ← exposure, camera presets, device pose (json written by export_viewer.py)
 │   ├── extraShots.ts          ← viewer-only presets (Presenters)
 │   ├── tour.ts                ← narration, tour clock, camera moves, presenter spots
 │   ├── components/
@@ -333,40 +308,19 @@ labs/3d-viewer/
 
 ## Regenerating the assets from Blender
 
-The working scene `_bake/bake_scene.blend` (81 MB, not committed) is
-derived from `../3d-model/radio_scene.blend`. In it:
-
-- The meshes are merged per material into an `Export` collection, with
-  `bake` UVs.
-- The knobs, ±, Rec/Play/Stop keys, the `Radio_LiveScreen` surface and the
-  `Radio_DisplayGlass` cover are separate objects, so the viewer can drive
-  them by name.
-
-Bake maps go to `_bake/maps/` as EXR/PNG.
-
-```mermaid
-flowchart TD
-    A[bake_scene.blend] --> B["bake_obj(name, kind, size, samples)<br/>(text block 'bake')<br/>lit · rough · normal"]
-    B --> C[_bake/maps/*.exr, *.png]
-    C --> D["export_scene.py<br/>build_materials() · export_glb()"]
-    A --> E["capture_probe()<br/>→ public/scene/environment.hdr"]
-    A --> F["write_presets()<br/>→ src/sceneData.json + reference renders"]
-    D --> G[public/scene/radio_scene.glb]
-```
-
-In Blender's Python console, with `bake_scene.blend` open:
+Open `../3d-model/nf01/nf01_scene.blend` and run in Blender's Python console:
 
 ```python
-exec(open("…/labs/3d-viewer/_bake/export_scene.py").read())
-build_materials(); export_glb()            # don't save the .blend afterwards: it swaps in export materials
-capture_probe(ROOT + "public/scene/environment.hdr")
-write_presets()
+RENDER_REFS = True   # False skips the five Cycles reference renders (~1 min each)
+exec(open("…/labs/3d-model/nf01/export_viewer.py").read())
 ```
 
-Timing on this machine: a 4096 px lighting bake takes about 25 min, and a
-2048 px one about 2–4 min.
-
----
+It swaps every material for a glTF-friendly twin (object-level override, so
+the Cycles materials stay intact), exports `public/scene/nf01_scene.glb`,
+writes `src/sceneData.json` (shots converted to three.js space:
+blender x, y, z → three x, z, −y) and renders `public/reference/nf01_*.png`.
+Object names the viewer drives: `Radio_LiveScreen`, `Radio_DisplayGlass`,
+`Knob0`, `Knob1`, `Key_1…6`, `Led_1…6`, `Room_*` (floor).
 
 ## Assets and licences
 
@@ -382,20 +336,12 @@ Timing on this machine: a 4096 px lighting bake takes about 25 min, and a
 
 ## Known limitations / next steps
 
-- **Room bakes are quick stand-ins.** The table legs, walls, window and floor
-  were baked at 1024 px / 64 samples, so they look grainy. The full-quality
-  pass (2048 px, ~20 min) is still to do.
-- **Table grain offset.** The merged table-top mesh changed the
-  box-projection origin, so the oak grain is shifted slightly from the Cycles
-  render. A table-top re-bake with the original origin fixes it.
-- **Housing bake leftovers.** The housing's baked light still has faint
-  traces of the removed LCD glow and the old button panel, mostly hidden by
-  the new keys. A housing re-bake (~25 min) removes them.
-- **Radio moved off its baked spot.** The viewer shows the radio centred and
-  square on the table (`radioMove` in `src/sceneData.ts`), but its lighting
-  was baked at the old, rotated spot near the window, and *Compare with
-  Cycles* still shows the old layout. Moving the radio in
-  `_bake/bake_scene.blend` and re-baking the radio + table top fixes both.
+- **No bake yet.** Lighting is real time; the Cycles look (wear, dust, rust
+  bleed around the screws, anisotropic brushing) is only in the Blender
+  renders. A bake onto the `BakeUV` channel that every device mesh already has
+  would bring it over.
+- **Real-time rig is an approximation** of the Cycles studio: tune it under
+  Debug → Studio and compare with the *Compare with Cycles* slider.
 - **Tour has no voice yet:** the narration is subtitles only.
 - **Engine link is one-way so far:** the viewer can receive snapshots but
   doesn't send control changes back to the generator.

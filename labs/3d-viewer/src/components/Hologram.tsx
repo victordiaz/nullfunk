@@ -304,7 +304,7 @@ interface PresenterSlot {
 }
 
 /**
- * The presenters standing on the table: Victor and Imanol at the two ends of the radio.
+ * The presenters standing on the studio floor: Victor and Imanol at the two ends of the NF-01.
  */
 const PRESENTERS: PresenterSlot[] = [
   { label: 'Presenter · Victor', figure: 'victor', ...SPOTS.A, phase: 0, role: 'A' },
@@ -318,7 +318,7 @@ function useHoloStyle() {
     color: '#5ef2ff',
     colorMix: { value: 0.85, min: 0, max: 1, step: 0.01, label: 'model color' },
     intensity: { value: 2.2, min: 0, max: 6, step: 0.1 },
-    height: { value: 0.18, min: 0.08, max: 0.35, step: 0.005, label: 'height (m)' },
+    height: { value: 0.22, min: 0.08, max: 0.4, step: 0.005, label: 'height (m)' },
     effects: folder({
       flicker: { value: 0.6, min: 0, max: 1, step: 0.01 },
       glitch: true,

@@ -44,7 +44,7 @@ export default function App() {
                   setTourActive(false);
                   setShotId(s.id);
                 }}
-                title={s.reframed ? 'Same framing of the radio as the Cycles shot, with the radio in its hero spot' : undefined}
+                title={s.reference ? 'Same framing as the Cycles reference render' : undefined}
               >
                 {s.label}
               </button>
@@ -84,7 +84,7 @@ export default function App() {
               onChange={(e) => setCompare(Number(e.target.value))}
             />
           </label>
-          <span className="hint">Drag knobs or scroll over them · click + / − to seek · drag elsewhere to orbit</span>
+          <span className="hint">Drag the TUNE / VOLUME knobs or scroll over them · press keys 1–6 for station presets · drag elsewhere to orbit</span>
         </footer>
       )}
     </div>

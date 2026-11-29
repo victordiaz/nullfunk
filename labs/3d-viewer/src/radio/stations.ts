@@ -85,3 +85,11 @@ export const GENRE_BPM: Record<LiveGenre, number> = {
   classical: 72,
   ambient: 60,
 };
+
+/** Station memories on the NF-01's six top keys (Key_1 … Key_6). */
+export const PRESETS: number[] = [95.1, 96.5, 93.7, 100.7, 92.3, 88.1];
+
+/** Index of the preset matching a frequency (within 0.05 MHz), or −1. */
+export function presetFor(mhz: number): number {
+  return PRESETS.findIndex((f) => Math.abs(f - mhz) < 0.05);
+}

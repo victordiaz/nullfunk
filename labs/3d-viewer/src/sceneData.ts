@@ -20,12 +20,12 @@ export interface Shot {
   fstop: number;
   /** Cycles render of the same framing, relative to public/. */
   reference?: string;
-  /** True when the shot was re-framed for the hero placement of the radio. */
+  /** True when the shot was re-framed for a new placement of the device. */
   reframed?: boolean;
 }
 
 export interface RadioPlacement {
-  /** Centre of the radio's base on the table, yaw about +Y, size (w, h, d) in metres. */
+  /** Centre of the device's base on the floor, yaw about +Y, size (w, h, d) in metres. */
   position: Vec3;
   yawDeg: number;
   size: Vec3;
@@ -44,15 +44,14 @@ export interface SceneData {
 
 const exported = data as SceneData;
 
-/** Where the radio was when the lighting was baked: its meshes are exported there. */
+/** Where the device was exported: standing at the origin on the floor, front toward +Z. */
 export const bakedRadio: RadioPlacement = exported.radio;
 
 /**
- * Where the viewer shows it: centred on the table top (Room_TableTop spans x −0.3…1.0,
- * z −0.55…0.25, top at y 0.75), square to the table's long edge, front toward the room (+Z).
- * The baked lighting still belongs to `bakedRadio` until the scene is re-baked.
+ * Where the viewer shows it. The NF-01 scene is lit in real time (no bake), so the
+ * device stays where Blender put it; change this to move it (camera presets follow).
  */
-const radio: RadioPlacement = { ...bakedRadio, position: [0.35, 0.75, -0.15], yawDeg: 0 };
+const radio: RadioPlacement = { ...bakedRadio };
 
 /** Rigid move from the baked radio placement to the viewer one (radio meshes, camera presets). */
 export const radioMove = new THREE.Matrix4()

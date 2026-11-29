@@ -11,6 +11,7 @@ __pycache__/
 *.pyc
 models/
 !labs/3d-viewer/public/models/
+!apps/web/public/models/
 distil/models/
 *.tar
 *.gguf
@@ -51,3 +52,9 @@ labs/voice-lab/voices/*
 labs/3d-model/characters/*/
 labs/3d-model/characters/*.blend
 labs/3d-model/characters/*.blend1
+
+# Blender autosave/version copies and regenerable exports
+*.blend1
+*.blend2
+labs/3d-model/nf01/backups/
+labs/3d-model/nf01/nf01_device.glb

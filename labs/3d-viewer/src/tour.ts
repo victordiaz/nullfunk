@@ -51,9 +51,10 @@ export const SPEAKERS: Record<Role | 'both' | 'none', string> = {
   none: '',
 };
 
+/** Presenter spots beside the NF-01 (30 cm wide): + along = knob end, + across = behind. */
 export const SPOTS: Record<Role, { along: number; across: number }> = {
-  A: { along: 0.2, across: -0.02 },
-  B: { along: -0.2, across: -0.02 },
+  A: { along: 0.27, across: -0.02 },
+  B: { along: -0.27, across: -0.02 },
 };
 
 export const NARRATION: Line[] = [
@@ -341,63 +342,68 @@ const smooth = (u: number) => {
   return c * c * (3 - 2 * c);
 };
 
+// NF-01 landmarks in the device's frame (metres; front = +FRONT, knob end = +SIDE):
+// top plate 0.03 (front) → 0.061 (back) high, screen centre (−0.022 side, +0.022 front),
+// knobs at side ≈ 0.113, keys along the back (front −0.092), NULLFUNK on the left wall (side −0.15).
+const HEAD = 0.13; // presenter head height (Hologram height 0.22 m)
+
 export function camPose(move: CamMove, rawU: number): CamPose {
   const u = smooth(rawU);
   switch (move) {
     case 'introMacro': {
-      // Slow, intimate slider across the brushed faceplate & OLED
-      const target = at(C, 0.0, 0.042, -0.02 + 0.05 * u);
-      return { target, pos: at(target, 0.24 - 0.02 * u, 0.085, -0.04 + 0.06 * u), lens: 65, bokeh: 2.2 };
+      // Slow, intimate slider across the brushed faceplate and the screen
+      const target = at(C, 0.01, 0.045, -0.07 + 0.09 * u);
+      return { target, pos: at(target, 0.3 - 0.03 * u, 0.16, -0.05 + 0.07 * u), lens: 65, bokeh: 2.2 };
     }
     case 'heroGlide': {
-      // Classic Apple/TE product wide push-in, dead-level horizon
-      const target = at(C, 0, 0.075, 0);
-      return { target, pos: at(target, 0.78 - 0.09 * u, 0.16 - 0.015 * u, -0.04 + 0.08 * u), lens: 45, bokeh: 1.0 };
+      // Classic product wide push-in, low horizon
+      const target = at(C, 0, 0.05, 0);
+      return { target, pos: at(target, 0.95 - 0.1 * u, 0.32 - 0.02 * u, -0.05 + 0.1 * u), lens: 45, bokeh: 1.0 };
     }
     case 'imanolMedium': {
-      // Calm 65mm medium portrait on Imanol + partial radio silhouette
-      const head = spotPosition('B').addScaledVector(UP, 0.105);
-      return { target: head, pos: at(head, 0.44 - 0.03 * u, 0.025, 0.12 + 0.03 * u), lens: 65, bokeh: 1.7 };
+      // Calm 65mm medium portrait on Imanol + partial device silhouette
+      const head = spotPosition('B').addScaledVector(UP, HEAD);
+      return { target: head, pos: at(head, 0.5 - 0.03 * u, 0.03, 0.14 + 0.03 * u), lens: 65, bokeh: 1.7 };
     }
     case 'dialMacro': {
-      // Precision macro slider over the rotary knobs
-      const target = at(C, 0.0, 0.045, 0.058);
-      return { target, pos: at(target, 0.21, 0.145 - 0.012 * u, 0.045 - 0.065 * u), lens: 70, bokeh: 2.1 };
+      // Precision macro slider over the TUNE and VOLUME knobs
+      const target = at(C, 0.006, 0.055, 0.113);
+      return { target, pos: at(target, 0.26, 0.17 - 0.012 * u, 0.05 - 0.07 * u), lens: 70, bokeh: 2.1 };
     }
     case 'displayMacro': {
-      // Clean left-third framing of the OLED so the right-side JSON card sits in negative space
-      const target = at(C, -0.01, 0.045, 0.015);
-      return { target, pos: at(target, 0.28 - 0.02 * u, 0.115, -0.05 + 0.04 * u), lens: 58, bokeh: 1.9 };
+      // Left-third framing of the screen so the right-side JSON card sits in negative space
+      const target = at(C, 0.022, 0.043, -0.01);
+      return { target, pos: at(target, 0.33 - 0.02 * u, 0.26, -0.07 + 0.04 * u), lens: 58, bokeh: 1.9 };
     }
     case 'victorMedium': {
-      // Calm 65mm portrait on Victor framed slightly left, JSON card clean on right
-      const head = spotPosition('A').addScaledVector(UP, 0.105);
-      return { target: at(head, 0, 0, -0.03), pos: at(head, 0.46 - 0.03 * u, 0.025, -0.14 - 0.03 * u), lens: 62, bokeh: 1.6 };
+      // Calm portrait on Victor framed slightly left, JSON card clean on the right
+      const head = spotPosition('A').addScaledVector(UP, HEAD);
+      return { target: at(head, 0, 0, -0.03), pos: at(head, 0.52 - 0.03 * u, 0.03, -0.16 - 0.03 * u), lens: 62, bokeh: 1.6 };
     }
     case 'chassisSweep': {
-      // Architectural low lateral track across the full length of the NF-01
-      const target = at(C, 0, 0.042, -0.04 + 0.08 * u);
-      return { target, pos: at(target, 0.34, 0.065, -0.07 + 0.14 * u), lens: 55, bokeh: 1.8 };
+      // Low lateral track along the engraved left wall (NULLFUNK), toward the minijack
+      const target = at(C, 0.07 - 0.15 * u, 0.03, -0.15);
+      return { target, pos: at(target, 0.06, 0.06, -0.36), lens: 55, bokeh: 1.8 };
     }
     case 'twoShotCalm': {
       // Composed symmetrical two-shot with breathing room above for the partner strip
-      const target = at(C, 0, 0.095, 0);
-      return { target, pos: at(target, 0.68 - 0.04 * u, 0.13, -0.04 + 0.08 * u), lens: 46, bokeh: 1.1 };
+      const target = at(C, 0, 0.11, 0);
+      return { target, pos: at(target, 0.85 - 0.05 * u, 0.2, -0.05 + 0.1 * u), lens: 46, bokeh: 1.1 };
     }
     case 'heroLow': {
-      // Monumental, steady low-angle architectural hero shot
-      const target = at(C, 0, 0.06, 0);
-      return { target, pos: at(target, 0.46 - 0.04 * u, 0.025 + 0.02 * u, 0.12 - 0.05 * u), lens: 52, bokeh: 1.5 };
+      // Steady low-angle hero shot that shows the wedge profile
+      const target = at(C, 0, 0.05, 0);
+      return { target, pos: at(target, 0.58 - 0.05 * u, 0.03 + 0.025 * u, 0.15 - 0.06 * u), lens: 52, bokeh: 1.5 };
     }
     case 'pullbackWide': {
-      // Slow, dignified pull-back revealing the full scene
-      const target = at(C, 0, 0.08, 0);
-      return { target, pos: at(target, 0.68 + 0.16 * u, 0.16 + 0.03 * u, 0.02 - 0.04 * u), lens: 42, bokeh: 0.9 };
+      // Slow pull-back revealing the tiled studio floor
+      const target = at(C, 0, 0.09, 0);
+      return { target, pos: at(target, 0.85 + 0.2 * u, 0.22 + 0.04 * u, 0.02 - 0.05 * u), lens: 42, bokeh: 0.9 };
     }
     case 'outroHold': {
-      // Ultra-slow final drift while end slate fades in
-      const target = at(C, 0, 0.08, 0);
-      return { target, pos: at(target, 0.84 + 0.06 * u, 0.19, -0.02), lens: 42, bokeh: 1.2 };
+      // Ultra-slow final drift while the end slate fades in
+      const target = at(C, 0, 0.09, 0);
+      return { target, pos: at(target, 1.05 + 0.07 * u, 0.26, -0.02), lens: 42, bokeh: 1.2 };
     }
   }
 }
