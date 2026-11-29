@@ -89,11 +89,26 @@ def create(a):
     wait_and_download(task, multi, a.out)
 
 
+def _assert_safe_https_url(url: str) -> str:
+    from urllib.parse import urlparse
+    import ipaddress
+    import socket
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        sys.exit(f"refusing non-HTTPS URL: {url}")
+    for _, _, _, _, sockaddr in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            sys.exit(f"refusing SSRF to private IP: {ip}")
+    return url
+
+
 def wait_and_download(task, multi, out, timeout=1800):
     deadline = time.time() + timeout
     last = None
     while time.time() < deadline:
-        r = requests.get(f"{endpoint(multi)}/{task}", headers=headers(), timeout=60)
+        r = requests.get(_assert_safe_https_url(f"{endpoint(multi)}/{task}"), headers=headers(), timeout=60)
         if r.status_code >= 300:
             sys.exit(f"status failed: {r.status_code} {r.text[:300]}")
         t = r.json()
@@ -107,7 +122,7 @@ def wait_and_download(task, multi, out, timeout=1800):
                 sys.exit(f"no GLB in result: {json.dumps(t)[:500]}")
             out = Path(out)
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(requests.get(url, timeout=300).content)
+            out.write_bytes(requests.get(_assert_safe_https_url(url), timeout=300).content)
             (out.with_suffix(".task.json")).write_text(json.dumps(
                 {k: t.get(k) for k in ("id", "status", "model_urls", "texture_urls", "thumbnail_url")}, indent=2))
             print(f"wrote {out} ({out.stat().st_size} bytes)")
@@ -120,9 +135,10 @@ def wait_and_download(task, multi, out, timeout=1800):
 
 def poll(url, done_key, timeout=1800):
     """Poll a Meshy task until SUCCEEDED; return its JSON."""
+    safe_url = _assert_safe_https_url(url)
     deadline, last = time.time() + timeout, None
     while time.time() < deadline:
-        r = requests.get(url, headers=headers(), timeout=60)
+        r = requests.get(safe_url, headers=headers(), timeout=60)
         if r.status_code >= 300:
             sys.exit(f"status failed: {r.status_code} {r.text[:300]}")
         t = r.json()
@@ -169,7 +185,9 @@ def animate(a):
     out.parent.mkdir(parents=True, exist_ok=True)
     rigged = (rig.get("result") or {}).get("rigged_character_glb_url")
     if rigged:
-        out.with_name(out.stem + "_rigged.glb").write_bytes(requests.get(rigged, timeout=300).content)
+        out.with_name(out.stem + "_rigged.glb").write_bytes(
+            requests.get(_assert_safe_https_url(rigged), timeout=300).content
+        )
     body = {"rig_task_id": rig_id, "action_ids": a.actions}
     r = requests.post(f"{API}/animations", headers=headers(), json=body, timeout=120)
     if r.status_code >= 300:
@@ -180,7 +198,7 @@ def animate(a):
     url = (anim.get("result") or {}).get("animation_glb_url")
     if not url:
         sys.exit(f"no animation GLB: {json.dumps(anim)[:500]}")
-    out.write_bytes(requests.get(url, timeout=300).content)
+    out.write_bytes(requests.get(_assert_safe_https_url(url), timeout=300).content)
     out.with_suffix(".task.json").write_text(json.dumps({"rig_task": rig_id, "animation_task": anim_id,
                                                          "actions": a.actions}, indent=2))
     print(f"wrote {out} ({out.stat().st_size} bytes)")

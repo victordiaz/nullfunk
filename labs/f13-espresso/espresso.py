@@ -1,15 +1,20 @@
 """Tiny client for the F13 Espresso API (words -> one SVG)."""
-import base64, json, os, sys, time, urllib.request, urllib.error
+import base64, json, os, sys, time, urllib.parse, urllib.request, urllib.error
 
 BASE = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1"
+_ALLOWED_HOST = "ls-espresso-openai-yezmxbhcwq-ew.a.run.app"
 
 
 def draw(request, labels=False, language="en", photo=False, retries=4):
+    endpoint = BASE + "/chat/completions"
+    parsed = urllib.parse.urlparse(endpoint)
+    if parsed.scheme != "https" or parsed.hostname != _ALLOWED_HOST:
+        raise ValueError(f"Refusing untrusted Espresso endpoint: {endpoint!r}")
     body = {"model": "espresso", "messages": [{"role": "user", "content": request}],
             "labels": labels, "language": language, "photo": photo}
     for attempt in range(retries):
         req = urllib.request.Request(
-            BASE + "/chat/completions", data=json.dumps(body).encode(),
+            endpoint, data=json.dumps(body).encode(),
             headers={"Authorization": "Bearer " + (os.environ.get("F13_API_KEY") or os.environ["ESPRESSO_API_KEY"]),
                      "Content-Type": "application/json"})
         try:

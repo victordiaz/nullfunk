@@ -50,12 +50,14 @@ const KC=["--c0","--c1","--c2","--c3"];
 function ctx(svgDoc){
  const vb=svgDoc.getAttribute("viewBox").split(/[ ,]+/).map(Number);
  stage=document.createElementNS(NS,"svg");stage.setAttribute("viewBox","-800 -450 1600 900");
- const grid=document.createElementNS(NS,"g");grid.id="grid";for(let x=-800;x<=800;x+=50)grid.innerHTML+=`<line x1="${x}" y1="-450" x2="${x}" y2="450"/>`;for(let y=-450;y<=450;y+=50)grid.innerHTML+=`<line x1="-800" y1="${y}" x2="800" y2="${y}"/>`;
+ const grid=document.createElementNS(NS,"g");grid.id="grid";
+ for(let x=-800;x<=800;x+=50){const ln=document.createElementNS(NS,"line");ln.setAttribute("x1",String(x));ln.setAttribute("y1","-450");ln.setAttribute("x2",String(x));ln.setAttribute("y2","450");grid.appendChild(ln);}
+ for(let y=-450;y<=450;y+=50){const ln=document.createElementNS(NS,"line");ln.setAttribute("x1","-800");ln.setAttribute("y1",String(y));ln.setAttribute("x2","800");ln.setAttribute("y2",String(y));grid.appendChild(ln);}
  grid.setAttribute("stroke","#fff");grid.setAttribute("stroke-width","1");stage.appendChild(grid);
  fitG=document.createElementNS(NS,"g");stage.appendChild(fitG);const layer=document.createElementNS(NS,"g");fitG.appendChild(layer);
  document.getElementById("scr").prepend(stage);
  const c={vb,layer,parts:[],all:[],view:null};
- [...svgDoc.querySelectorAll("g[data-component-id]")].forEach((g,i)=>{const n=document.importNode(g,true);const lab=(n.innerHTML.match(/<!--(.*?)-->/)||[,"?"])[1].trim();
+ [...svgDoc.querySelectorAll("g[data-component-id]")].forEach((g,i)=>{const n=document.importNode(g,true);const commentNode=[...n.childNodes].find(cn=>cn.nodeType===Node.COMMENT_NODE);const lab=(commentNode?commentNode.nodeValue:"?").trim();
   const w=document.createElementNS(NS,"g");w.appendChild(n);layer.appendChild(w);const bb=n.getBBox();
   const p={label:lab,w,bb,c:[bb.x+bb.width/2,bb.y+bb.height/2],i};c.parts.push(p);reg(c,w,lab,i)});
  c.by=l=>c.parts.filter(p=>p.label==l);
@@ -79,17 +81,19 @@ function select(i){cur=i;stage&&stage.remove();ST=null;
  KN=rig.knobs.map(([l,v])=>({l,v}));ST=rig.setup(C);buildKnobs();recolor();k=1;
  document.getElementById("nm").textContent=rig.name;[...keys.children].forEach((e,j)=>e.classList.toggle("on",j==i))}
 const enc=document.getElementById("enc"),bars=document.getElementById("bars");
-function buildKnobs(){enc.innerHTML="";bars.innerHTML="";KN.forEach((kn,j)=>{const d=document.createElement("div");d.className="kn";
- d.innerHTML=`<div class="k" style="--c:var(${KC[j]})"><b></b></div><label>${kn.l}</label><output></output>`;enc.appendChild(d);
- const kk=d.querySelector(".k");let y0=null,v0;kk.onpointerdown=e=>{y0=e.clientY;v0=kn.v;kk.setPointerCapture(e.pointerId)};
+function buildKnobs(){enc.replaceChildren();bars.replaceChildren();KN.forEach((kn,j)=>{const d=document.createElement("div");d.className="kn";
+ const kk=document.createElement("div");kk.className="k";kk.style.setProperty("--c",`var(${KC[j]})`);kk.appendChild(document.createElement("b"));
+ const lb=document.createElement("label");lb.textContent=kn.l;const out=document.createElement("output");
+ d.append(kk,lb,out);enc.appendChild(d);
+ let y0=null,v0;kk.onpointerdown=e=>{y0=e.clientY;v0=kn.v;kk.setPointerCapture(e.pointerId)};
  kk.onpointermove=e=>{if(y0!==null)kn.v=clamp(v0+(y0-e.clientY)/220)};kk.onpointerup=()=>y0=null;kk.ondblclick=()=>kn.v=RIGS[cur].knobs[j][1];
  kk.onwheel=e=>{e.preventDefault();kn.v=clamp(kn.v-e.deltaY/1400)};kn.el=d;
- const b=document.createElement("div");b.className="bar";b.innerHTML=`<span>${kn.l}</span><div><i style="background:var(${KC[j]})"></i></div>`;bars.appendChild(b);kn.bar=b.querySelector("i")})}
+ const b=document.createElement("div");b.className="bar";const sp=document.createElement("span");sp.textContent=kn.l;const tr=document.createElement("div");const fl=document.createElement("i");fl.style.background=`var(${KC[j]})`;tr.appendChild(fl);b.append(sp,tr);bars.appendChild(b);kn.bar=fl})}
 const sls=document.getElementById("sls");
-GL.forEach(([l,key])=>{key=key||l;const d=document.createElement("div");d.className="sl";d.innerHTML=`<label>${l}<output>${G[key]}</output></label><input type=range min=0 max=1 step=.01 value=${G[key]}>`;
- const i=d.querySelector("input"),o=d.querySelector("output");i.oninput=()=>{G[key]=+i.value;o.textContent=(+i.value).toFixed(2);if(key=="stroke")recolor()};d.set=v=>{i.value=v;i.oninput()};sls.appendChild(d)});
+GL.forEach(([l,key])=>{key=key||l;const d=document.createElement("div");d.className="sl";const lb=document.createElement("label");lb.append(document.createTextNode(l));const o=document.createElement("output");o.textContent=String(G[key]);lb.appendChild(o);const i=document.createElement("input");i.type="range";i.min="0";i.max="1";i.step="0.01";i.value=String(G[key]);d.append(lb,i);
+ i.oninput=()=>{G[key]=+i.value;o.textContent=(+i.value).toFixed(2);if(key=="stroke")recolor()};d.set=v=>{i.value=v;i.oninput()};sls.appendChild(d)});
 const keys=document.getElementById("keys");
-ART.forEach((a,i)=>{const e=document.createElement("div");e.className="key";e.innerHTML=a.svg.replace("<svg",'<svg preserveAspectRatio="xMidYMid meet"')+`<span>${i+1} ${RIGS[i].name}</span>`;e.onclick=()=>select(i);keys.appendChild(e)});
+ART.forEach((a,i)=>{const e=document.createElement("div");e.className="key";const svgEl=new DOMParser().parseFromString(a.svg,"image/svg+xml").documentElement;if(svgEl&&svgEl.nodeName.toLowerCase()==="svg"){svgEl.setAttribute("preserveAspectRatio","xMidYMid meet");e.appendChild(document.importNode(svgEl,true));}const sp=document.createElement("span");sp.textContent=`${i+1} ${RIGS[i].name}`;e.appendChild(sp);e.onclick=()=>select(i);keys.appendChild(e)});
 function frame(now){const dt=Math.min(.05,(now-last)/1000)*(play?lerp(.15,2.5,G.tempo):0);last=now;t+=dt;
  const K={};KN.forEach((kn,j)=>{const m=lfo?clamp(kn.v+G.depth*.5*Math.sin(t*lerp(.2,4,G.rate)*(1+j*.37)+j*1.7)):kn.v;K[kn.l]=m;
   kn.el.querySelector(".k").style.setProperty("--v",m*75+"%");kn.el.querySelector("b").style.transform=`rotate(${-135+270*m}deg)`;kn.el.querySelector("output").textContent=Math.round(m*100);kn.bar.style.width=m*100+"%"});

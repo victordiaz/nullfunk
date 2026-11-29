@@ -125,7 +125,19 @@ def reference(ref: str | None) -> str | None:
         return str(clip(ref[5:]))
     if urlparse(ref).scheme not in ("http", "https"):
         raise ValueError(f"Not a clip or a URL: {ref}")
-    suffix = Path(urlparse(ref).path).suffix or ".mp3"
+    if not ref.startswith("https://"):
+        raise ValueError(f"Only HTTPS reference URLs are allowed: {ref}")
+    import ipaddress
+    import socket
+    parsed_ref = urlparse(ref)
+    host = parsed_ref.hostname or ""
+    if not host:
+        raise ValueError(f"Invalid reference URL host: {ref}")
+    for _, _, _, _, sockaddr in socket.getaddrinfo(host, parsed_ref.port or 443, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            raise ValueError(f"Refusing SSRF to non-public IP address: {ip}")
+    suffix = Path(parsed_ref.path).suffix or ".mp3"
     path = DOWNLOADS / f"{hashlib.sha1(ref.encode()).hexdigest()}{suffix}"
     if not path.exists():
         DOWNLOADS.mkdir(parents=True, exist_ok=True)

@@ -22,14 +22,17 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import ipaddress
 import json
 import os
 import random
 import re
+import socket
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -958,10 +961,34 @@ def synthesize_local_directive(
     }
 
 
+def _assert_safe_api_url(url: str, *, allow_loopback: bool = False) -> str:
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"API URL missing hostname: {url!r}")
+    if allow_loopback and parsed.scheme == "http" and host in {"127.0.0.1", "localhost", "::1"}:
+        return url
+    if parsed.scheme != "https":
+        raise ValueError(f"Refusing non-HTTPS API URL: {url!r}")
+    for _, _, _, _, sockaddr in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(sockaddr[0])
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise ValueError(f"Refusing API URL resolving to non-public address {ip}: {url!r}")
+    return url
+
+
 def call_gemini(system_prompt: str, user_prompt: str, api_key: str, model: str) -> str:
-    url = (
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
+        raise ValueError(f"Invalid Gemini model name: {model!r}")
+    url = _assert_safe_api_url(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        f"?key={api_key}"
     )
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -977,7 +1004,10 @@ def call_gemini(system_prompt: str, user_prompt: str, api_key: str, model: str) 
         req = urllib.request.Request(
             url,
             data=data,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
             method="POST",
         )
         try:
@@ -1002,6 +1032,7 @@ def call_gemini(system_prompt: str, user_prompt: str, api_key: str, model: str) 
 def call_openai_compat(
     system_prompt: str, user_prompt: str, api_url: str, api_key: str, model: str
 ) -> str:
+    safe_url = _assert_safe_api_url(api_url, allow_loopback=True)
     payload = {
         "model": model,
         "temperature": 0.65,
@@ -1016,7 +1047,7 @@ def call_openai_compat(
     data = json.dumps(payload).encode("utf-8")
     last_err: Exception | None = None
     for attempt in range(4):
-        req = urllib.request.Request(api_url, data=data, headers=headers, method="POST")
+        req = urllib.request.Request(safe_url, data=data, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=45) as resp:
                 body = json.loads(resp.read().decode("utf-8"))

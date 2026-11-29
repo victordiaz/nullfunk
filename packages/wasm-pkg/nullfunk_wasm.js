@@ -483,7 +483,15 @@ async function __wbg_init(module_or_path) {
     const imports = __wbg_get_imports();
 
     if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
-        module_or_path = fetch(module_or_path);
+        const base = typeof globalThis.location !== 'undefined' ? globalThis.location.href : import.meta.url;
+        const resolved = module_or_path instanceof Request
+            ? new URL(module_or_path.url, base)
+            : new URL(String(module_or_path), base);
+        const allowedOrigin = new URL(base).origin;
+        if (resolved.origin !== allowedOrigin && resolved.protocol !== 'file:') {
+            throw new Error(`Blocked cross-origin WASM fetch: ${resolved.origin}`);
+        }
+        module_or_path = fetch(resolved);
     }
 
     __wbg_init_memory(imports);

@@ -62,11 +62,28 @@ def run_task(url, body, api_key, timeout=600):
     print(f"Submitted {response.get('id')} (cost: {response.get('cost')})")
 
     # Poll for result
+    from urllib.parse import urlparse
+    import ipaddress
+    import socket
+
+    def _safe_https(u: str) -> str:
+        parsed = urlparse(u)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not host:
+            raise ValueError(f"Refusing non-HTTPS URL: {u}")
+        for _, _, _, _, sockaddr in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM):
+            ip = ipaddress.ip_address(sockaddr[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError(f"Refusing SSRF to private IP: {ip}")
+        return u
+
+    safe_poll = _safe_https(polling_url)
     deadline = time.time() + timeout
     while time.time() < deadline:
         result = as_json(requests.get(
-            polling_url,
+            safe_poll,
             headers={"accept": "application/json", "x-key": api_key},
+            timeout=60,
         ))
         status = result.get("status")
         if status == "Ready":
@@ -93,6 +110,17 @@ def generate(prompt, api_key, aspect_ratio=None, resolution=None, images=None, t
 
 def download(url, out_dir, prompt):
     # The signed URL expires after an hour; don't send the x-key header to it.
+    from urllib.parse import urlparse
+    import ipaddress
+    import socket
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise ValueError(f"Refusing non-HTTPS download URL: {url}")
+    for _, _, _, _, sockaddr in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise ValueError(f"Refusing SSRF to private IP: {ip}")
     response = requests.get(url, timeout=120)
     response.raise_for_status()
     ext = ".png" if "png" in response.headers.get("Content-Type", "") else ".jpg"

@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -447,9 +448,21 @@ def validate_directive(raw: str, expect: dict[str, Any] | None = None) -> dict[s
     return res
 
 
+def _validated_loopback_url(port: int, path: str) -> str:
+    if not isinstance(port, int) or not (1 <= port <= 65535):
+        raise ValueError(f"invalid local llama-server port: {port!r}")
+    if not path.startswith("/"):
+        raise ValueError(f"invalid loopback endpoint path: {path!r}")
+    url = f"http://127.0.0.1:{port}{path}"
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "http" or parsed.hostname != "127.0.0.1":
+        raise ValueError(f"refusing non-loopback benchmark URL: {url!r}")
+    return url
+
+
 def wait_for_health(port: int, proc: subprocess.Popen[bytes], timeout_s: float = 30.0) -> bool:
     deadline = time.monotonic() + timeout_s
-    url = f"http://127.0.0.1:{port}/health"
+    url = _validated_loopback_url(port, "/health")
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             return False
@@ -464,7 +477,7 @@ def wait_for_health(port: int, proc: subprocess.Popen[bytes], timeout_s: float =
 
 
 def query_llama(port: int, user_prompt: str, temperature: float = 0.35, max_tokens: int = 320) -> dict[str, Any]:
-    url = f"http://127.0.0.1:{port}/v1/chat/completions"
+    url = _validated_loopback_url(port, "/v1/chat/completions")
     payload = {
         "model": "nullfunk-dj-v2",
         "messages": [

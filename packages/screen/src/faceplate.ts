@@ -305,7 +305,13 @@ for (const g of LIVE_GENRES) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'nf-genre-pill';
-  btn.innerHTML = `<span class="meta">${g.frequencyMhz.toFixed(1)} MHz · ${g.defaultBpm} BPM</span><span class="name">${g.displayName}</span>`;
+  const metaSpan = document.createElement('span');
+  metaSpan.className = 'meta';
+  metaSpan.textContent = `${g.frequencyMhz.toFixed(1)} MHz · ${g.defaultBpm} BPM`;
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'name';
+  nameSpan.textContent = g.displayName;
+  btn.append(metaSpan, nameSpan);
   btn.addEventListener('click', () => {
     radio.selectGenre(g.slug);
     syncControls();

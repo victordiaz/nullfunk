@@ -54,9 +54,9 @@ fn runtime_entropy_seed() -> u64 {
 }
 
 use super::generator::{
-    LiveGenre, TrackRole, evolve_track_clip_with_progression, frequency_for_genre,
-    generate_chord_progression, generate_genre_session, generate_role_clip, station_for_frequency,
-    station_info_for_genre,
+    LiveGenre, TrackRole, evolve_track_clip_with_meter, frequency_for_genre,
+    generate_chord_progression, generate_genre_session, generate_role_clip, is_eastern_mode,
+    microtonal_cents_for_pitch, station_for_frequency, station_info_for_genre,
 };
 use super::sampler::{SampleBank, SampleData, SampleInfo};
 use super::sf2::Sf2Engine;
@@ -797,6 +797,11 @@ struct Voice {
     current_freq: f32,
     target_freq: f32,
     glide_rate: f32,
+    bend_semitones: f32,
+    bend_decay_rate: f32,
+    vibrato_rate_hz: f32,
+    vibrato_depth_cents: f32,
+    vibrato_delay_sec: f32,
     accent: f32,
     gate_sec: Option<f32>,
     released: bool,
@@ -863,11 +868,32 @@ impl Voice {
         if self.glide_rate > 0.0 {
             self.current_freq += self.glide_rate * (self.target_freq - self.current_freq);
         }
-        let base_freq = if self.current_freq > 10.0 {
+        // Expressive pitch-bend scoop/slide envelope (decays smoothly toward 0 semitones)
+        if self.bend_semitones.abs() > 1e-4 {
+            self.bend_semitones *= self.bend_decay_rate;
+        } else {
+            self.bend_semitones = 0.0;
+        }
+        // Gentle delayed vibrato on sustained expressive leads / Eastern modes
+        let vib_semitones = if self.vibrato_depth_cents > 0.1 && t > self.vibrato_delay_sec {
+            let ramp = ((t - self.vibrato_delay_sec) / 0.25).clamp(0.0, 1.0);
+            let lfo = (TAU * self.vibrato_rate_hz * (t - self.vibrato_delay_sec)).sin();
+            (lfo * self.vibrato_depth_cents * ramp) / 100.0
+        } else {
+            0.0
+        };
+        let total_mod_st = (self.bend_semitones + vib_semitones).clamp(-12.0, 12.0);
+        let pitch_mod_mul = if total_mod_st.abs() > 1e-4 {
+            2.0_f32.powf(total_mod_st / 12.0)
+        } else {
+            1.0
+        };
+
+        let base_freq = (if self.current_freq > 10.0 {
             self.current_freq
         } else {
             midi_to_hz(self.pitch) * self.detune_ratio
-        };
+        }) * pitch_mod_mul;
         let vel = self.velocity;
         let drift_phase_off = (self.noise_seed & 255) as f32 * 0.0245;
         let (out_l, out_r) = match &mut self.kind {
@@ -900,7 +926,7 @@ impl Voice {
                 } else {
                     1.0
                 };
-                *pos += *rate_ratio * drift_mul;
+                *pos += *rate_ratio * drift_mul * f64::from(pitch_mod_mul);
                 let vel_atk = *attack_sec * (1.35 - 0.45 * vel);
                 let atk_env = if vel_atk > 0.0005 {
                     let p = (t / vel_atk).clamp(0.0, 1.0);
@@ -1406,6 +1432,15 @@ impl StereoDelay {
         }
     }
 
+    fn clear(&mut self) {
+        self.buf_l.fill(0.0);
+        self.buf_r.fill(0.0);
+        self.hp_l = 0.0;
+        self.hp_r = 0.0;
+        self.lp_l = 0.0;
+        self.lp_r = 0.0;
+    }
+
     #[inline]
     fn read_frac(buf: &[f32], write_idx: usize, delay_samples: f32) -> f32 {
         let clamped = delay_samples.clamp(64.0, (MAX_DELAY_SAMPLES - 4) as f32);
@@ -1491,6 +1526,10 @@ impl AllpassFilter {
         }
         out
     }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
 }
 
 /// Zero-allocation modulated delay line for Dattorro Plate Reverb tank.
@@ -1505,6 +1544,10 @@ impl TankDelay {
             buf: vec![0.0; len.max(32)],
             idx: 0,
         }
+    }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
     }
 
     #[inline]
@@ -1564,6 +1607,10 @@ impl ModAllpass {
         }
         delayed - v * self.gain
     }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
 }
 
 /// Zero-allocation dual-grain Hann-windowed +1 octave shimmer micro-looper.
@@ -1586,6 +1633,10 @@ impl Default for ShimmerGrain {
 }
 
 impl ShimmerGrain {
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+        self.lp = 0.0;
+    }
     #[inline]
     fn process(&mut self, input: f32) -> f32 {
         self.buf[self.write_idx] = input;
@@ -1707,6 +1758,35 @@ impl StereoReverb {
             tank_lp_alpha: (1.0 - (-TAU * 4_200.0 / sr_f).exp()).clamp(0.05, 0.85),
             sr: sr_f,
         }
+    }
+
+    fn clear(&mut self) {
+        self.in_hp_l = 0.0;
+        self.in_hp_r = 0.0;
+        self.in_lp_l = 0.0;
+        self.in_lp_r = 0.0;
+        self.er_del_l.clear();
+        self.er_del_r.clear();
+        self.pre_delay_l.clear();
+        self.pre_delay_r.clear();
+        for ap in &mut self.in_ap {
+            ap.clear();
+        }
+        self.tank_ap_l1.clear();
+        self.tank_del_l1.clear();
+        self.tank_lp_l = 0.0;
+        self.tank_hp_l = 0.0;
+        self.tank_ap_l2.clear();
+        self.tank_del_l2.clear();
+        self.tank_ap_r1.clear();
+        self.tank_del_r1.clear();
+        self.tank_lp_r = 0.0;
+        self.tank_hp_r = 0.0;
+        self.tank_ap_r2.clear();
+        self.tank_del_r2.clear();
+        self.tank_out_l = 0.0;
+        self.tank_out_r = 0.0;
+        self.shimmer.clear();
     }
 
     #[inline]
@@ -1862,12 +1942,18 @@ impl KarplusString {
         track_idx: usize,
         track_uid: u64,
         pitch: u8,
+        cents_offset: f32,
         vel: f32,
         start_delay_sec: f32,
         sr: f32,
         seed: &mut u32,
     ) {
-        let freq = midi_to_hz(pitch).clamp(55.0, 2400.0);
+        let micro_mul = if cents_offset.abs() > 0.01 {
+            2.0_f32.powf(cents_offset / 1200.0)
+        } else {
+            1.0
+        };
+        let freq = (midi_to_hz(pitch) * micro_mul).clamp(55.0, 2400.0);
         // Compensate 0.45-sample phase delay of the 1-pole bridge averaging filter
         let total_delay = (sr / freq - 0.45).clamp(18.0, 1018.0);
         let d_int = (total_delay.floor() as usize).clamp(16, 1016);
@@ -1991,6 +2077,10 @@ impl Default for AsyncNoteCloud {
 }
 
 impl AsyncNoteCloud {
+    fn reset(&mut self) {
+        self.timers = [2.6, 5.1, 8.4];
+    }
+
     #[inline]
     fn next_u32(&mut self) -> u32 {
         self.seed = self
@@ -2737,8 +2827,8 @@ impl SessionState {
     }
 
     pub fn samples_per_step(&self) -> f64 {
-        let seconds_per_bar = (60.0 / f64::from(self.bpm.clamp(40.0, 240.0))) * 4.0;
-        let seconds_per_step = seconds_per_bar / f64::from(self.steps_per_bar.max(4));
+        // Keep 16th-note pulse constant regardless of time signature (12 = 3/4, 14 = 7/8, 16 = 4/4, 18 = 9/8, 20 = 5/4)
+        let seconds_per_step = (60.0 / f64::from(self.bpm.clamp(40.0, 240.0))) / 4.0;
         seconds_per_step * f64::from(self.sample_rate)
     }
 
@@ -2763,21 +2853,25 @@ impl SessionState {
         self.current_chord_degree = prog.first().copied().unwrap_or(0);
         self.current_progression = prog;
         self.tracks.clear();
-        // Gracefully fade out existing ringing voices over ~30 ms instead of hard-cutting waveforms
+        // Gracefully fade out existing ringing synth voices over ~20 ms instead of hard-cutting waveforms
         for v in &mut self.voices {
             v.track_idx = usize::MAX;
             v.released = true;
             v.release_sec = 0.0;
-            v.fast_release_dur = Some(0.030);
+            v.fast_release_dur = Some(0.020);
         }
+        // Cleanly silence Karplus-Strong plucks, async cloud, delay/reverb tails, and SF2 voices
+        // so previous station plucks ("pling, pling") never bleed into the new station.
         for ks in &mut self.karplus_pool {
-            if ks.active {
-                ks.track_idx = usize::MAX;
-                ks.decay = 0.96;
-            }
+            ks.active = false;
+            ks.track_idx = 0;
+            ks.buf.fill(0.0);
         }
+        self.async_cloud.reset();
+        self.delay.clear();
+        self.reverb.clear();
         if let Some(sf2) = self.sf2_engine.as_mut() {
-            sf2.note_off_all();
+            sf2.stop_all_immediate();
         }
         self.sidechain_env = 0.0;
 
@@ -3293,6 +3387,17 @@ impl SessionState {
             return;
         }
 
+        let micro_cents = if !matches!(track.patch, SynthPatch::Drums) {
+            microtonal_cents_for_pitch(&self.key, pitch.min(127), self.current_genre)
+        } else {
+            0.0
+        };
+        let micro_ratio = if micro_cents.abs() > 0.01 {
+            2.0_f32.powf(micro_cents / 1200.0)
+        } else {
+            1.0
+        };
+
         // Physical waveguide Karplus-Strong acoustic pluck uses the zero-alloc resonator pool
         if matches!(track.patch, SynthPatch::AcousticPluck) {
             let track_uid = track.uid;
@@ -3309,6 +3414,7 @@ impl SessionState {
                 idx,
                 track_uid,
                 pitch.min(127),
+                micro_cents,
                 vel,
                 start_delay_sec,
                 sr,
@@ -3341,7 +3447,8 @@ impl SessionState {
 
         // True monophonic legato pitch glide (35-60 ms slew) & velocity-driven accent for AcidBass
         if matches!(track.patch, SynthPatch::AcidBass) {
-            let target_f = midi_to_hz(pitch.min(127)) * (1.0 + pitch_jitter_r * 0.0018);
+            let target_f =
+                midi_to_hz(pitch.min(127)) * micro_ratio * (1.0 + pitch_jitter_r * 0.0018);
             let accent = ((vel - 0.62) / 0.38).clamp(0.0, 1.0);
             if let Some(existing) = self
                 .voices
@@ -3377,10 +3484,10 @@ impl SessionState {
                 | SynthPatch::Sampler { .. }
         );
         let detune_ratio = if is_organic_synth {
-            // Subtle ±3-5 cents analog pitch warmth per voice
-            1.0 + pitch_jitter_r * 0.0022
+            // Subtle ±3-5 cents analog pitch warmth + microtonal scale inflection (Maqam / JI)
+            (1.0 + pitch_jitter_r * 0.0022) * micro_ratio
         } else {
-            1.0
+            micro_ratio
         };
 
         let kind = match &track.patch {
@@ -3505,6 +3612,67 @@ impl SessionState {
         }
         // Per-voice analog component dispersion (±6% VCF cutoff / envelope tolerance like Prophet-5/Diva)
         let dispersion = 1.0 + next_rand() * 0.06;
+        // Expressive genre- & mode-aware pitch bending & delayed vibrato
+        let bend_roll = next_rand() * 0.5 + 0.5; // 0.0..1.0
+        let eastern = is_eastern_mode(&self.key);
+        let track_role = self.tracks[idx].role;
+        let (bend_semitones, bend_tau_sec, vibrato_rate_hz, vibrato_depth_cents, vibrato_delay_sec): (f32, f32, f32, f32, f32) =
+            if is_drum_voice {
+                (0.0, 0.05, 0.0, 0.0, 0.0)
+            } else if track_role == TrackRole::Lead && eastern {
+                // Eastern / Maqam / Japanese expressive micro-ornament slide + subtle delayed vibrato
+                let bend = if bend_roll < 0.42 {
+                    -0.55 - (bend_roll * 1.1) // quarter-tone to semitone scoop-up
+                } else if bend_roll < 0.62 {
+                    0.50 // graceful micro-slide down
+                } else {
+                    0.0
+                };
+                (bend, 0.065, 5.4, 16.0, 0.18)
+            } else if track_role == TrackRole::Lead
+                && matches!(
+                    self.current_genre,
+                    LiveGenre::Jazz
+                        | LiveGenre::SoulFunk
+                        | LiveGenre::Rock
+                        | LiveGenre::Shoegaze
+                        | LiveGenre::Downtempo
+                        | LiveGenre::LofiHiphop
+                        | LiveGenre::BossaNova
+                )
+            {
+                // Blues / jazz / rock expressive scoop-up bend & warm vibrato
+                let bend = if bend_roll < 0.28 {
+                    -1.0 - (bend_roll * 2.5) // -1 to -1.7 semitone blues scoop
+                } else if bend_roll < 0.38 {
+                    -0.5
+                } else {
+                    0.0
+                };
+                (bend, 0.055, 5.0, 11.0, 0.24)
+            } else if track_role == TrackRole::Bass
+                && matches!(self.current_genre, LiveGenre::Dubstep | LiveGenre::Trap)
+                && bend_roll < 0.22
+            {
+                // Heavy 808 / dubstep pitch drop into root
+                (2.0, 0.045, 0.0, 0.0, 0.0)
+            } else if matches!(track_role, TrackRole::Lead | TrackRole::Pad)
+                && matches!(
+                    self.current_genre,
+                    LiveGenre::Classical | LiveGenre::NeoClassical | LiveGenre::Ambient
+                )
+            {
+                // Expressive string/wind delayed vibrato (no scoop bend)
+                (0.0, 0.05, 4.8, 9.0, 0.30)
+            } else {
+                (0.0, 0.05, 0.0, 0.0, 0.0)
+            };
+        let bend_decay_rate = if bend_semitones.abs() > 1e-4 {
+            (-1.0 / (bend_tau_sec.max(0.015) * sr)).exp()
+        } else {
+            0.0
+        };
+
         let init_freq = midi_to_hz(pitch.min(127)) * detune_ratio;
         let accent = ((vel - 0.62) / 0.38).clamp(0.0, 1.0);
         self.voices.push(Voice {
@@ -3524,6 +3692,11 @@ impl SessionState {
             current_freq: init_freq,
             target_freq: init_freq,
             glide_rate: 0.0,
+            bend_semitones,
+            bend_decay_rate,
+            vibrato_rate_hz,
+            vibrato_depth_cents,
+            vibrato_delay_sec,
             accent,
             gate_sec,
             released: false,
@@ -3622,7 +3795,7 @@ impl SessionState {
             }
         }
 
-        let sec_per_step = (60.0 / self.bpm.clamp(40.0, 240.0)) * 4.0 / f32::from(spb);
+        let sec_per_step = (60.0 / self.bpm.clamp(40.0, 240.0)) / 4.0;
         self.pending_triggers.clear();
 
         let genre = self.current_genre;
@@ -3662,7 +3835,7 @@ impl SessionState {
                     // Per-note trigger probability in endless mode: non-anchor offbeat notes
                     // occasionally rest so phrases breathe organically instead of looping mechanically
                     if is_probabilistic_layer {
-                        let step_in_bar = local_step % 16;
+                        let step_in_bar = local_step % spb;
                         let is_anchor = step_in_bar == 0
                             || (is_oneshot_drums
                                 && (note.pitch == 36 || note.pitch == 38 || note.pitch == 39));
@@ -3685,13 +3858,19 @@ impl SessionState {
                     };
 
                     // Natural 4-bar musical phrase breathing contour (swells into bar 2-3, relaxes into bar 4)
-                    let phrase_pos = f32::from(local_step % 64) / 64.0;
+                    let phrase_len = (spb * 4).max(16);
+                    let phrase_pos = f32::from(local_step % phrase_len) / f32::from(phrase_len);
                     let phrase_contour = 0.90 + 0.14 * (phrase_pos * PI).sin();
 
-                    // Chord strumming (10-26 ms spread, alternating up/down + left-hand anchor vs delicate top color)
-                    // and genre-aware micro-timing pockets with metric human velocity feel
-                    let mut velocity =
-                        ((f32::from(note.velocity) * phrase_contour).round() as u8).clamp(18, 127);
+                    // Organic stick/finger velocity micro-variation (±6% non-repeating human feel)
+                    let vel_jitter = 0.94 + (((rand_u32 >> 20) & 0xFF) as f32 / 255.0) * 0.12;
+                    let mut velocity = ((f32::from(note.velocity) * phrase_contour * vel_jitter)
+                        .round() as u8)
+                        .clamp(18, 127);
+
+                    // 4ms reference pocket lets hats/perc/ghosts push slightly AHEAD (rushed, 0..4ms)
+                    // OR pull BEHIND (laid-back, 4..24ms) relative to the kick anchor — genuine human feel!
+                    let push_pull = (rand_01 - 0.5) * 2.0; // -1.0..+1.0
                     let micro_delay = if is_chord_strum && chord_note_count > 1 {
                         let order = if strum_down {
                             chord_note_count.saturating_sub(1 + chord_voice_n)
@@ -3704,10 +3883,10 @@ impl SessionState {
                         // Firm bottom voice, delicate upper extensions (7ths/9ths)
                         let taper = (1.04 - (order as f32) * 0.065).clamp(0.72, 1.05);
                         velocity = ((f32::from(velocity) * taper).round() as u8).clamp(18, 127);
-                        (frac * total_spread).min(0.040)
+                        (0.004 + frac * total_spread).min(0.040)
                     } else if is_oneshot_drums {
                         // Metric human drummer accents: crisp downbeats/backbeats, softer ghost offbeats
-                        let step_in_bar = local_step % 16;
+                        let step_in_bar = local_step % spb;
                         if matches!(note.pitch, 42 | 44 | 46 | 51) {
                             let metric_scale = if step_in_bar.is_multiple_of(4) {
                                 1.04
@@ -3720,28 +3899,50 @@ impl SessionState {
                                 ((f32::from(velocity) * metric_scale).round() as u8).clamp(20, 127);
                         }
                         match (genre, note.pitch) {
-                            // Laid-back J Dilla Lo-Fi / Downtempo / Vaporwave snare pocket (+14..22 ms)
+                            // Laid-back J Dilla Lo-Fi / Downtempo / Vaporwave snare pocket (+12..22 ms behind kick)
                             (
                                 LiveGenre::LofiHiphop | LiveGenre::Downtempo | LiveGenre::Vaporwave,
                                 38 | 39,
-                            ) => 0.014 + rand_01 * 0.008,
-                            // Loose swinging Jazz / Bossa / Reggae ride & hat pocket (4..16 ms)
+                            ) => 0.016 + rand_01 * 0.010,
+                            // Loose swinging Jazz / Bossa / Reggae / Afrobeat ride & hat pocket (-2..+12 ms around anchor)
                             (
-                                LiveGenre::Jazz | LiveGenre::BossaNova | LiveGenre::ReggaeDub,
+                                LiveGenre::Jazz
+                                | LiveGenre::BossaNova
+                                | LiveGenre::ReggaeDub
+                                | LiveGenre::Afrobeat,
                                 42 | 44 | 51,
-                            ) => 0.004 + rand_01 * 0.012,
-                            // Tight anchored kick
-                            (_, 36) => 0.0,
-                            // Subtle non-repeating human drummer jitter on hats & percussion
-                            _ => rand_01 * 0.007,
+                            ) => (0.006 + push_pull * 0.006).clamp(0.0, 0.018),
+                            // Funk / Rock / DnB snappy slightly-pushed hats (-3..+4 ms around anchor)
+                            (
+                                LiveGenre::SoulFunk
+                                | LiveGenre::Rock
+                                | LiveGenre::PostRock
+                                | LiveGenre::DrumAndBass
+                                | LiveGenre::LiquidDnb,
+                                42 | 44 | 46,
+                            ) => (0.004 + push_pull * 0.0035).clamp(0.0, 0.012),
+                            // Tight anchored kick (tiny ±1 ms organic human micro-move on non-club genres)
+                            (_, 36) => {
+                                if genre.uses_club_sidechain() {
+                                    0.004
+                                } else {
+                                    (0.004 + push_pull * 0.0012).clamp(0.002, 0.006)
+                                }
+                            }
+                            // Ghost snares sit slightly behind or ahead depending on energy
+                            (_, 38 | 39) if velocity < 70 => {
+                                (0.007 + push_pull * 0.005).clamp(0.001, 0.016)
+                            }
+                            // Subtle non-repeating human drummer jitter on hats & percussion (-2.5..+4.5 ms)
+                            _ => (0.004 + push_pull * 0.0035).clamp(0.0, 0.012),
                         }
                     } else if track.role == TrackRole::Bass
                         && matches!(genre, LiveGenre::DubTechno | LiveGenre::ReggaeDub)
                     {
-                        // Behind-the-beat Dub bass pocket (+5..9 ms)
-                        0.005 + rand_01 * 0.004
+                        // Behind-the-beat Dub bass pocket (+5..10 ms behind kick)
+                        0.009 + rand_01 * 0.005
                     } else {
-                        rand_01 * 0.006
+                        (0.004 + push_pull * 0.003).clamp(0.0, 0.010)
                     };
                     self.pending_triggers
                         .push((idx, note.pitch, velocity, gate, micro_delay));
@@ -3795,7 +3996,7 @@ impl SessionState {
                     _ => self.bars.clamp(2, 4),
                 };
                 if bar_idx == 1 || bar_idx.is_multiple_of(u64::from(poly_bars)) {
-                    let mut evolved = evolve_track_clip_with_progression(
+                    let mut evolved = evolve_track_clip_with_meter(
                         genre,
                         track.role,
                         &key,
@@ -3805,6 +4006,7 @@ impl SessionState {
                         mutation_rate,
                         seed.wrapping_add((idx as u64 + 1) * 131),
                         &shared_prog,
+                        self.steps_per_bar,
                     );
                     evolved.id = active_id.clone();
                     track.clips.insert(active_id, evolved);
@@ -4077,32 +4279,18 @@ impl SessionState {
 
             self.sidechain_env *= sc_decay;
 
-            // Brian Eno / Generative.fm asynchronous floating note cloud (completely off the 16th grid!)
-            // Locked to the active bar's chord tones (root, 3rd, 5th, 7th, 9th) so it never clashes.
+            // Brian Eno / Generative.fm asynchronous floating note cloud (strictly for pure ambient/drone genres
+            // so stray off-grid "pling, pling" plucks never intrude on groove, jazz, classical, or club stations!)
             if self.playing && self.endless_mode {
-                let ambient_friendly = matches!(
+                let ambient_only = matches!(
                     self.current_genre,
-                    LiveGenre::Ambient
-                        | LiveGenre::DarkAmbient
-                        | LiveGenre::Drone
-                        | LiveGenre::LofiHiphop
-                        | LiveGenre::DubTechno
-                        | LiveGenre::Classical
-                        | LiveGenre::NeoClassical
-                        | LiveGenre::Jazz
-                        | LiveGenre::Downtempo
-                        | LiveGenre::Vaporwave
-                        | LiveGenre::PostRock
-                ) || matches!(
-                    super::generator::section_for_bar(self.bar_counter, self.evolution_seed),
-                    super::generator::SectionPhase::Drift
-                        | super::generator::SectionPhase::Breakdown
+                    LiveGenre::Ambient | LiveGenre::DarkAmbient | LiveGenre::Drone
                 );
-                if ambient_friendly
-                    && self.overlay_density > 0.20
+                if ambient_only
+                    && self.overlay_density > 0.35
                     && let Some((voice_i, rand_v)) = self
                         .async_cloud
-                        .tick(1.0 / sr, 0.50 + self.overlay_density * 0.90)
+                        .tick(1.0 / sr, 0.35 + self.overlay_density * 0.55)
                 {
                     let (root, scale) = super::generator::parse_key(&self.key);
                     // Chord-tone offsets relative to active chord degree: root, 3rd, 5th, 7th, 9th
@@ -4114,7 +4302,9 @@ impl SessionState {
                     let oct_shift = if voice_i == 2 { 2 } else { 1 } + oct_extra;
                     let pitch = (i16::from(root) + oct_shift * 12 + i16::from(scale[deg]))
                         .clamp(48, 84) as u8;
-                    let vel = 0.28 + (((rand_v >> 8) & 0xFF) as f32 / 255.0) * 0.24;
+                    let cloud_cents =
+                        microtonal_cents_for_pitch(&self.key, pitch, self.current_genre);
+                    let vel = 0.22 + (((rand_v >> 8) & 0xFF) as f32 / 255.0) * 0.18;
                     let slot = self
                         .karplus_pool
                         .iter()
@@ -4130,6 +4320,7 @@ impl SessionState {
                         usize::MAX,
                         0,
                         pitch,
+                        cloud_cents,
                         vel,
                         0.0,
                         sr,
@@ -5182,55 +5373,91 @@ impl LiveEngine {
                 .wrapping_add(guard.bar_counter.wrapping_mul(37))
                 .wrapping_add(runtime_entropy_seed() & 0xFFFF);
             guard.evolution_seed = seed;
-            // Pick a fresh, genre-appropriate modal key & organic BPM pocket on every tune/launch
+            // Pick a fresh, genre-appropriate modal / Eastern / microtonal key & organic BPM pocket on every tune/launch
             let key_pool: &[&str] = match genre {
                 LiveGenre::Jazz | LiveGenre::BossaNova => &[
                     "D dorian",
                     "G mixolydian",
                     "Eb major",
-                    "F major",
+                    "F lydian",
                     "A dorian",
+                    "D harmonic minor",
                 ],
-                LiveGenre::LofiHiphop | LiveGenre::Downtempo | LiveGenre::Vaporwave => {
-                    &["D dorian", "C major", "A minor", "F lydian", "G minor"]
+                LiveGenre::LofiHiphop | LiveGenre::Vaporwave => {
+                    &["D dorian", "C major", "A minor", "F lydian", "D hirajoshi"]
                 }
-                LiveGenre::Ambient | LiveGenre::Drone => {
-                    &["F lydian", "C major", "Eb major", "D dorian"]
-                }
-                LiveGenre::DarkAmbient => &["C phrygian", "F phrygian", "D minor", "G phrygian"],
-                LiveGenre::Classical | LiveGenre::NeoClassical => {
-                    &["D minor", "A minor", "C major", "F major"]
-                }
-                LiveGenre::SoulFunk | LiveGenre::Afrobeat => {
-                    &["E dorian", "G mixolydian", "A dorian", "D mixolydian"]
-                }
+                LiveGenre::Downtempo => &[
+                    "A minor",
+                    "D maqam bayati",
+                    "E hijaz",
+                    "F lydian",
+                    "D hirajoshi",
+                ],
+                LiveGenre::Ambient | LiveGenre::Drone => &[
+                    "F lydian",
+                    "D hirajoshi",
+                    "C maqam rast",
+                    "E in-sen",
+                    "D dorian",
+                ],
+                LiveGenre::DarkAmbient => &[
+                    "C phrygian",
+                    "C in-sen",
+                    "D hijaz",
+                    "D maqam saba",
+                    "F double harmonic",
+                ],
+                LiveGenre::Classical | LiveGenre::NeoClassical => &[
+                    "D harmonic minor",
+                    "A harmonic minor",
+                    "C minor",
+                    "F major",
+                    "E phrygian",
+                ],
+                LiveGenre::SoulFunk | LiveGenre::Afrobeat => &[
+                    "E dorian",
+                    "G mixolydian",
+                    "A dorian",
+                    "D mixolydian",
+                    "G hijaz",
+                ],
+                LiveGenre::ReggaeDub => &["G minor", "D dorian", "A maqam bayati", "E phrygian"],
                 LiveGenre::House | LiveGenre::DeepHouse | LiveGenre::LiquidDnb => {
                     &["C major", "D dorian", "A minor", "F lydian"]
                 }
                 LiveGenre::Shoegaze | LiveGenre::PostRock => {
-                    &["D major", "G major", "E minor", "A major"]
+                    &["D major", "G major", "E minor", "A hirajoshi", "F lydian"]
                 }
+                LiveGenre::BerlinTechno | LiveGenre::MinimalTechno | LiveGenre::DubTechno => &[
+                    "F minor",
+                    "E phrygian",
+                    "D hijaz",
+                    "A harmonic minor",
+                    "G minor",
+                ],
                 _ => &[
                     st_info.default_key,
                     "F minor",
                     "G minor",
-                    "E phrygian",
-                    "A minor",
+                    "E hijaz",
+                    "A harmonic minor",
                 ],
             };
             let chosen_key = key_pool[(seed as usize) % key_pool.len()];
             let mut pattern = generate_genre_session(genre, chosen_key, seed);
             let bpm_nudge = ((seed >> 5) % 7) as i16 - 3; // ±3 BPM organic pocket
             pattern.bpm = ((pattern.bpm as i16) + bpm_nudge).clamp(55, 180) as u16;
+            let meter_lbl = LiveGenre::time_signature_label(pattern.steps_per_bar);
             guard.load_pattern(&pattern, was_playing);
             // Restore exact dial reading & signal strength (load_pattern snaps to station center)
             guard.frequency_mhz = clamped_mhz;
             guard.station_name = station_name.to_string();
             guard.signal_strength = signal_strength;
             guard.dj_log = format!(
-                "Tuned to {clamped_mhz:.1} MHz · {station_name} ({}, {} BPM).",
+                "Tuned to {clamped_mhz:.1} MHz · {station_name} ({}, {} BPM, {}, {meter_lbl}).",
                 genre.display_name(),
-                pattern.bpm
+                pattern.bpm,
+                chosen_key,
             );
         }
 
@@ -5487,9 +5714,10 @@ impl LiveEngine {
         let shared_prog = generate_chord_progression(genre, 8, seed);
         guard.current_chord_degree = shared_prog[(bar_idx as usize) % shared_prog.len()];
         guard.current_progression = shared_prog.clone();
+        let spb = guard.steps_per_bar;
         for (idx, track) in guard.tracks.iter_mut().enumerate() {
             if let Some(active_id) = track.active_clip.clone() {
-                let mut evolved = evolve_track_clip_with_progression(
+                let mut evolved = evolve_track_clip_with_meter(
                     genre,
                     track.role,
                     &key,
@@ -5499,6 +5727,7 @@ impl LiveEngine {
                     mutation_rate,
                     seed.wrapping_add((idx as u64 + 1) * 131),
                     &shared_prog,
+                    spb,
                 );
                 evolved.id = active_id.clone();
                 track.clips.insert(active_id, evolved);
@@ -5960,7 +6189,7 @@ mod tests {
         let mut ks = KarplusString::default();
         let mut rev = StereoReverb::new(44_100);
         let mut seed = 0x1234_5678u32;
-        ks.pluck(0, 1, 60, 0.85, 0.0, 44_100.0, &mut seed);
+        ks.pluck(0, 1, 60, 0.0, 0.85, 0.0, 44_100.0, &mut seed);
         let mut peak = 0.0f32;
         for _ in 0..8_192 {
             let (kl, kr) = ks.render_sample(44_100.0);
@@ -6272,5 +6501,38 @@ mod tests {
             }
             writer.finalize().expect("finalize");
         }
+    }
+
+    #[test]
+    fn station_switch_clears_karplus_plucks_and_delay_reverb_tails() {
+        let mut state = SessionState::new(SAMPLE_RATE);
+        let ambient = generate_genre_session(LiveGenre::Ambient, "D hirajoshi", 42);
+        state.load_pattern(&ambient, true);
+        // Trigger a Karplus pluck and render audio so delay & reverb buffers fill
+        state.karplus_pool[0].pluck(
+            usize::MAX,
+            0,
+            69,
+            0.0,
+            0.9,
+            0.0,
+            SAMPLE_RATE as f32,
+            &mut state.voice_seed,
+        );
+        let mut buf = vec![0.0f32; 2048];
+        state.process_stereo_buffer(&mut buf);
+        assert!(state.karplus_pool.iter().any(|k| k.active));
+
+        // Switch station to Berlin Techno -> all Karplus plucks & delay/reverb tails must be cleared
+        let techno = generate_genre_session(LiveGenre::BerlinTechno, "F minor", 99);
+        state.load_pattern(&techno, true);
+        assert!(
+            state.karplus_pool.iter().all(|k| !k.active),
+            "karplus plucks should be cleared on station switch"
+        );
+        assert!(
+            state.delay.buf_l.iter().all(|&s| s == 0.0),
+            "delay buffer should be cleared on station switch"
+        );
     }
 }

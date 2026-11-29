@@ -664,7 +664,8 @@ impl McpServer {
             }
             "load_sample" => {
                 let name = req_str(&args, "name")?;
-                let path = PathBuf::from(req_str(&args, "path")?);
+                let raw_path = req_str(&args, "path")?;
+                let path = sanitize_sample_path(Path::new(raw_path))?;
                 let root_pitch = args
                     .get("root_pitch")
                     .and_then(Value::as_u64)
@@ -1132,15 +1133,67 @@ fn req_f32(args: &Value, key: &str) -> Result<f32> {
 }
 
 fn sanitize_out_path(path: &Path) -> Result<PathBuf> {
+    let mut clean = PathBuf::new();
     for comp in path.components() {
-        if matches!(comp, Component::ParentDir) {
-            bail!(
-                "refusing output path '{}' containing parent directory traversal ('..')",
-                path.display()
-            );
+        match comp {
+            Component::Normal(seg) => {
+                let s = seg.to_string_lossy();
+                if s.contains('\0') {
+                    bail!("refusing output path containing NUL byte");
+                }
+                clean.push(seg);
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                bail!(
+                    "refusing unsafe output path '{}' (only relative paths inside 'output/' are allowed)",
+                    path.display()
+                );
+            }
         }
     }
-    Ok(path.to_path_buf())
+    if clean.as_os_str().is_empty() {
+        bail!("output path must not be empty");
+    }
+    let rel = clean.strip_prefix("output").unwrap_or(&clean);
+    if rel.as_os_str().is_empty() {
+        bail!("output filename must not be empty");
+    }
+    let base = PathBuf::from("output");
+    fs::create_dir_all(&base)?;
+    let canon_base = base.canonicalize()?;
+    let target = canon_base.join(rel);
+    if !target.starts_with(&canon_base) {
+        bail!("refusing output path escaping 'output/' directory");
+    }
+    Ok(target)
+}
+
+fn sanitize_sample_path(path: &Path) -> Result<PathBuf> {
+    let mut clean = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Normal(seg) => clean.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                bail!(
+                    "refusing unsafe sample path '{}' (only relative paths within workspace are allowed)",
+                    path.display()
+                );
+            }
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        bail!("sample path must not be empty");
+    }
+    let cwd = std::env::current_dir()?.canonicalize()?;
+    let canon = clean
+        .canonicalize()
+        .with_context(|| format!("sample file '{}' does not exist", clean.display()))?;
+    if !canon.starts_with(&cwd) {
+        bail!("refusing sample path escaping workspace directory");
+    }
+    Ok(canon)
 }
 
 async fn write_json_line(stdout: &mut tokio::io::Stdout, value: &Value) -> Result<()> {

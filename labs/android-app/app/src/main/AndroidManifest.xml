@@ -3,7 +3,9 @@
     <application
         android:allowBackup="false"
         android:label="NULLFUNK NF-01"
-        android:theme="@style/Theme.Nullfunk">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.Nullfunk"
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -305,6 +305,57 @@ impl LiveGenre {
                 | Self::LiquidDnb
         )
     }
+
+    /// Choose a musically authentic time signature (in 16th-note steps per bar) for this genre.
+    /// Club/dance genres stay anchored in 4/4 (16 steps), while jazz, post-rock, prog rock,
+    /// classical, afrobeat, downtempo, and ambient can organically land in odd or compound meters
+    /// (3/4 = 12, 7/8 = 14, 9/8 = 18, 5/4 = 20).
+    pub fn time_signature_steps(self, seed: u64) -> u8 {
+        let pick = (mix_u64(seed ^ 0x71A3_5501) % 100) as u8;
+        match self {
+            Self::Jazz => match pick {
+                0..=59 => 16,  // 4/4 swing
+                60..=82 => 20, // 5/4 (Take Five feel)
+                _ => 12,       // 3/4 jazz waltz
+            },
+            Self::PostRock => match pick {
+                0..=54 => 16,  // 4/4
+                55..=79 => 14, // 7/8 math/post-rock
+                _ => 20,       // 5/4 cinematic
+            },
+            Self::Rock => match pick {
+                0..=69 => 16,  // 4/4
+                70..=86 => 14, // 7/8 prog rock
+                _ => 20,       // 5/4
+            },
+            Self::Classical | Self::NeoClassical => match pick {
+                0..=54 => 16, // 4/4
+                _ => 12,      // 3/4 waltz / 6/8 compound
+            },
+            Self::Afrobeat => match pick {
+                0..=64 => 16, // 4/4
+                _ => 12,      // 12/8 West African bell
+            },
+            Self::Ambient | Self::DarkAmbient | Self::Drone | Self::Downtempo => match pick {
+                0..=54 => 16,  // 4/4
+                55..=72 => 14, // 7/8
+                73..=87 => 18, // 9/8 (Eastern/Balkan/floating)
+                _ => 20,       // 5/4
+            },
+            _ => 16,
+        }
+    }
+
+    /// Human-readable time signature label for a given `steps_per_bar`.
+    pub fn time_signature_label(steps_per_bar: u8) -> &'static str {
+        match steps_per_bar {
+            12 => "3/4",
+            14 => "7/8",
+            18 => "9/8",
+            20 => "5/4",
+            _ => "4/4",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -454,7 +505,9 @@ impl TrackRole {
 }
 
 /// Parse a root note name + mode (`minor`, `major`, `dorian`, `phrygian`, `lydian`,
-/// `mixolydian`, `pentatonic`) into `(midi_root_in_octave_2, scale_intervals)`.
+/// `mixolydian`, `pentatonic`, `harmonic minor`, `hijaz` / `phrygian dominant`,
+/// `double harmonic` / `byzantine` / `bhairav`, `hirajoshi`, `in-sen`, `maqam bayati`,
+/// `maqam rast`, `maqam saba`) into `(midi_root_in_octave_2, scale_intervals)`.
 pub fn parse_key(key: &str) -> (u8, &'static [u8]) {
     let lower = key.trim().to_lowercase();
     let root_offset: u8 = if lower.starts_with("c#") || lower.starts_with("db") {
@@ -492,8 +545,35 @@ pub fn parse_key(key: &str) -> (u8, &'static [u8]) {
     const MIXOLYDIAN: &[u8] = &[0, 2, 4, 5, 7, 9, 10];
     const MINOR_PENTA: &[u8] = &[0, 3, 5, 7, 10];
     const MAJOR_PENTA: &[u8] = &[0, 2, 4, 7, 9];
+    // Eastern / World / Exotic modes
+    const HARMONIC_MINOR: &[u8] = &[0, 2, 3, 5, 7, 8, 11];
+    const HIJAZ: &[u8] = &[0, 1, 4, 5, 7, 8, 10]; // Phrygian Dominant (Middle Eastern / Flamenco / Balkan)
+    const DOUBLE_HARMONIC: &[u8] = &[0, 1, 4, 5, 7, 8, 11]; // Byzantine / Arabic Hijaz Kar / Raga Bhairav
+    const HIRAJOSHI: &[u8] = &[0, 2, 3, 7, 8]; // Japanese koto pentatonic
+    const IN_SEN: &[u8] = &[0, 1, 5, 7, 10]; // Japanese shakuhachi mode
+    const MAQAM_SABA: &[u8] = &[0, 2, 3, 4, 7, 8, 10]; // Microtonal Saba (degree 1 bent -50c)
 
-    let scale = if lower.contains("dorian") {
+    let scale = if lower.contains("hijaz") || lower.contains("phrygian dominant") {
+        HIJAZ
+    } else if lower.contains("double harmonic")
+        || lower.contains("byzantine")
+        || lower.contains("bhairav")
+        || lower.contains("arabic")
+    {
+        DOUBLE_HARMONIC
+    } else if lower.contains("saba") {
+        MAQAM_SABA
+    } else if lower.contains("bayati") {
+        MINOR // Degree 1 (2 semitones) receives -50c quarter-tone flat via microtonal_cents_for_pitch
+    } else if lower.contains("rast") {
+        MAJOR // Degrees 2 (+4) and 6 (+11) receive -50c neutral 3rd/7th via microtonal_cents_for_pitch
+    } else if lower.contains("hirajoshi") {
+        HIRAJOSHI
+    } else if lower.contains("in-sen") || lower.contains("insen") {
+        IN_SEN
+    } else if lower.contains("harmonic") {
+        HARMONIC_MINOR
+    } else if lower.contains("dorian") {
         DORIAN
     } else if lower.contains("phrygian") {
         PHRYGIAN
@@ -513,6 +593,74 @@ pub fn parse_key(key: &str) -> (u8, &'static [u8]) {
         MINOR
     };
     (36 + root_offset, scale)
+}
+
+/// Returns `true` when the key string names an Eastern / Maqam / Japanese / Exotic mode
+/// that benefits from characteristic micro-ornament pitch slides & vibrato.
+pub fn is_eastern_mode(key: &str) -> bool {
+    let lower = key.to_lowercase();
+    lower.contains("hijaz")
+        || lower.contains("phrygian dominant")
+        || lower.contains("double harmonic")
+        || lower.contains("byzantine")
+        || lower.contains("bhairav")
+        || lower.contains("arabic")
+        || lower.contains("bayati")
+        || lower.contains("rast")
+        || lower.contains("saba")
+        || lower.contains("hirajoshi")
+        || lower.contains("in-sen")
+        || lower.contains("insen")
+}
+
+/// Microtonal pitch offset (in cents, where 100 cents = 1 semitone) for a MIDI `pitch` in `key`.
+/// - **Maqam Bayati / Saba**: lowers the 2nd degree (+2 semitones) by **-50 cents** (quarter-tone half-flat).
+/// - **Maqam Rast**: lowers the 3rd (+4 semitones) and 7th (+11 semitones) by **-50 cents** (neutral 3rd & 7th).
+/// - **Ambient / Drone** in standard modes: applies gentle Just Intonation sweetening (-13.7c on M3, +15.6c on m3, +2c on P5)
+///   so sustained harmonies shimmer with pure beatless overtones.
+pub fn microtonal_cents_for_pitch(key: &str, pitch: u8, genre: LiveGenre) -> f32 {
+    let lower = key.trim().to_lowercase();
+    let (root_midi, _) = parse_key(key);
+    let interval = (pitch + 12 - (root_midi % 12)) % 12;
+
+    if lower.contains("bayati") || lower.contains("saba") {
+        match interval {
+            2 => -50.0, // Quarter-tone half-flat 2nd (sikah / bayati signature)
+            9 => -25.0, // Subtle neutral 6th inflection
+            _ => 0.0,
+        }
+    } else if lower.contains("rast") {
+        match interval {
+            4 => -50.0,  // Neutral 3rd (half-flat E in C Rast)
+            11 => -50.0, // Neutral 7th (half-flat B in C Rast)
+            _ => 0.0,
+        }
+    } else if lower.contains("hijaz")
+        || lower.contains("bhairav")
+        || lower.contains("double harmonic")
+    {
+        // Authentic subtle expressive intonation on augmented 2nd (b2 slightly lower, M3 slightly higher)
+        match interval {
+            1 => -14.0,
+            4 => 8.0,
+            _ => 0.0,
+        }
+    } else if matches!(
+        genre,
+        LiveGenre::Drone | LiveGenre::Ambient | LiveGenre::DarkAmbient
+    ) {
+        // Gentle Just Intonation harmonic sweetening on sustained ambient/drone intervals
+        let ji: f32 = match interval {
+            3 => 15.6,   // Pure 6:5 minor third
+            4 => -13.7,  // Pure 5:4 major third
+            7 => 2.0,    // Pure 3:2 perfect fifth
+            10 => -31.2, // Pure 7:4 harmonic seventh
+            _ => 0.0,
+        };
+        ji * 0.65
+    } else {
+        0.0
+    }
 }
 
 /// Distribute `pulses` evenly across `steps` using Euclidean rhythm geometry (Toussaint/Bjorklund),
@@ -2349,50 +2497,71 @@ pub fn generate_role_clip_with_progression(
                     genre,
                     LiveGenre::Classical | LiveGenre::NeoClassical | LiveGenre::PostRock
                 ) {
-                    // Flowing Alberti / Einaudi / Post-Rock sparkling 8th-note arpeggio
-                    let alberti = [
-                        deg,
-                        deg + 4,
-                        deg + 2,
-                        deg + 4,
-                        deg,
-                        deg + 4,
-                        deg + 2,
-                        deg + 7,
+                    // 4 distinct classical / neo-classical / post-rock arpeggio contours
+                    let patterns: [[usize; 8]; 4] = [
+                        [0, 4, 2, 4, 0, 4, 2, 7], // Classic Alberti
+                        [0, 2, 4, 7, 4, 2, 4, 6], // Rising & cascading harp
+                        [0, 4, 7, 4, 2, 4, 7, 9], // Wide Einaudi felt-piano roll
+                        [4, 2, 0, 2, 4, 6, 4, 2], // Reflective descending wave
                     ];
-                    for (idx, &d) in alberti.iter().enumerate() {
+                    let pat = patterns[(seed as usize + bar as usize / 2) % patterns.len()];
+                    for (idx, &off) in pat.iter().enumerate() {
                         notes.push(NoteEvent {
                             step: b + (idx as u16) * 2,
-                            pitch: scale_note(if genre == LiveGenre::PostRock { 2 } else { 1 }, d),
-                            velocity: if idx % 4 == 0 { 86 } else { 70 },
+                            pitch: scale_note(
+                                if genre == LiveGenre::PostRock { 2 } else { 1 },
+                                deg + off,
+                            ),
+                            velocity: if idx % 4 == 0 {
+                                86
+                            } else if idx % 2 == 0 {
+                                74
+                            } else {
+                                66
+                            },
                             duration_steps: 2,
                         });
                     }
                 } else if genre == LiveGenre::MinimalTechno {
-                    // Sparse hypnotic minimal bleep arp
-                    let steps: &[u16] = if bar % 2 == 0 {
-                        &[2, 5, 10, 14]
-                    } else {
-                        &[3, 6, 11, 15]
-                    };
-                    let arp_degs = [deg, deg + 4, deg + 6, deg + 7];
+                    // 4 hypnotic minimal polyrhythmic bleep patterns
+                    let step_sets: [&[u16]; 4] = [
+                        &[2, 5, 10, 14],
+                        &[3, 6, 11, 15],
+                        &[0, 3, 9, 12, 14],
+                        &[2, 7, 10, 13],
+                    ];
+                    let steps = step_sets[(seed as usize + bar as usize) % step_sets.len()];
+                    let arp_degs = [deg, deg + 4, deg + 6, deg + 7, deg + 2];
                     for (i, &s) in steps.iter().enumerate() {
                         notes.push(NoteEvent {
                             step: b + s,
-                            pitch: scale_note(2, arp_degs[i % arp_degs.len()]),
-                            velocity: if i % 2 == 0 { 84 } else { 66 },
+                            pitch: scale_note(2, arp_degs[(i + bar as usize) % arp_degs.len()]),
+                            velocity: if i % 2 == 0 { 84 } else { 64 },
                             duration_steps: 1,
                         });
                     }
                 } else {
-                    let arp_degs = [deg, deg + 2, deg + 4, deg + 7, deg + 4, deg + 2];
+                    // 4 electronic/melodic arp contours (pendulum, rising, octave jump, syncopated)
+                    let contours: [[usize; 6]; 4] = [
+                        [0, 2, 4, 7, 4, 2],
+                        [0, 4, 7, 9, 7, 4],
+                        [0, 2, 5, 4, 7, 5],
+                        [7, 4, 2, 0, 4, 6],
+                    ];
+                    let arp_degs = contours[(seed as usize + bar as usize / 2) % contours.len()];
+                    let dense_mode = (seed.wrapping_shr(3) % 3) as u16;
                     for s in 0..16u16 {
-                        if s % 2 == 1 || (genre == LiveGenre::MelodicTechno && s % 4 == 0) {
-                            let d = arp_degs[((s as usize) + rng.pick(2)) % arp_degs.len()];
+                        let hit = match dense_mode {
+                            0 => s % 2 == 1 || (genre == LiveGenre::MelodicTechno && s % 4 == 0),
+                            1 => s % 3 == 0 || s % 4 == 2,
+                            _ => matches!(s, 0 | 2 | 3 | 6 | 8 | 10 | 11 | 14),
+                        };
+                        if hit {
+                            let d = deg + arp_degs[((s as usize) + rng.pick(2)) % arp_degs.len()];
                             notes.push(NoteEvent {
                                 step: b + s,
                                 pitch: scale_note(2, d),
-                                velocity: if s % 4 == 2 { 96 } else { 72 },
+                                velocity: if s % 4 == 2 { 94 } else { 72 },
                                 duration_steps: 1,
                             });
                         }
@@ -2401,8 +2570,14 @@ pub fn generate_role_clip_with_progression(
             }
             TrackRole::Lead => {
                 if matches!(genre, LiveGenre::Classical | LiveGenre::NeoClassical) {
-                    // Lyrical expressive classical / neo-classical melody
-                    let motif = [0usize, 2, 4, 3, 2, 1, 2, 0];
+                    // 4 lyrical classical / neo-classical melodic contours
+                    let motifs: [[usize; 8]; 4] = [
+                        [0, 2, 4, 3, 2, 1, 2, 0],
+                        [4, 5, 4, 2, 3, 2, 0, 2],
+                        [0, 4, 6, 5, 4, 2, 1, 0],
+                        [2, 3, 4, 7, 6, 4, 2, 0],
+                    ];
+                    let motif = motifs[(seed as usize + bar as usize / 4) % motifs.len()];
                     for slot in 0..4u16 {
                         if genre == LiveGenre::NeoClassical && slot == 3 && bar % 2 == 0 {
                             continue;
@@ -2446,12 +2621,14 @@ pub fn generate_role_clip_with_progression(
                         });
                     }
                 } else if genre == LiveGenre::Afrobeat {
-                    // Punchy syncopated Afrobeat horn riff
-                    let horn_hits: &[(u16, usize, u16)] = if bar % 2 == 0 {
-                        &[(0, 0, 2), (3, 2, 1), (6, 4, 2), (10, 2, 2), (14, 0, 2)]
-                    } else {
-                        &[(2, 4, 2), (6, 6, 2), (10, 4, 2), (12, 2, 2)]
-                    };
+                    // 4 punchy syncopated Afrobeat horn call-and-response riffs
+                    let horn_riffs: [&[(u16, usize, u16)]; 4] = [
+                        &[(0, 0, 2), (3, 2, 1), (6, 4, 2), (10, 2, 2), (14, 0, 2)],
+                        &[(2, 4, 2), (6, 6, 2), (10, 4, 2), (12, 2, 2)],
+                        &[(0, 4, 1), (2, 2, 2), (5, 0, 2), (8, 4, 2), (13, 6, 2)],
+                        &[(0, 0, 2), (4, 4, 1), (7, 5, 2), (11, 4, 2), (14, 2, 1)],
+                    ];
+                    let horn_hits = horn_riffs[(seed as usize + bar as usize) % horn_riffs.len()];
                     for &(st, off, dur) in horn_hits {
                         notes.push(NoteEvent {
                             step: b + st,
@@ -2461,8 +2638,14 @@ pub fn generate_role_clip_with_progression(
                         });
                     }
                 } else if genre == LiveGenre::Vaporwave {
-                    // Nostalgic shimmering DX7 bell melody
-                    let motif = [4usize, 2, 0, 2, 6, 4, 2, 0];
+                    // 4 nostalgic shimmering DX7 bell melodies
+                    let motifs: [[usize; 8]; 4] = [
+                        [4, 2, 0, 2, 6, 4, 2, 0],
+                        [6, 4, 2, 4, 7, 6, 4, 2],
+                        [2, 4, 6, 4, 2, 0, 4, 2],
+                        [0, 4, 2, 6, 4, 2, 0, 2],
+                    ];
+                    let motif = motifs[(seed as usize + bar as usize / 2) % motifs.len()];
                     for slot in 0..4u16 {
                         let d = deg + motif[(bar as usize * 2 + slot as usize) % motif.len()];
                         notes.push(NoteEvent {
@@ -2474,14 +2657,20 @@ pub fn generate_role_clip_with_progression(
                     }
                 } else {
                     // Expressive multi-contour call-and-response melody with intentional rests
-                    let motifs: [[usize; 8]; 5] = [
+                    let motifs: [[usize; 8]; 6] = [
                         [0, 2, 4, 2, 5, 4, 2, 0],
                         [4, 2, 0, 2, 4, 6, 4, 2],
                         [0, 4, 2, 5, 4, 2, 1, 0],
                         [2, 4, 6, 4, 2, 0, 2, 4],
                         [0, 2, 5, 4, 2, 4, 6, 4],
+                        [0, 1, 4, 5, 4, 1, 2, 0], // Eastern / Phrygian-flavored contour
                     ];
-                    let motif = motifs[(seed as usize) % motifs.len()];
+                    let motif_idx = if is_eastern_mode(key) && rng.chance(55) {
+                        5
+                    } else {
+                        (seed as usize + bar as usize / 4) % motifs.len()
+                    };
+                    let motif = motifs[motif_idx];
                     let density = match genre {
                         LiveGenre::LofiHiphop | LiveGenre::DubTechno | LiveGenre::Downtempo => 58,
                         LiveGenre::Jazz | LiveGenre::BossaNova => 68,
@@ -2513,41 +2702,22 @@ pub fn generate_role_clip_with_progression(
                 }
             }
             TrackRole::DubStab => {
-                let hits: &[u16] = match genre {
+                let hit_sets: [&[u16]; 4] = match genre {
                     LiveGenre::SoulFunk => {
-                        if bar % 2 == 0 {
-                            &[0, 6, 14]
-                        } else {
-                            &[0, 10, 14]
-                        }
+                        [&[0, 6, 14], &[0, 10, 14], &[2, 6, 12], &[0, 4, 10, 14]]
                     }
-                    LiveGenre::ReggaeDub => {
-                        if bar % 2 == 0 {
-                            &[2, 10]
-                        } else {
-                            &[6, 14]
-                        }
-                    }
-                    LiveGenre::MinimalTechno => {
-                        if bar % 2 == 0 {
-                            &[3, 11]
-                        } else {
-                            &[7, 15]
-                        }
-                    }
-                    _ => {
-                        if bar % 2 == 0 {
-                            &[2, 11]
-                        } else {
-                            &[6, 14]
-                        }
-                    }
+                    LiveGenre::ReggaeDub => [&[2, 10], &[6, 14], &[2, 6, 14], &[4, 10]],
+                    LiveGenre::MinimalTechno => [&[3, 11], &[7, 15], &[2, 9, 14], &[5, 11]],
+                    _ => [&[2, 11], &[6, 14], &[3, 10], &[2, 7, 14]],
                 };
-                for &h in hits {
+                let hits = hit_sets[(seed as usize + bar as usize) % hit_sets.len()];
+                let tone_offs = [0usize, 2, 4, 6];
+                for (i, &h) in hits.iter().enumerate() {
+                    let tone = deg + tone_offs[(bar as usize + i) % tone_offs.len()];
                     notes.push(NoteEvent {
                         step: b + h,
-                        pitch: scale_note(2, deg),
-                        velocity: 104,
+                        pitch: scale_note(2, tone),
+                        velocity: if i == 0 { 104 } else { 88 },
                         duration_steps: 2,
                     });
                 }
@@ -2566,6 +2736,171 @@ pub fn generate_role_clip_with_progression(
         steps_per_bar: 16,
         notes,
     }
+}
+
+/// Remap a 16-step-per-bar clip into an odd or compound meter (`12` = 3/4 or 6/8,
+/// `14` = 7/8, `18` = 9/8, `20` = 5/4) while preserving musical phrasing, turnaround
+/// pickups, and characteristic odd-meter groove accents.
+pub fn adapt_clip_to_meter(
+    mut clip: Clip,
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    progression: &[usize],
+    steps_per_bar: u8,
+) -> Clip {
+    let spb = steps_per_bar.clamp(8, 24);
+    if spb == 16 {
+        return clip;
+    }
+    let spb_u16 = u16::from(spb);
+    let bars = clip.bars.clamp(1, 8);
+    let (bass_root, scale) = parse_key(key);
+    let scale_note = |octave_shift: i16, degree: usize| -> u8 {
+        let oct = (degree / scale.len()) as i16 + octave_shift;
+        let deg = degree % scale.len();
+        (i16::from(bass_root) + oct * 12 + i16::from(scale[deg])).clamp(24, 96) as u8
+    };
+
+    let mut remapped = Vec::with_capacity(clip.notes.len() + usize::from(bars) * 6);
+    for n in &clip.notes {
+        let bar = n.step / 16;
+        let local = n.step % 16;
+        if bar >= u16::from(bars) {
+            continue;
+        }
+        if local < spb_u16 {
+            let mut dur = n.duration_steps;
+            // Extend sustained downbeat pads/chords to fill longer odd bars (5/4, 9/8)
+            if spb_u16 > 16
+                && local == 0
+                && matches!(role, TrackRole::Pad | TrackRole::Chords)
+                && dur >= 12
+            {
+                dur = spb_u16;
+            }
+            dur = dur.min(spb_u16.saturating_sub(local).max(1));
+            remapped.push(NoteEvent {
+                step: bar * spb_u16 + local,
+                pitch: n.pitch,
+                velocity: n.velocity,
+                duration_steps: dur,
+            });
+        }
+    }
+
+    // Add authentic odd-meter accents & extensions
+    for bar in 0..u16::from(bars) {
+        let b = bar * spb_u16;
+        let deg = progression
+            .get((bar as usize) % progression.len().max(1))
+            .copied()
+            .unwrap_or(0);
+        match role {
+            TrackRole::Drums => {
+                if spb == 20 {
+                    // 5/4 (Take Five 3+2 feel): beat 5 pulse on steps 16..20
+                    remapped.push(NoteEvent {
+                        step: b + 16,
+                        pitch: if genre == LiveGenre::Jazz { 51 } else { 42 },
+                        velocity: 84,
+                        duration_steps: 1,
+                    });
+                    remapped.push(NoteEvent {
+                        step: b + 18,
+                        pitch: if genre == LiveGenre::Jazz { 38 } else { 36 },
+                        velocity: if genre == LiveGenre::Jazz { 76 } else { 96 },
+                        duration_steps: 1,
+                    });
+                } else if spb == 18 {
+                    // 9/8 (2+2+2+3 Balkan / Eastern / floating): accent on step 16
+                    remapped.push(NoteEvent {
+                        step: b + 16,
+                        pitch: 42,
+                        velocity: 78,
+                        duration_steps: 1,
+                    });
+                } else if spb == 14 {
+                    // 7/8 (2+2+3): crisp 3-unit tail accent on step 10/12
+                    remapped.push(NoteEvent {
+                        step: b + 12,
+                        pitch: if genre == LiveGenre::Jazz { 51 } else { 42 },
+                        velocity: 82,
+                        duration_steps: 1,
+                    });
+                }
+            }
+            TrackRole::Bass if spb >= 18 => {
+                // Beat-5 / turnaround pickup note leading smoothly into next bar
+                let pickup_step = spb_u16 - 4;
+                remapped.push(NoteEvent {
+                    step: b + pickup_step,
+                    pitch: scale_note(0, deg + 4), // Dominant 5th pickup
+                    velocity: 88,
+                    duration_steps: 2,
+                });
+                if spb == 20 {
+                    remapped.push(NoteEvent {
+                        step: b + 18,
+                        pitch: scale_note(0, deg + 6), // Leading tone into next bar
+                        velocity: 78,
+                        duration_steps: 2,
+                    });
+                }
+            }
+            TrackRole::Chords
+                if spb == 20
+                    && matches!(
+                        genre,
+                        LiveGenre::Jazz | LiveGenre::PostRock | LiveGenre::Rock
+                    ) =>
+            {
+                // Characteristic beat-5 comp hit (Take Five / 5/4 groove)
+                remapped.push(NoteEvent {
+                    step: b + 16,
+                    pitch: scale_note(1, deg + 2),
+                    velocity: 74,
+                    duration_steps: 3,
+                });
+                remapped.push(NoteEvent {
+                    step: b + 16,
+                    pitch: scale_note(1, deg + 4),
+                    velocity: 70,
+                    duration_steps: 3,
+                });
+            }
+            TrackRole::Arp | TrackRole::Lead if spb >= 18 => {
+                remapped.push(NoteEvent {
+                    step: b + 16,
+                    pitch: scale_note(2, deg + 4),
+                    velocity: 78,
+                    duration_steps: 2,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    remapped.sort_by_key(|n| (n.step, n.pitch));
+    remapped.dedup_by(|a, b| a.step == b.step && a.pitch == b.pitch);
+    clip.steps_per_bar = spb;
+    clip.notes = remapped;
+    clip
+}
+
+/// Generate a fresh, musically coherent single clip for `role` with a shared chord `progression`
+/// and explicit `steps_per_bar` (supporting 4/4, 3/4, 7/8, 9/8, 5/4).
+pub fn generate_role_clip_with_meter(
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bars: u8,
+    seed: u64,
+    progression: &[usize],
+    steps_per_bar: u8,
+) -> Clip {
+    let base = generate_role_clip_with_progression(genre, role, key, bars, seed, progression);
+    adapt_clip_to_meter(base, genre, role, key, progression, steps_per_bar)
 }
 
 /// Generate a complete 4-track `MusicPattern` for any genre & key instantly (zero latency, offline).
@@ -2723,20 +3058,22 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
         ],
     };
 
-    // Shared harmonic progression across ALL tracks so Bass, Chords, Pad, Arp, and Lead never clash!
+    // Shared harmonic progression & time signature across ALL tracks so Bass, Chords, Pad, Arp, and Lead never clash!
     let shared_prog = generate_chord_progression(genre, 4, seed);
+    let spb = genre.time_signature_steps(seed);
 
     let tracks = roles
         .iter()
         .enumerate()
         .map(|(i, &(name, role, ch))| {
-            let clip = generate_role_clip_with_progression(
+            let clip = generate_role_clip_with_meter(
                 genre,
                 role,
                 key,
                 4,
                 seed.wrapping_add(i as u64 * 97),
                 &shared_prog,
+                spb,
             );
             Track {
                 name: name.to_string(),
@@ -2753,7 +3090,7 @@ pub fn generate_genre_session(genre: LiveGenre, key: &str, seed: u64) -> MusicPa
         bpm: genre.default_bpm(),
         key: key.to_string(),
         bars: 4,
-        steps_per_bar: 16,
+        steps_per_bar: spb,
         tracks,
     }
 }
@@ -3043,6 +3380,35 @@ pub fn evolve_track_clip_with_progression(
         &mut clip, genre, role, key, bar_index, energy, mutation, bar_seed,
     );
     clip
+}
+
+/// Procedurally evolve a clip using a shared harmonic `progression` and explicit `steps_per_bar`
+/// (supporting 4/4, 3/4, 7/8, 9/8, 5/4) so all tracks stay meter- and harmony-locked across bars.
+#[allow(clippy::too_many_arguments)]
+pub fn evolve_track_clip_with_meter(
+    genre: LiveGenre,
+    role: TrackRole,
+    key: &str,
+    bar_index: u64,
+    bars: u8,
+    energy: f32,
+    mutation_rate: f32,
+    seed: u64,
+    progression: &[usize],
+    steps_per_bar: u8,
+) -> Clip {
+    let clip = evolve_track_clip_with_progression(
+        genre,
+        role,
+        key,
+        bar_index,
+        bars,
+        energy,
+        mutation_rate,
+        seed,
+        progression,
+    );
+    adapt_clip_to_meter(clip, genre, role, key, progression, steps_per_bar)
 }
 
 /// Mutate an existing clip in place for `bar_index` with scale-locked drift, fills, and energy scaling.
@@ -3593,6 +3959,65 @@ mod tests {
                     );
                     assert!(clip.notes.iter().all(|n| n.pitch <= 127 && n.velocity >= 1));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn eastern_modes_and_microtonal_cents_work_accurately() {
+        let (_, hijaz) = parse_key("D hijaz");
+        assert_eq!(hijaz, &[0, 1, 4, 5, 7, 8, 10]);
+        assert!(is_eastern_mode("D hijaz"));
+
+        let (_, bhairav) = parse_key("C double harmonic");
+        assert_eq!(bhairav, &[0, 1, 4, 5, 7, 8, 11]);
+
+        let (_, hirajoshi) = parse_key("D hirajoshi");
+        assert_eq!(hirajoshi, &[0, 2, 3, 7, 8]);
+
+        let (_, insen) = parse_key("C in-sen");
+        assert_eq!(insen, &[0, 1, 5, 7, 10]);
+
+        // D Maqam Bayati: E (+2 semitones above D=62 -> 64) should be -50 cents quarter-tone flat
+        let bayati_e = microtonal_cents_for_pitch("D maqam bayati", 64, LiveGenre::Downtempo);
+        assert!((bayati_e - (-50.0)).abs() < 1e-3, "got {bayati_e}");
+
+        // C Maqam Rast: E (+4 -> 64) and B (+11 -> 71) should be -50 cents neutral 3rd & 7th
+        let rast_e = microtonal_cents_for_pitch("C maqam rast", 64, LiveGenre::Ambient);
+        let rast_b = microtonal_cents_for_pitch("C maqam rast", 71, LiveGenre::Ambient);
+        assert!((rast_e - (-50.0)).abs() < 1e-3);
+        assert!((rast_b - (-50.0)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn odd_time_signatures_produce_in_bounds_clips() {
+        let prog = generate_chord_progression(LiveGenre::Jazz, 4, 77);
+        for spb in [12u8, 14, 16, 18, 20] {
+            for role in [
+                TrackRole::Drums,
+                TrackRole::Bass,
+                TrackRole::Chords,
+                TrackRole::Arp,
+                TrackRole::Lead,
+            ] {
+                let clip = evolve_track_clip_with_meter(
+                    LiveGenre::Jazz,
+                    role,
+                    "D dorian",
+                    1,
+                    4,
+                    0.75,
+                    0.5,
+                    99,
+                    &prog,
+                    spb,
+                );
+                assert_eq!(clip.steps_per_bar, spb);
+                let total = u16::from(clip.bars) * u16::from(spb);
+                assert!(
+                    clip.notes.iter().all(|n| n.step < total),
+                    "out-of-bounds step for spb={spb} role={role:?}"
+                );
             }
         }
     }

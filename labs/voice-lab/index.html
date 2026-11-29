@@ -197,28 +197,34 @@ for (const id of ["exaggeration", "cfg_weight", "temperature"]) {
 }
 
 function renderVoices() {
-  $("voices").innerHTML = "";
+  $("voices").replaceChildren();
   for (const v of VOICES) {
     const card = document.createElement("div");
     card.className = "panel voice";
     card.style.setProperty("--c", v.color);
     const own = clips.find((c) => c.replace(/\.[^.]+$/, "").split("/").pop() === v.id);
     v.clip = v.clip && clips.includes(v.clip) ? v.clip : own || clips[0] || "";
-    card.innerHTML = `
-      <h2>${v.name}</h2>
-      <div class="file">reference clip</div>
-      <select aria-label="${v.name} reference clip"></select>
-      <audio controls preload="none"></audio>
-      <button class="go">SPEAK AS ${v.name}</button>`;
-    const sel = card.querySelector("select");
-    const audio = card.querySelector("audio");
+    const h2 = document.createElement("h2");
+    h2.textContent = v.name;
+    const fileLbl = document.createElement("div");
+    fileLbl.className = "file";
+    fileLbl.textContent = "reference clip";
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", `${v.name} reference clip`);
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "none";
+    const btn = document.createElement("button");
+    btn.className = "go";
+    btn.textContent = `SPEAK AS ${v.name}`;
+    card.append(h2, fileLbl, sel, audio, btn);
     for (const c of clips) sel.add(new Option(c, c, false, c === v.clip));
     if (!clips.length) sel.add(new Option("no clips found", ""));
     const setClip = () => { v.clip = sel.value; audio.src = v.clip ? `${SERVER}/clips/${encodeURIComponent(v.clip)}` : ""; };
     sel.onchange = setClip;
     setClip();
-    card.querySelector("button").onclick = () => speak(v);
-    v.button = card.querySelector("button");
+    btn.onclick = () => speak(v);
+    v.button = btn;
     $("voices").append(card);
   }
 }
@@ -264,11 +270,26 @@ function addTake(v, body) {
   row.className = "take pending";
   row.style.setProperty("--c", v.color);
   const knobs = `${body.model} · ${body.language} · exg ${body.exaggeration} · cfg ${body.cfg_weight} · t ${body.temperature}`;
-  row.innerHTML = `
-    <div><div class="who">${v.name}</div><div class="meta">generating…</div></div>
-    <div><div class="text"></div><div class="meta">${knobs}</div></div>
-    <div></div>`;
-  row.querySelector(".text").textContent = body.text;
+  const col1 = document.createElement("div");
+  const who = document.createElement("div");
+  who.className = "who";
+  who.textContent = v.name;
+  const meta1 = document.createElement("div");
+  meta1.className = "meta";
+  meta1.textContent = "generating…";
+  col1.append(who, meta1);
+
+  const col2 = document.createElement("div");
+  const txt = document.createElement("div");
+  txt.className = "text";
+  txt.textContent = body.text;
+  const meta2 = document.createElement("div");
+  meta2.className = "meta";
+  meta2.textContent = knobs;
+  col2.append(txt, meta2);
+
+  const col3 = document.createElement("div");
+  row.append(col1, col2, col3);
   takes.prepend(row);
   return row;
 }

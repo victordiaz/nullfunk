@@ -142,8 +142,15 @@ impl Sf2Engine {
             .retain(|g| !(g.channel == ch_i && g.pitch == p));
     }
 
+    #[allow(dead_code)]
     pub fn note_off_all(&mut self) {
         self.synth.note_off_all(false);
+        self.active_gates.clear();
+    }
+
+    /// Immediately stop all sounding SoundFont voices (used on station switch to prevent lingering tails).
+    pub fn stop_all_immediate(&mut self) {
+        self.synth.note_off_all(true);
         self.active_gates.clear();
     }
 

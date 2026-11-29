@@ -56,8 +56,9 @@ const screen=document.getElementById("screen");
 // encoders
 const enc=document.getElementById("enc");
 ENC.forEach(([p,c])=>{const d=document.createElement("div");d.className="knob";
- d.innerHTML=`<div class="k" style="--c:var(--${c})"><i></i></div><label>${p}</label><output></output>`;enc.appendChild(d);
- const k=d.querySelector(".k"),ind=d.querySelector("i"),out=d.querySelector("output");
+ const k=document.createElement("div");k.className="k";k.style.setProperty("--c",`var(--${c})`);const ind=document.createElement("i");k.appendChild(ind);
+ const lbl=document.createElement("label");lbl.textContent=p;const out=document.createElement("output");
+ d.append(k,lbl,out);enc.appendChild(d);
  const draw=()=>{ind.style.transform=`rotate(${-135+270*P[p]}deg)`;out.textContent=Math.round(P[p]*100)};
  let y0=null,v0;k.onpointerdown=e=>{y0=e.clientY;v0=P[p];k.setPointerCapture(e.pointerId)};
  k.onpointermove=e=>{if(y0===null)return;P[p]=Math.min(1,Math.max(0,v0+(y0-e.clientY)/200));draw()};
@@ -66,12 +67,16 @@ ENC.forEach(([p,c])=>{const d=document.createElement("div");d.className="knob";
 // sliders
 const sl=document.getElementById("sliders");
 SL.forEach(([p,a,b,st])=>{const d=document.createElement("div");d.className="sl";
- d.innerHTML=`<label>${p}<output>${P[p]}</output></label><input type=range min=${a} max=${b} step=${st||.01} value=${P[p]}>`;
- const i=d.querySelector("input"),o=d.querySelector("output");i.oninput=()=>{P[p]=+i.value;o.textContent=(+i.value).toFixed(st?0:2);if(p=="copies"||p=="density")build()};
+ const lbl=document.createElement("label");lbl.textContent=p;const o=document.createElement("output");o.textContent=String(P[p]);lbl.appendChild(o);
+ const i=document.createElement("input");i.type="range";i.min=String(a);i.max=String(b);i.step=String(st||.01);i.value=String(P[p]);
+ d.append(lbl,i);i.oninput=()=>{P[p]=+i.value;o.textContent=(+i.value).toFixed(st?0:2);if(p=="copies"||p=="density")build()};
  d._set=v=>{i.value=v;i.oninput()};sl.appendChild(d)});
 // keys
 const keys=document.getElementById("keys");
-ART.forEach((a,i)=>{const k=document.createElement("div");k.className="key";k.innerHTML=a.svg.replace("<svg",'<svg preserveAspectRatio="xMidYMid meet"')+`<span>${i+1} ${a.name}</span>`;
+ART.forEach((a,i)=>{const k=document.createElement("div");k.className="key";
+ const parsed=new DOMParser().parseFromString(a.svg,"image/svg+xml").documentElement;
+ if(parsed&&parsed.tagName.toLowerCase()==="svg"){parsed.setAttribute("preserveAspectRatio","xMidYMid meet");k.appendChild(document.importNode(parsed,true));}
+ const sp=document.createElement("span");sp.textContent=`${i+1} ${a.name}`;k.appendChild(sp);
  k.onclick=()=>select(i);keys.appendChild(k)});
 function select(i){cur=i;[...keys.children].forEach((k,j)=>k.classList.toggle("on",j==i));document.getElementById("name").textContent=ART[i].name.toUpperCase();build()}
 function build(){
@@ -128,7 +133,7 @@ function frame(){
  stage&&[...stage.querySelectorAll("g[data-copy]")].forEach(g=>{const c=+g.dataset.copy;
   const a=nC>1?c/nC*360+t*10*P.spin:0, r=nC>1?220*P.scale:0, s=P.scale/(nC>1?Math.sqrt(nC)*0.8:1);
   g.setAttribute("transform",`rotate(${a}) translate(0 ${-r}) scale(${mirror&&c%2?-s:s} ${s})`)});
- document.getElementById("vals").innerHTML=ENC.map(([p,c])=>`<span style="color:var(--${c})">${p.slice(0,3).toUpperCase()} ${Math.round(P[p]*100)}</span>`).join("");
+ const valsEl=document.getElementById("vals");valsEl.replaceChildren(...ENC.map(([p,c])=>{const s=document.createElement("span");s.style.color=`var(--${c})`;s.textContent=`${p.slice(0,3).toUpperCase()} ${Math.round(P[p]*100)}`;return s;}));
  requestAnimationFrame(frame);
 }
 const setMode=m=>{mode=m;["Fill","Line","Dots"].forEach(x=>document.getElementById("b"+x).classList.toggle("on",x.toLowerCase()==m));style()};

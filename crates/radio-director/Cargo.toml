@@ -19,9 +19,9 @@ path = "src/main.rs"
 required-features = ["native"]
 
 [dependencies]
-anyhow = "1.0"
+anyhow = "1.0.105"
 clap = { version = "4.5", features = ["derive"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tokio = { version = "1", features = ["io-std", "io-util", "macros", "process", "rt-multi-thread", "signal", "time"], optional = true }
+tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "process", "rt-multi-thread", "signal", "time"], optional = true }
