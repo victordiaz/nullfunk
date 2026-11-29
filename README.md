@@ -372,6 +372,7 @@ Result: **~26–29% fewer output tokens**, **2.2× faster CPU latency (`2.80 s` 
 - **`#![forbid(unsafe_code)]`** across the Rust audio engine and director crates.
 - **Defense-in-Depth LLM Validation:** Every numeric field (`bpm`, `energy`, `filter_cutoff`, `filter_resonance <= 0.85`, `transition_bars`, etc.) and enum is strictly validated and clamped in `schema.rs` before reaching any DSP filter or sequencer — untrusted model output can never trigger panics, NaN/Inf blowups, filter self-oscillation spikes, or DoS loops.
 - **Zero Hardcoded Secrets & Hardened CI:** All optional online keys load from environment variables (`.env` gitignored), offline mode only binds `127.0.0.1`, and Aikido SAST/CVE/XSS/SSRF/path-traversal findings are remediated and guarded by `.githooks/pre-commit` ([`SECURITY.md`](SECURITY.md)).
+- **Final Aikido scan:** repository `nullfunk` on `main`, 0 critical · 1 high · 2 medium · 1 low remaining after 54 issues solved ([screenshot](assets/screenshots/aikido-final-scan.png), details in [`SECURITY.md`](SECURITY.md#final-aikido-scan-scan-3-submission)).
 
 ---
 

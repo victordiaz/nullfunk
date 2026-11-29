@@ -26,6 +26,26 @@ This project follows secure-by-default engineering practices and is continuously
 |---|---|---|---|---|---|
 | 1 | Sun 08:00 | Repo SAST + Cargo.lock + npm + Secrets | 11 issues | — | Remediated path traversal, CVEs, XSS, SSRF, SSL, and CI action pinning (`70f5125`) |
 | 2 | Sun 13:10 | Full repo Aikido refined scan (5 grouped issues) | 0 Crit / 2 High | 3 Med / 0 Low | Remediated all 4 actionable code findings; verified Android 12+ `MAIN`/`LAUNCHER` requirement |
+| 3 | Sun 13:57 | **Final scan** of `nullfunk` (`main`), 54 issues solved today | 0 Crit / 1 High | 2 Med / 1 Low | Final state for submission, see [screenshot](assets/screenshots/aikido-final-scan.png) and remaining issues below |
+
+---
+
+## Final Aikido Scan (Scan #3, submission)
+
+Repository **`nullfunk`** · branch **`main`** · scanned Sun 29 Nov 2026, 13:57 CET · **54 issues solved today**.
+
+![Aikido final scan results for the nullfunk repository](assets/screenshots/aikido-final-scan.png)
+
+Remaining vulnerabilities, as reported by Aikido (the repo badge shows 3 issues; the list shows 4 grouped rows):
+
+| Severity | Issue | Location (as reported) |
+|---|---|---|
+| High | Using document write methods can lead to XSS attacks | `nullfunk-kinetic-logo.html` and `index.html` |
+| Medium | Potential user input in HTTP request may allow SSRF | `chatterbox_server.py`, `meshy3d.py` and 1 other |
+| Medium | Android components with exported attribute active | `AndroidManifest.xml` (×2) |
+| Low | HTTP request might enable SSRF | `nullfunk_wasm.js` |
+
+Aikido also flags missing Gradle lockfiles for the Android build.
 
 ---
 
