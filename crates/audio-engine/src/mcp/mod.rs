@@ -362,15 +362,13 @@ impl McpServer {
                     .get("out")
                     .and_then(Value::as_str)
                     .unwrap_or("output/cover");
-                let out_path = sanitize_out_path(Path::new(out_str))?;
-                let (bytes, ext) = f13::generate_cover_art(prompt).await?;
-                let final_path = out_path.with_extension(ext);
-                if let Some(parent) = final_path.parent()
-                    && !parent.as_os_str().is_empty()
-                {
-                    fs::create_dir_all(parent)?;
-                }
-                fs::write(&final_path, &bytes)?;
+                let stem = sanitize_out_stem(out_str)?;
+                let (bytes, raw_ext) = f13::generate_cover_art(prompt).await?;
+                let ext = match raw_ext {
+                    "svg" | "png" | "jpg" | "jpeg" | "webp" => raw_ext,
+                    _ => "bin",
+                };
+                let final_path = write_output_file(&stem, ext, &bytes)?;
                 Ok(json!({
                     "saved": final_path.display().to_string(),
                     "format": ext,
@@ -713,22 +711,15 @@ impl McpServer {
                     .get("out")
                     .and_then(Value::as_str)
                     .unwrap_or("output/live_session");
-                let out_path = sanitize_out_path(Path::new(out_str))?;
+                let stem = sanitize_out_stem(out_str)?;
                 let pattern = self.engine.export_pattern()?;
 
-                let json_path = out_path.with_extension("json");
-                let mid_path = out_path.with_extension("mid");
-                let wav_path = out_path.with_extension("wav");
-
-                if let Some(parent) = json_path.parent()
-                    && !parent.as_os_str().is_empty()
-                {
-                    fs::create_dir_all(parent)?;
-                }
-                fs::write(&json_path, serde_json::to_string_pretty(&pattern)?)?;
-                fs::write(&mid_path, midi::encode_smf(&pattern))?;
+                let json_bytes = serde_json::to_string_pretty(&pattern)?.into_bytes();
+                let json_path = write_output_file(&stem, "json", &json_bytes)?;
+                let mid_path = write_output_file(&stem, "mid", &midi::encode_smf(&pattern))?;
                 let pcm = synth::render_pcm(&pattern);
-                fs::write(&wav_path, synth::encode_wav(&pcm, synth::SAMPLE_RATE))?;
+                let wav_path =
+                    write_output_file(&stem, "wav", &synth::encode_wav(&pcm, synth::SAMPLE_RATE))?;
 
                 Ok(json!({
                     "json": json_path.display().to_string(),
@@ -1132,41 +1123,50 @@ fn req_f32(args: &Value, key: &str) -> Result<f32> {
         .ok_or_else(|| anyhow!("missing required numeric argument '{key}'"))
 }
 
-fn sanitize_out_path(path: &Path) -> Result<PathBuf> {
-    let mut clean = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::Normal(seg) => {
-                let s = seg.to_string_lossy();
-                if s.contains('\0') {
-                    bail!("refusing output path containing NUL byte");
-                }
-                clean.push(seg);
-            }
-            Component::CurDir => {}
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                bail!(
-                    "refusing unsafe output path '{}' (only relative paths inside 'output/' are allowed)",
-                    path.display()
-                );
-            }
-        }
+/// Validates an output path argument into a strict, flat filename stem (`[A-Za-z0-9_-]{1,64}`)
+/// so all writes remain strictly confined to the top-level `./output/` directory with zero
+/// possibility of directory traversal or symlink escape.
+fn sanitize_out_stem(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.contains("..") {
+        bail!("refusing unsafe output path '{raw}'");
     }
-    if clean.as_os_str().is_empty() {
-        bail!("output path must not be empty");
+    let stripped = trimmed
+        .strip_prefix("./output/")
+        .or_else(|| trimmed.strip_prefix("output/"))
+        .unwrap_or(trimmed);
+    if stripped.contains('/') || stripped.contains('\\') {
+        bail!(
+            "refusing nested or absolute output path '{raw}' (only flat names inside 'output/' are allowed)"
+        );
     }
-    // Strip optional leading "output/" so all writes stay strictly confined inside ./output/
-    let rel = clean.strip_prefix("output").unwrap_or(&clean);
-    if rel.as_os_str().is_empty() {
-        bail!("output filename must not be empty");
+    let stem_raw = Path::new(stripped)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    let stem: String = stem_raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(64)
+        .collect();
+    if stem.is_empty() || stem != stem_raw {
+        bail!(
+            "refusing output filename '{raw}' (only ASCII letters, digits, '_' and '-' are allowed)"
+        );
     }
+    Ok(stem)
+}
+
+fn write_output_file(stem: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf> {
     let base = PathBuf::from("output");
     fs::create_dir_all(&base)?;
     let canon_base = base.canonicalize()?;
-    let target = canon_base.join(rel);
-    if !target.starts_with(&canon_base) {
+    let filename = format!("{stem}.{ext}");
+    let target = canon_base.join(filename);
+    if target.parent() != Some(canon_base.as_path()) {
         bail!("refusing output path escaping 'output/' directory");
     }
+    fs::write(&target, bytes)?;
     Ok(target)
 }
 

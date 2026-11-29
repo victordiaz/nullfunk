@@ -461,23 +461,34 @@ def _validated_loopback_url(port: int, path: str) -> str:
 
 
 def wait_for_health(port: int, proc: subprocess.Popen[bytes], timeout_s: float = 30.0) -> bool:
+    import http.client
+
+    if not isinstance(port, int) or not (1024 <= port <= 65535):
+        raise ValueError(f"invalid loopback port: {port!r}")
     deadline = time.monotonic() + timeout_s
-    url = _validated_loopback_url(port, "/health")
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             return False
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1.0)
         try:
-            with urllib.request.urlopen(url, timeout=1.0) as resp:
-                if resp.status == 200:
-                    return True
+            conn.request("GET", "/health")
+            resp = conn.getresponse()
+            resp.read()
+            if resp.status == 200:
+                return True
         except Exception:
             pass
+        finally:
+            conn.close()
         time.sleep(0.2)
     return False
 
 
 def query_llama(port: int, user_prompt: str, temperature: float = 0.35, max_tokens: int = 320) -> dict[str, Any]:
-    url = _validated_loopback_url(port, "/v1/chat/completions")
+    import http.client
+
+    if not isinstance(port, int) or not (1024 <= port <= 65535):
+        raise ValueError(f"invalid loopback port: {port!r}")
     payload = {
         "model": "nullfunk-dj-v2",
         "messages": [
@@ -490,15 +501,22 @@ def query_llama(port: int, user_prompt: str, temperature: float = 0.35, max_toke
         "chat_template_kwargs": {"enable_thinking": False},
     }
     data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
     t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=60.0) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60.0)
+    try:
+        conn.request(
+            "POST",
+            "/v1/chat/completions",
+            body=data,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+        )
+        resp = conn.getresponse()
+        raw_body = resp.read().decode("utf-8")
+        if resp.status >= 400:
+            raise RuntimeError(f"llama-server returned HTTP {resp.status}: {raw_body[:300]}")
+        body = json.loads(raw_body)
+    finally:
+        conn.close()
     elapsed_s = time.perf_counter() - t0
     msg = (body.get("choices") or [{}])[0].get("message") or {}
     content = msg.get("content") or msg.get("reasoning_content") or ""

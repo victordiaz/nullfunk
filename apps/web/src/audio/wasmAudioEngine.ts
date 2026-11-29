@@ -129,8 +129,8 @@ class WasmAudioEngine {
       startedAtMs: Date.now(),
     });
     try {
-      const wasmUrl = `${import.meta.env.BASE_URL}wasm/nullfunk_wasm_bg.wasm`;
-      await initWasm({ module_or_path: wasmUrl });
+      const wasmResp = await fetch(`${import.meta.env.BASE_URL}wasm/nullfunk_wasm_bg.wasm`);
+      await initWasm({ module_or_path: wasmResp });
 
       const sampleRate = this.audioCtx?.sampleRate ?? 44_100;
       const seed = (Date.now() % 100_000) + 1337;

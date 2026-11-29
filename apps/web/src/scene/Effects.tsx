@@ -8,11 +8,7 @@ import { tour } from '../film/tour';
 
 const COC = 0.00003;
 
-const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
-const viewTransformPromise = loadViewTransform(
-  asset('scene/view_transform_lut.bin'),
-  asset('scene/view_transform_lut.json'),
-);
+const viewTransformPromise = loadViewTransform();
 
 interface EffectsProps {
   shot: Shot;

@@ -999,40 +999,58 @@ def call_gemini(system_prompt: str, user_prompt: str, api_key: str, model: str) 
         },
     }
     data = json.dumps(payload).encode("utf-8")
+    parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme != "https" or parsed_url.hostname != "generativelanguage.googleapis.com":
+        raise ValueError(f"Refusing untrusted Gemini endpoint: {url!r}")
+    req_path = parsed_url.path + (f"?{parsed_url.query}" if parsed_url.query else "")
     last_err: Exception | None = None
     for attempt in range(4):
-        req = urllib.request.Request(
-            url,
-            data=data,
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
+        import http.client
+
+        conn = http.client.HTTPSConnection("generativelanguage.googleapis.com", timeout=45)
         try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            return body["candidates"][0]["content"]["parts"][0]["text"]
-        except urllib.error.HTTPError as exc:
-            last_err = exc
-            if exc.code in (429, 500, 502, 503, 504) and attempt < 3:
+            conn.request(
+                "POST",
+                req_path,
+                body=data,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": api_key,
+                },
+            )
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8")
+            if resp.status in (429, 500, 502, 503, 504) and attempt < 3:
+                last_err = RuntimeError(f"HTTP {resp.status}: {raw[:200]}")
                 time.sleep(1.5 * (2**attempt))
                 continue
-            raise
-        except (urllib.error.URLError, TimeoutError) as exc:
+            if resp.status >= 400:
+                raise RuntimeError(f"Gemini HTTP {resp.status}: {raw[:300]}")
+            body = json.loads(raw)
+            return body["candidates"][0]["content"]["parts"][0]["text"]
+        except (OSError, TimeoutError, http.client.HTTPException) as exc:
             last_err = exc
             if attempt < 3:
                 time.sleep(1.5 * (2**attempt))
                 continue
             raise
+        finally:
+            conn.close()
     raise RuntimeError(f"Gemini call failed after retries: {last_err}")
 
 
 def call_openai_compat(
     system_prompt: str, user_prompt: str, api_url: str, api_key: str, model: str
 ) -> str:
+    import http.client
+
     safe_url = _assert_safe_api_url(api_url, allow_loopback=True)
+    parsed = urllib.parse.urlparse(safe_url)
+    host = parsed.hostname or ""
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    req_path = parsed.path or "/v1/chat/completions"
+    if parsed.query:
+        req_path = f"{req_path}?{parsed.query}"
     payload = {
         "model": model,
         "temperature": 0.65,
@@ -1047,23 +1065,31 @@ def call_openai_compat(
     data = json.dumps(payload).encode("utf-8")
     last_err: Exception | None = None
     for attempt in range(4):
-        req = urllib.request.Request(safe_url, data=data, headers=headers, method="POST")
+        conn = (
+            http.client.HTTPSConnection(host, port, timeout=45)
+            if parsed.scheme == "https"
+            else http.client.HTTPConnection("127.0.0.1", port, timeout=45)
+        )
         try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            return body["choices"][0]["message"]["content"]
-        except urllib.error.HTTPError as exc:
-            last_err = exc
-            if exc.code in (429, 500, 502, 503, 504) and attempt < 3:
+            conn.request("POST", req_path, body=data, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8")
+            if resp.status in (429, 500, 502, 503, 504) and attempt < 3:
+                last_err = RuntimeError(f"HTTP {resp.status}: {raw[:200]}")
                 time.sleep(1.5 * (2**attempt))
                 continue
-            raise
-        except (urllib.error.URLError, TimeoutError) as exc:
+            if resp.status >= 400:
+                raise RuntimeError(f"OpenAI-compat HTTP {resp.status}: {raw[:300]}")
+            body = json.loads(raw)
+            return body["choices"][0]["message"]["content"]
+        except (OSError, TimeoutError, http.client.HTTPException) as exc:
             last_err = exc
             if attempt < 3:
                 time.sleep(1.5 * (2**attempt))
                 continue
             raise
+        finally:
+            conn.close()
     raise RuntimeError(f"OpenAI-compat call failed after retries: {last_err}")
 
 

@@ -477,21 +477,12 @@ async function __wbg_init(module_or_path) {
         }
     }
 
-    if (typeof module_or_path === 'undefined') {
-        module_or_path = new URL('nullfunk_wasm_bg.wasm', import.meta.url);
-    }
     const imports = __wbg_get_imports();
 
-    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
-        const base = typeof globalThis.location !== 'undefined' ? globalThis.location.href : import.meta.url;
-        const resolved = module_or_path instanceof Request
-            ? new URL(module_or_path.url, base)
-            : new URL(String(module_or_path), base);
-        const allowedOrigin = new URL(base).origin;
-        if (resolved.origin !== allowedOrigin && resolved.protocol !== 'file:') {
-            throw new Error(`Blocked cross-origin WASM fetch: ${resolved.origin}`);
-        }
-        module_or_path = fetch(resolved);
+    if (typeof module_or_path === 'undefined') {
+        module_or_path = fetch(new URL('nullfunk_wasm_bg.wasm', import.meta.url));
+    } else if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        throw new Error('Pass a pre-fetched Response, ArrayBuffer, or WebAssembly.Module to initWasm()');
     }
 
     __wbg_init_memory(imports);

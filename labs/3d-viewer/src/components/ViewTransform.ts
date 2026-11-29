@@ -54,11 +54,11 @@ export class ViewTransformEffect extends Effect {
   }
 }
 
-/** Loads the float16 RGB LUT written by the Blender export script. */
-export async function loadViewTransform(binUrl: string, metaUrl: string) {
+/** Loads the bundled float16 RGB LUT written by the Blender export script. */
+export async function loadViewTransform() {
   const [buf, meta] = await Promise.all([
-    fetch(binUrl).then((r) => r.arrayBuffer()),
-    fetch(metaUrl).then((r) => r.json() as Promise<LutMeta>),
+    fetch(`${import.meta.env.BASE_URL}scene/view_transform_lut.bin`).then((r) => r.arrayBuffer()),
+    fetch(`${import.meta.env.BASE_URL}scene/view_transform_lut.json`).then((r) => r.json() as Promise<LutMeta>),
   ]);
   const rgb = new Uint16Array(buf);
   const n = meta.size;

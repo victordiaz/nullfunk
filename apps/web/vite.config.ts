@@ -119,6 +119,60 @@ function serveFileWithRange(
   pipeStreamWithCleanup(fs.createReadStream(filePath), res);
 }
 
+interface StaticAssetEntry {
+  filePath: string;
+  mime: string;
+}
+
+function collectAllowedAssets(): Map<string, StaticAssetEntry> {
+  const assets = new Map<string, StaticAssetEntry>();
+
+  if (fs.existsSync(wllamaWasmPath)) {
+    assets.set('/wllama/wllama.wasm', {
+      filePath: wllamaWasmPath,
+      mime: 'application/wasm',
+    });
+  }
+
+  const walkIntoMap = (rootDir: string, urlPrefix: string) => {
+    if (!fs.existsSync(rootDir)) return;
+    const stack: Array<{ dir: string; rel: string }> = [{ dir: rootDir, rel: '' }];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      for (const entry of fs.readdirSync(current.dir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) continue;
+        const fullPath = path.join(current.dir, entry.name);
+        const relPath = current.rel ? `${current.rel}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          stack.push({ dir: fullPath, rel: relPath });
+        } else if (entry.isFile()) {
+          assets.set(`${urlPrefix}${relPath}`, {
+            filePath: fullPath,
+            mime: mimeForModelFile(fullPath),
+          });
+        }
+      }
+    }
+  };
+
+  walkIntoMap(ortDistDir, '/ort/');
+  walkIntoMap(path.join(distilModelsDir, 'onnx-qwen3-0.6b-v2'), '/models/onnx-qwen3-0.6b-v2/');
+  walkIntoMap(path.join(distilModelsDir, 'onnx-qwen3-0.6b-v3'), '/models/onnx-qwen3-0.6b-v3/');
+
+  if (fs.existsSync(distilDir)) {
+    for (const entry of fs.readdirSync(distilDir, { withFileTypes: true })) {
+      if (entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.gguf')) {
+        assets.set(`/models/${entry.name}`, {
+          filePath: path.join(distilDir, entry.name),
+          mime: 'application/octet-stream',
+        });
+      }
+    }
+  }
+
+  return assets;
+}
+
 function attachBrowserWasmAssetsMiddleware(middlewares: {
   use: (
     fn: (
@@ -135,45 +189,22 @@ function attachBrowserWasmAssetsMiddleware(middlewares: {
     ) => void
   ) => void;
 }) {
+  const allowedAssets = collectAllowedAssets();
+
   middlewares.use((req, res, next) => {
     const rawUrl = req.url?.split('?')[0] ?? '';
-    if (rawUrl === '/wllama/wllama.wasm') {
-      serveFileWithRange(req, res, wllamaWasmPath, 'application/wasm');
+    const entry = allowedAssets.get(rawUrl);
+    if (entry) {
+      serveFileWithRange(req, res, entry.filePath, entry.mime);
       return;
     }
-    if (rawUrl.startsWith('/ort/')) {
-      const rel = rawUrl.slice('/ort/'.length);
-      const resolved = path.resolve(ortDistDir, rel);
-      if (!resolved.startsWith(ortDistDir + path.sep)) {
-        res.statusCode = 400;
-        res.end('Invalid ORT asset path');
-        return;
-      }
-      serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
-      return;
-    }
-    if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/') || rawUrl.startsWith('/models/onnx-qwen3-0.6b-v3/')) {
-      const rel = rawUrl.slice('/models/'.length);
-      const resolved = path.resolve(distilModelsDir, rel);
-      const allowedV2 = path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v2') + path.sep;
-      const allowedV3 = path.resolve(distilModelsDir, 'onnx-qwen3-0.6b-v3') + path.sep;
-      if (!resolved.startsWith(allowedV2) && !resolved.startsWith(allowedV3)) {
-        res.statusCode = 400;
-        res.end('Invalid ONNX model path');
-        return;
-      }
-      serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
-      return;
-    }
-    if (rawUrl.startsWith('/models/') && rawUrl.endsWith('.gguf')) {
-      const filename = path.basename(rawUrl);
-      if (filename !== rawUrl.slice('/models/'.length) || filename.includes('..')) {
-        res.statusCode = 400;
-        res.end('Invalid model path');
-        return;
-      }
-      const resolved = path.join(distilDir, filename);
-      serveFileWithRange(req, res, resolved, 'application/octet-stream');
+    if (
+      rawUrl === '/wllama/wllama.wasm' ||
+      rawUrl.startsWith('/ort/') ||
+      rawUrl.startsWith('/models/')
+    ) {
+      res.statusCode = 404;
+      res.end('Asset not found');
       return;
     }
     next();
