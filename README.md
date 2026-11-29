@@ -11,6 +11,7 @@
 > *"The airwaves are dead. The radio plays on."*  
 > **BIG BERLIN HACK** (Nov 28–29, 2026 · Berlin, Germany)  
 > **Project:** **NULLFUNK NF-01** · **Team:** `techno-oligarchs`  
+> **Authors:** [Victor Diaz](https://github.com/victordiaz) & [Imanol Gomez](https://github.com/ImanolGo)  
 > **Main Track:** Distil Labs — *Going Offline*  
 > **Side Challenges:** Best use of Gemini (Google DeepMind) · Best use of Tavily · Most Secure Build (Aikido) · Visuals with F13
 
@@ -341,5 +342,7 @@ LLAMA_CPP_DIR=/path/to/llama.cpp ./distil/export_onnx_q4f16.sh ./merged-v3-qwen3
 ---
 
 ## Team `techno-oligarchs`
+
+- **Authors:** [Victor Diaz](https://github.com/victordiaz) & [Imanol Gomez](https://github.com/ImanolGo)
 
 Built with Rust, Distil Labs, Google Antigravity + Gemini, Tavily, F13, and Aikido at **BIG BERLIN HACK 2026**.
