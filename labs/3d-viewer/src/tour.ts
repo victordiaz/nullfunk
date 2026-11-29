@@ -226,6 +226,7 @@ export const tour = {
   paused: false,
   muted: false,
   now: 0,
+  seekSeq: 0,
   restart: false,
   focus: new THREE.Vector3(),
   bokeh: 1.2,
@@ -234,10 +235,16 @@ export const tour = {
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
+let audioUnlocker: (() => void) | null = null;
+export function registerAudioUnlocker(fn: (() => void) | null) {
+  audioUnlocker = fn;
+}
+
 export function setTourActive(on: boolean) {
   tour.active = on;
   if (on) {
     tour.now = 0;
+    tour.seekSeq += 1;
     tour.paused = false;
     tour.restart = true;
   }
@@ -245,10 +252,12 @@ export function setTourActive(on: boolean) {
 }
 
 export function startTourFilm() {
+  audioUnlocker?.();
   tour.active = true;
   tour.started = true;
   tour.paused = false;
   tour.now = 0;
+  tour.seekSeq += 1;
   tour.restart = true;
   notify();
 }
@@ -269,6 +278,7 @@ export function toggleTourMute() {
 
 export function seekTourTo(seconds: number) {
   tour.now = Math.max(0, Math.min(TOUR_SECS - 0.05, seconds));
+  tour.seekSeq += 1;
   notify();
 }
 

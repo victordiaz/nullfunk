@@ -1,7 +1,20 @@
 import { useEffect, useRef } from 'react';
-import { lineAt, tour, useTourActive, useTourMuted, useTourPaused, useTourStarted, type MusicCue } from '../tour';
+import {
+  lineAt,
+  registerAudioUnlocker,
+  tour,
+  useTourActive,
+  useTourMuted,
+  useTourPaused,
+  useTourStarted,
+  type MusicCue,
+} from '../tour';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
+
+// 1-sample silent PCM WAV used to unlock persistent <audio> elements inside a user click gesture (Safari)
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 /**
  * Syncs Chatterbox narration clips (Victor & Imanol), commercial SFX,
@@ -16,39 +29,94 @@ export function TourAudio() {
   const voiceRef = useRef<HTMLAudioElement | null>(null);
   const sfxRef = useRef<HTMLAudioElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
+  const voiceSrcRef = useRef<string>('');
+  const voiceHasClip = useRef<boolean>(false);
+  const sfxHasClip = useRef<boolean>(false);
   const lastIndex = useRef<number>(-1);
+  const lastSeekSeq = useRef<number>(-1);
   const musicTarget = useRef<number>(0);
 
-  // Create persistent looping music bed element once
+  // Create persistent audio elements once and register synchronous Safari unlock
   useEffect(() => {
+    const voice = new Audio();
+    voice.preload = 'auto';
+    voice.volume = 0.96;
+
+    const sfx = new Audio();
+    sfx.preload = 'auto';
+
     const music = new Audio(asset('audio/demo-track.mp3'));
     music.loop = true;
     music.volume = 0;
     music.preload = 'auto';
+
+    voiceRef.current = voice;
+    sfxRef.current = sfx;
     musicRef.current = music;
+
+    registerAudioUnlocker(() => {
+      const entries: [HTMLAudioElement, () => boolean][] = [
+        [voice, () => voiceHasClip.current],
+        [sfx, () => sfxHasClip.current],
+        [music, () => musicTarget.current > 0.01],
+      ];
+      for (const [el, isActive] of entries) {
+        if (!el.getAttribute('src')) el.src = SILENT_WAV;
+        const unlockSrc = el.src;
+        el.muted = true;
+        const p = el.play();
+        if (p) {
+          p.then(() => {
+            if (el.src === unlockSrc && !isActive()) {
+              el.pause();
+              el.currentTime = 0;
+            }
+            el.muted = tour.muted;
+          }).catch(() => {
+            el.muted = tour.muted;
+          });
+        }
+      }
+    });
+
     return () => {
+      registerAudioUnlocker(null);
+      voice.pause();
+      sfx.pause();
       music.pause();
-      voiceRef.current?.pause();
-      sfxRef.current?.pause();
     };
   }, []);
 
   // Mute / pause sync
   useEffect(() => {
     const m = muted || !active || !started;
-    if (voiceRef.current) voiceRef.current.muted = m;
-    if (sfxRef.current) sfxRef.current.muted = m;
-    if (musicRef.current) musicRef.current.muted = m;
+    const voice = voiceRef.current;
+    const sfx = sfxRef.current;
+    const music = musicRef.current;
+
+    if (voice) voice.muted = m;
+    if (sfx) sfx.muted = m;
+    if (music) music.muted = m;
 
     if (!active || !started || paused) {
-      voiceRef.current?.pause();
-      sfxRef.current?.pause();
-      musicRef.current?.pause();
-      if (!active || !started) lastIndex.current = -1;
+      voice?.pause();
+      sfx?.pause();
+      music?.pause();
+      if (!active || !started) {
+        lastIndex.current = -1;
+        lastSeekSeq.current = -1;
+        voiceHasClip.current = false;
+        sfxHasClip.current = false;
+      }
     } else {
-      voiceRef.current?.play().catch(() => undefined);
-      if (musicTarget.current > 0.01) {
-        musicRef.current?.play().catch(() => undefined);
+      if (voice && voiceHasClip.current && !voice.ended) {
+        voice.play().catch(() => undefined);
+      }
+      if (sfx && sfxHasClip.current && !sfx.ended && sfx.currentTime > 0) {
+        sfx.play().catch(() => undefined);
+      }
+      if (music && musicTarget.current > 0.01) {
+        music.play().catch(() => undefined);
       }
     }
   }, [active, started, paused, muted]);
@@ -66,37 +134,65 @@ export function TourAudio() {
 
     const tick = () => {
       const { index, line, local } = lineAt(tour.now);
+      const beatChanged = index !== lastIndex.current;
+      const seekChanged = tour.seekSeq !== lastSeekSeq.current;
 
-      if (index !== lastIndex.current) {
+      if (beatChanged || seekChanged) {
         lastIndex.current = index;
+        lastSeekSeq.current = tour.seekSeq;
+        const syncSeq = tour.seekSeq;
 
-        // Stop previous voice clip
-        if (voiceRef.current) {
-          voiceRef.current.pause();
-          voiceRef.current = null;
-        }
-        // Start new Chatterbox voice clip
-        if (line.audio) {
-          const v = new Audio(asset(line.audio));
-          v.muted = tour.muted;
-          v.volume = 0.96;
-          if (local > 0.25 && local < line.secs - 0.5) {
-            v.currentTime = local;
-          }
-          voiceRef.current = v;
-          if (!tour.paused) v.play().catch(() => undefined);
+        const voice = voiceRef.current;
+        const sfx = sfxRef.current;
+
+        // Stop any active SFX unconditionally so old effects never survive timeline jumps
+        if (sfx) {
+          sfx.pause();
+          sfx.currentTime = 0;
+          sfxHasClip.current = false;
         }
 
-        // Trigger one-shot SFX cue
-        if (line.sfx && local < 1.2) {
-          if (sfxRef.current) {
-            sfxRef.current.pause();
+        // Sync or start Chatterbox voice clip on persistent voice element
+        if (voice) {
+          voice.pause();
+          voiceHasClip.current = false;
+
+          if (line.audio && local < line.secs - 0.5) {
+            const url = asset(line.audio);
+            const seekPos = local > 0.25 ? local : 0;
+
+            const startVoiceAt = () => {
+              if (lastIndex.current !== index || lastSeekSeq.current !== syncSeq) return;
+              const dur = Number.isFinite(voice.duration) ? voice.duration : line.secs;
+              if (seekPos >= dur - 0.1) return;
+              voice.currentTime = seekPos;
+              voice.muted = tour.muted;
+              voice.volume = 0.96;
+              voiceHasClip.current = true;
+              if (!tour.paused) voice.play().catch(() => undefined);
+            };
+
+            if (voiceSrcRef.current !== url) {
+              voiceSrcRef.current = url;
+              voice.src = url;
+              voice.addEventListener('loadedmetadata', startVoiceAt, { once: true });
+              voice.load();
+            } else if (voice.readyState >= 1) {
+              startVoiceAt();
+            } else {
+              voice.addEventListener('loadedmetadata', startVoiceAt, { once: true });
+            }
           }
-          const s = new Audio(asset(line.sfx));
-          s.muted = tour.muted;
-          s.volume = line.id === 'intro' || line.id === 'outro' ? 0.55 : 0.42;
-          sfxRef.current = s;
-          if (!tour.paused) s.play().catch(() => undefined);
+        }
+
+        // Trigger one-shot SFX cue on persistent sfx element
+        if (sfx && line.sfx && local < 1.2) {
+          sfx.src = asset(line.sfx);
+          sfx.currentTime = 0;
+          sfx.muted = tour.muted;
+          sfx.volume = line.id === 'intro' || line.id === 'outro' ? 0.55 : 0.42;
+          sfxHasClip.current = true;
+          if (!tour.paused) sfx.play().catch(() => undefined);
         }
       }
 
