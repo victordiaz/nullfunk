@@ -131,7 +131,9 @@ pub fn apply_directive_str(raw: &str) -> String {
         Ok(snap) => {
             if let Ok(mut brain) = director().lock() {
                 let tag = brain.world.summary_tag();
-                brain.memory.record(&audio_to_director_directive(&parsed), &tag);
+                brain
+                    .memory
+                    .record(&audio_to_director_directive(&parsed), &tag);
             }
             ok_json(&snap)
         }
@@ -196,7 +198,11 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeInit(
     _class: JClass,
     sample_rate: jint,
 ) {
-    let sr = if sample_rate > 0 { sample_rate as u32 } else { 44_100 };
+    let sr = if sample_rate > 0 {
+        sample_rate as u32
+    } else {
+        44_100
+    };
     let _ = engine(sr);
     let _ = director();
 }
@@ -372,7 +378,10 @@ mod tests {
         let mut pcm = vec![0.0_f32; 2048];
         eng.render_stereo_buffer(&mut pcm);
         assert!(pcm.iter().all(|s| s.is_finite()));
-        assert!(pcm.iter().any(|s| s.abs() > 1e-5), "audio buffer was silent");
+        assert!(
+            pcm.iter().any(|s| s.abs() > 1e-5),
+            "audio buffer was silent"
+        );
     }
 
     #[test]
@@ -383,7 +392,12 @@ mod tests {
 
         let prompt_out = build_prompt_str("foggy pine");
         let prompt_val: serde_json::Value = serde_json::from_str(&prompt_out).expect("valid JSON");
-        assert!(prompt_val["system"].as_str().unwrap().contains("NULLFUNK NF-01"));
+        assert!(
+            prompt_val["system"]
+                .as_str()
+                .unwrap()
+                .contains("NULLFUNK NF-01")
+        );
         assert!(prompt_val["user"].as_str().unwrap().contains("foggy pine"));
     }
 }

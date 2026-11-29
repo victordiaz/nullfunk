@@ -215,12 +215,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### 2. Add the Fine-Tuned Offline Model (`distil/nullfunk-dj.gguf`)
 
-The fine-tuned Distil Labs **`Qwen3.5-0.8B` (`Q8_0`, 775 MB)** GGUF weights are **gitignored** (`*.gguf` in `.gitignore`) so the repository stays lightweight.  
-To enable 100% offline AI DJ steering, place the model file manually at:
-
-```text
-distil/nullfunk-dj.gguf
-```
+The fine-tuned Distil Labs v2 GGUF weights are **gitignored** (`*.gguf` in `.gitignore`) so the repository stays lightweight. Based on our [24-case v2 benchmark](distil/BENCHMARKS_V2.md):
+- **Desktop / GPU (`llama-server`):** place **`LFM2.5-1.2B Q4_K_M` (697 MB)** at `distil/nullfunk-dj.gguf` (100% accuracy across all metrics, `2.05 s` p50 on Vulkan GPU).
+- **Android ARM64 / CPU-only laptops / Browser `wllama`:** place **`Qwen3.5-0.8B Q4_K_M` (510 MB)** at `distil/nullfunk-dj-q4km.gguf` (fastest CPU latency at `5.92 s` p50, `29.1 tok/s`).
 
 Then launch **everything in one command** (starts `llama-server` on `127.0.0.1:8080`, opens the native Hardware GUI, and cleanly stops `llama-server` on exit):
 
@@ -263,26 +260,34 @@ cargo run -- run \
 
 ---
 
-## Live Offline Benchmark (`nullfunk-dj-v1-0.8b.gguf`)
+## Live Offline Benchmarks — v2 28-Genre Models (16-Field Frequency-Free)
 
-Measured 100% offline (zero internet) across 15 diverse prompts (5 synesthetic 2–3 word vibes, 5 emotional survivor logs, 2 tactical single-station edits, 2 `AUTO-DJ SHIFT`s, 1 modal request) on a laptop with **Intel i7-10710U + NVIDIA GTX 1650 Max-Q (4 GB VRAM)**:
+Measured 100% offline (zero internet) across **24 diverse v2 prompts** (6 synesthetic 2–3 word vibes, 6 emotional survivor scenes, 4 tactical single-channel edits, 4 explicit genre/modal requests, 4 `AUTO-DJ SHIFT` transitions) on **Intel i7-10710U (4 threads) + NVIDIA GTX 1650 Max-Q (Vulkan)**. Full raw data and platform analysis: [`distil/BENCHMARKS_V2.md`](distil/BENCHMARKS_V2.md) · [`tools/benchmark_v2_models.py`](tools/benchmark_v2_models.py).
 
-| Configuration | File Size | Valid JSON / 17-Field / No-Jargon / Band-Map | Speed | p50 Latency |
-|---|---|---|---|---|
-| `Q8_0` on CPU (`i7-10710U`) | 775 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `26.2 tok/s` | `6.83 s` |
-| `Q4_K_M` on CPU (`i7-10710U`) | 510 MB | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | `28.1 tok/s` | `6.40 s` |
-| **`Q8_0` on GTX 1650 (Vulkan)** | **775 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`74.8 tok/s`** | **`2.37 s`** |
-| **`Q4_K_M` on GTX 1650 (Vulkan)** | **510 MB** | **15/15 · 15/15 · 15/15 · 15/15 (100%)** | **`93.2 tok/s`** | **`1.94 s`** |
+| Model (`v2` GGUF) | Size | GPU Speed (p50) | CPU Speed (p50) | Strict 16-Field / No-Jargon / BPM | Explicit Constraints | Best Target |
+|---|---:|---:|---:|---|---|---|
+| **`LFM2.5-1.2B` (`Q4_K_M`)** | 697 MB | **99.9 tok/s (`2.05 s`)** | 24.3 tok/s (`12.75 s`) | **24/24 · 24/24 · 24/24 (100%)** | **8/8 (100%)** | **Desktop GPU (`llama-server`)** |
+| `LFM2.5-1.2B` (`Q8_0`) | 1189 MB | 63.2 tok/s (`3.17 s`) | 15.7 tok/s (`18.93 s`) | 23/24 · 24/24 · 24/24 | **8/8 (100%)** | High-VRAM Desktop |
+| **`Qwen3.5-0.8B` (`Q4_K_M`)** | **510 MB** | **97.8 tok/s (`1.69 s`)** | **29.1 tok/s (`5.92 s`)** | **24/24 · 24/24** · 22/24 | 6/8 (75%) | **Android ARM64 / CPU / Browser `wllama`** |
+| `Qwen3.5-0.8B` (`Q8_0`) | 774 MB | 73.5 tok/s (`2.23 s`) | 21.4 tok/s (`7.81 s`) | **24/24 · 24/24 · 24/24 (100%)** | 7/8 (88%) | Highest Genre Diversity (15/24) |
+| **`Qwen3-0.6B` (`Q4_K_M`)** | **378 MB** | **118.5 tok/s (`1.38 s`)** | 28.2 tok/s (`6.23 s`) | **24/24** · 23/24 · 22/24 | 4/8 (50%) | **Browser WebGPU ONNX / Sub-400 MB** |
+| `Qwen3-0.6B` (`Q8_0`) | 610 MB | 89.3 tok/s (`1.82 s`) | 21.8 tok/s (`7.97 s`) | **24/24 · 24/24** · 23/24 | 4/8 (50%) | Dense Transformer Baseline |
 
-### Real Sample Outputs from the Local 0.8B Model
+**Platform Picks:**
+- **Desktop / Local `llama-server` (GPU):** **`LFM2.5-1.2B Q4_K_M`** (`distil/nullfunk-dj.gguf`) — **100% across every accuracy metric** (including modal keys & tactical edits) at `2.05 s` p50 on GTX 1650.
+- **Android (`apps/android`) & CPU-Only Laptops:** **`Qwen3.5-0.8B Q4_K_M`** (`distil/nullfunk-dj-q4km.gguf`) — **fastest end-to-end CPU latency (`5.92 s` p50, 2.15× faster than LFM2.5 on CPU)**, compact 510 MB footprint, `24/24` strict JSON & zero jargon.
+- **Pure In-Browser WebGPU (ONNX / WebLLM):** **`Qwen3-0.6B Q4_K_M`** (378 MB) — smallest download and the only standard dense-attention transformer in the lineup (compatible with `@huggingface/transformers` WebGPU ONNX; `Qwen3.5` and `LFM2.5` target `llama.cpp` / `wllama`).
 
-| Input Request | Output Station & Musical State | In-World `dj_log` |
+### Real Sample Outputs from `LFM2.5-1.2B Q4_K_M` (v2, 100% Offline)
+
+| Input Request | Output Genre, Tempo, Key & Callsign | In-World `dj_log` |
 |---|---|---|
-| `"salty green"` | `94.2 MHz` `NF-01 // VERDIGRIS RELAY` · `berlin-techno` · `130 BPM` · `F# minor` | *"Ash rain tastes like sea salt tonight. Tuned the dial down to the green veins on the roof—keep your boots dry out there."* |
-| `"It's 3 AM, ash rain on the roof, I can't sleep"` | `88.1 MHz` `ambient` · `62 BPM` · `Ab major` | *"Still awake up here on the roof. Ash is tapping soft on the tin, and the battery bank is holding steady. Pull your blanket close—I'll keep the dial warm till first light."* |
-| `"Solar flare just lit up the sky, sprinting back to the hatch!"` | `107.7 MHz` `drum-and-bass` · `172 BPM` · `F minor` | *"Sky's burning green over the ridge. Keep your head down and your boots moving—I'll hold the signal steady till you lock that hatch."* |
-| `"Stay on this station, drop the drums and leave just the haze"` | `95.6 MHz` `dub-techno` · `118 BPM` · `F minor` *(preserved station!)* | *"Ash rain tapping on the skylight. Pulling the floor out so we can just let the echoes hang in the dark a while."* |
-| `"Give me dark E phrygian 303 acid from the reactor basement"` | `97.1 MHz` `acid-house` · `128 BPM` · `E phrygian` | *"Clear sky over the cooling towers, but the concrete below hums. Pulling the dial down to the basement floor for you—something dark to keep the chill out."* |
+| `"salty green"` | `downtempo` · `84 BPM` · `D dorian` · `BRINE & MOSS RELAY` | *"Ash rain tapping on the salt-crusted dish tonight. Moss is creeping up the seawall, turning the concrete green. Stay dry out there, friend."* |
+| `"spicy berlin"` | `berlin-techno` · `136 BPM` · `E phrygian` · `SPREE BUNKER 09` | *"Clear sky over the concrete ruins tonight. Found a hot brick stove in the bunker—letting the heat and a little chili spice wake the concrete up."* |
+| `"It's 3 AM, ash rain on the roof, I can't sleep"` | `ambient` · `68 BPM` · `F minor` · `NF-01 // ASH ROOFTOP` | *"Ash rain's tapping on the tin roof while the clock ticks past 3. Letting the night air drift over the vents—rest easy, I'll keep the dial warm."* |
+| `"Solar flare just lit up the sky, sprinting back to the hatch!"` | `drum-and-bass` · `172 BPM` · `E minor` · `CORONA RELAY 09` | *"Sky just turned blinding white over the ridge. Keep your head down and sprint for the iron hatch—I'll hold the beacon open till you clear the blast door."* |
+| `"Stay on this station, drop the drums and leave just the haze"` | `dub-techno` · `114 BPM` · `F minor` *(preserved genre, muted `drums`)* | *"Ash rain tapping on the skylight. Pulling the pulse back so the haze can hang over the bunker a little longer. Stay dry out there."* |
+| `"Give me dark E phrygian 303 acid from the reactor basement"` | `acid-house` · `128 BPM` · `E phrygian` · `REACTOR-303 // SUBLEVEL HAZE` | *"Clear sky above the hatch, but the cellar pipes are singing low and wet. Pulling cold current from the reactor core for you. Stay warm down there."* |
 
 ### 4. Generate Teacher Training Samples for Distil Labs
 

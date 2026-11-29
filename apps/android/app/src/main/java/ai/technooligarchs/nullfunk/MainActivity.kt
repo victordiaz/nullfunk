@@ -30,14 +30,14 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "NullfunkMain"
         private const val FACEPLATE_URL =
             "https://appassets.androidplatform.net/assets/screen/index.html"
-        private const val PRIMARY_MODEL_FILENAME = "nullfunk-dj-v2-lfm2.5-1.2b-q4.gguf"
+        private const val PRIMARY_MODEL_FILENAME = "nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf"
         private val AUTO_LOAD_MODEL_FILENAMES = listOf(
-            "nullfunk-dj-v2-lfm2.5-1.2b-q4.gguf",
-            "nullfunk-dj-v2-qwen3-0.6b-q4.gguf",
             "nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf",
+            "nullfunk-dj-v2-qwen3-0.6b-q4.gguf",
+            "nullfunk-dj-v2-lfm2.5-1.2b-q4.gguf",
             "nullfunk-dj.gguf",
-            "nullfunk-dj-v1-0.8b.gguf",
             "nullfunk-dj-q4km.gguf",
+            "nullfunk-dj-v1-0.8b.gguf",
             "nullfunk-dj-v1-0.8b-q4.gguf"
         )
     }

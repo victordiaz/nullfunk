@@ -38,8 +38,7 @@ pub fn set_entropy_seed(seed: u64) {
 fn runtime_entropy_seed() -> u64 {
     let seq = ENTROPY_COUNTER.fetch_add(1, Ordering::Relaxed);
     #[cfg(target_arch = "wasm32")]
-    let mut z =
-        WASM_SEED.load(Ordering::Relaxed) ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let mut z = WASM_SEED.load(Ordering::Relaxed) ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     #[cfg(not(target_arch = "wasm32"))]
     let mut z = {
         let nanos = SystemTime::now()
@@ -63,8 +62,9 @@ use super::sampler::{SampleBank, SampleData, SampleInfo};
 use super::sf2::Sf2Engine;
 use super::synth::{SAMPLE_RATE, midi_to_hz};
 use super::va_dsp::{
-    JP8000_DETUNE_OFFSETS, JP8000_PAN_L, StereoLadderFilter, StereoOnePoleHp, analog_tri,
-    blep_pulse, blep_saw, fast_tanh,
+    HarmonicExciter, JP8000_DETUNE_OFFSETS, JP8000_PAN_L, MasterStereoImager, StereoAcousticStage,
+    StereoBiquad, StereoLadderFilter, StereoOnePoleHp, analog_tri, blep_pulse, blep_saw, fast_tanh,
+    hermite4, tr808_metallic,
 };
 use crate::schema::{DjDirective, Instrument, MusicPattern, NoteEvent, Track};
 
@@ -389,30 +389,38 @@ impl TrackChorus {
         let mod_l = center_samples + depth_samples * tri;
         let mod_r = center_samples - depth_samples * tri;
 
-        let dl_int = (mod_l.floor() as usize).clamp(1, 509);
+        let dl_int = (mod_l.floor() as usize).clamp(2, 508);
         let dl_frac = mod_l - mod_l.floor();
-        let rl0 = (self.idx + 512 - dl_int) & 511;
-        let rl1 = (self.idx + 512 - (dl_int + 1)) & 511;
-        let raw_l = self.buf_l[rl0] + (self.buf_l[rl1] - self.buf_l[rl0]) * dl_frac;
+        let raw_l = hermite4(
+            self.buf_l[(self.idx + 512 - (dl_int - 1)) & 511],
+            self.buf_l[(self.idx + 512 - dl_int) & 511],
+            self.buf_l[(self.idx + 512 - (dl_int + 1)) & 511],
+            self.buf_l[(self.idx + 512 - (dl_int + 2)) & 511],
+            dl_frac,
+        );
 
-        let dr_int = (mod_r.floor() as usize).clamp(1, 509);
+        let dr_int = (mod_r.floor() as usize).clamp(2, 508);
         let dr_frac = mod_r - mod_r.floor();
-        let rr0 = (self.idx + 512 - dr_int) & 511;
-        let rr1 = (self.idx + 512 - (dr_int + 1)) & 511;
-        let raw_r = self.buf_r[rr0] + (self.buf_r[rr1] - self.buf_r[rr0]) * dr_frac;
+        let raw_r = hermite4(
+            self.buf_r[(self.idx + 512 - (dr_int - 1)) & 511],
+            self.buf_r[(self.idx + 512 - dr_int) & 511],
+            self.buf_r[(self.idx + 512 - (dr_int + 1)) & 511],
+            self.buf_r[(self.idx + 512 - (dr_int + 2)) & 511],
+            dr_frac,
+        );
 
         self.idx = (self.idx + 1) & 511;
 
-        // 7.5 kHz BBD anti-aliasing LPF + subtle analog saturation
-        let lp_alpha = (1.0 - (-TAU * 7_500.0 / sr).exp()).clamp(0.10, 0.92);
+        // 10.5 kHz BBD anti-aliasing LPF + subtle analog warmth
+        let lp_alpha = (1.0 - (-TAU * 10_500.0 / sr).exp()).clamp(0.10, 0.96);
         self.bbd_lp_l = flush_denormal(self.bbd_lp_l + lp_alpha * (raw_l - self.bbd_lp_l));
         self.bbd_lp_r = flush_denormal(self.bbd_lp_r + lp_alpha * (raw_r - self.bbd_lp_r));
         let wet_l = fast_tanh(self.bbd_lp_l * 1.12);
         let wet_r = fast_tanh(self.bbd_lp_r * 1.12);
 
         let m = mix.clamp(0.0, 1.0);
-        let dry = 1.0 - m * 0.28;
-        (in_l * dry + wet_l * m * 0.56, in_r * dry + wet_r * m * 0.56)
+        let dry = 1.0 - m * 0.24;
+        (in_l * dry + wet_l * m * 0.62, in_r * dry + wet_r * m * 0.62)
     }
 }
 
@@ -444,6 +452,7 @@ pub struct LiveTrack {
     pub active_clip: Option<String>,
     pub queued_clip: Option<Option<String>>,
     filter: StereoSvf,
+    track_hp: StereoOnePoleHp,
     chorus_dsp: TrackChorus,
     lfo_phase: f32,
     crush_counter: u32,
@@ -518,8 +527,14 @@ impl LiveTrack {
                 || s.contains("dubstep")
                 || s.contains("trap")
             {
-                drum_kit.insert(35, "sub-kick-long".to_string());
-                drum_kit.insert(36, "kick-808".to_string());
+                if s.contains("dnb") || s.contains("drum") || s.contains("liquid") {
+                    // Tight punchy 909 kick for 172 BPM breakbeats so the Reese bass owns the sub
+                    drum_kit.insert(35, "kick-909".to_string());
+                    drum_kit.insert(36, "kick-909-punch".to_string());
+                } else {
+                    drum_kit.insert(35, "sub-kick-long".to_string());
+                    drum_kit.insert(36, "kick-808".to_string());
+                }
                 drum_kit.insert(37, "rim-505".to_string());
                 if s.contains("trap") {
                     drum_kit.insert(38, "snare-808".to_string());
@@ -554,33 +569,33 @@ impl LiveTrack {
             0.0
         };
         let (volume, cutoff, reso, delay_send, reverb_send, sidechain) = match &patch {
-            SynthPatch::Drums => (0.86, 16_500.0, 0.05, 0.02, 0.04, 0.0),
-            SynthPatch::AcidBass => (0.60, 2_400.0, 0.28, 0.0, 0.0, 0.36 * sc_mult),
-            SynthPatch::SubDrone => (0.48, 720.0, 0.10, 0.0, 0.0, 0.28 * sc_mult),
-            SynthPatch::SuperSaw => (0.64, 5_600.0, 0.16, 0.24, 0.26, 0.28 * sc_mult),
-            SynthPatch::WarmPad => (0.66, 3_400.0, 0.12, 0.24, 0.44, 0.42 * sc_mult),
-            SynthPatch::TapePad => (0.76, 3_800.0, 0.12, 0.28, 0.48, 0.38 * sc_mult),
-            SynthPatch::ElectricPiano => (0.82, 8_200.0, 0.08, 0.22, 0.28, 0.20 * sc_mult),
-            SynthPatch::LoFiKeys => (0.84, 6_200.0, 0.08, 0.24, 0.32, 0.16 * sc_mult),
-            SynthPatch::FmBell => (0.72, 9_200.0, 0.10, 0.30, 0.32, 0.14 * sc_mult),
-            SynthPatch::GlassPluck => (0.76, 8_400.0, 0.10, 0.34, 0.38, 0.14 * sc_mult),
-            SynthPatch::AcousticPluck => (0.86, 8_400.0, 0.08, 0.30, 0.38, 0.12 * sc_mult),
-            SynthPatch::Sampler { .. } => (0.90, 9_400.0, 0.10, 0.24, 0.36, 0.22 * sc_mult),
+            SynthPatch::Drums => (0.94, 17_500.0, 0.05, 0.02, 0.05, 0.0),
+            SynthPatch::AcidBass => (0.66, 7_800.0, 0.24, 0.0, 0.0, 0.34 * sc_mult),
+            SynthPatch::SubDrone => (0.54, 4_400.0, 0.12, 0.0, 0.0, 0.28 * sc_mult),
+            SynthPatch::SuperSaw => (0.70, 13_500.0, 0.14, 0.26, 0.30, 0.28 * sc_mult),
+            SynthPatch::WarmPad => (0.68, 7_200.0, 0.10, 0.26, 0.46, 0.40 * sc_mult),
+            SynthPatch::TapePad => (0.76, 7_600.0, 0.10, 0.28, 0.50, 0.36 * sc_mult),
+            SynthPatch::ElectricPiano => (0.86, 12_500.0, 0.06, 0.22, 0.30, 0.20 * sc_mult),
+            SynthPatch::LoFiKeys => (0.86, 8_600.0, 0.08, 0.24, 0.34, 0.16 * sc_mult),
+            SynthPatch::FmBell => (0.76, 14_000.0, 0.08, 0.32, 0.36, 0.14 * sc_mult),
+            SynthPatch::GlassPluck => (0.78, 12_500.0, 0.08, 0.34, 0.40, 0.14 * sc_mult),
+            SynthPatch::AcousticPluck => (0.88, 12_500.0, 0.06, 0.30, 0.38, 0.12 * sc_mult),
+            SynthPatch::Sampler { .. } => (0.92, 13_500.0, 0.08, 0.24, 0.36, 0.22 * sc_mult),
             SynthPatch::SoundFont { program, .. } => match program {
-                32..=39 => (0.88, 3_600.0, 0.08, 0.04, 0.10, 0.18 * sc_mult),
-                0..=7 => (0.88, 8_600.0, 0.08, 0.22, 0.34, 0.14 * sc_mult),
-                _ => (0.84, 9_200.0, 0.08, 0.24, 0.38, 0.14 * sc_mult),
+                32..=39 => (0.86, 4_800.0, 0.06, 0.04, 0.10, 0.18 * sc_mult),
+                0..=7 => (0.90, 12_000.0, 0.06, 0.22, 0.36, 0.14 * sc_mult),
+                _ => (0.86, 13_000.0, 0.06, 0.24, 0.40, 0.14 * sc_mult),
             },
         };
 
         let (drive, chorus) = match &patch {
-            SynthPatch::AcidBass => (0.07, 0.0),
-            SynthPatch::SubDrone => (0.02, 0.06),
-            SynthPatch::WarmPad | SynthPatch::SuperSaw => (0.02, 0.28),
-            SynthPatch::TapePad => (0.04, 0.42),
-            SynthPatch::ElectricPiano | SynthPatch::LoFiKeys => (0.04, 0.26),
-            SynthPatch::GlassPluck | SynthPatch::AcousticPluck => (0.0, 0.22),
-            SynthPatch::Sampler { .. } => (0.02, 0.26),
+            SynthPatch::AcidBass => (0.09, 0.0),
+            SynthPatch::SubDrone => (0.04, 0.14),
+            SynthPatch::WarmPad | SynthPatch::SuperSaw => (0.02, 0.38),
+            SynthPatch::TapePad => (0.04, 0.48),
+            SynthPatch::ElectricPiano | SynthPatch::LoFiKeys => (0.04, 0.34),
+            SynthPatch::GlassPluck | SynthPatch::AcousticPluck => (0.0, 0.28),
+            SynthPatch::Sampler { .. } => (0.02, 0.30),
             _ => (0.0, 0.0),
         };
 
@@ -646,6 +661,7 @@ impl LiveTrack {
             active_clip: None,
             queued_clip: None,
             filter: StereoSvf::default(),
+            track_hp: StereoOnePoleHp::default(),
             chorus_dsp: TrackChorus::with_phase(init_chorus_phase),
             lfo_phase: 0.0,
             crush_counter: 0,
@@ -968,35 +984,35 @@ impl Voice {
                     let raw = 0.56 * saw + 0.22 * sq + 0.42 * sub;
 
                     // Key-tracked 24 dB/oct ladder VCF with punchy exponential decay + 303 accent
-                    let filt_env = (-t * (10.5 - acc * 2.8) / disp).exp();
-                    let key_track = (freq * 1.45).clamp(65.0, 900.0);
-                    let cutoff = ((key_track + filt_env * (1200.0 + vel * 2400.0 + acc * 2200.0))
-                        * disp)
-                        .clamp(90.0, 8800.0);
-                    let reso = (0.42 + acc * 0.34).clamp(0.18, 0.82);
-                    let drive = 1.55 + acc * 0.75;
+                    let filt_env = (-t * (9.5 - acc * 2.8) / disp).exp();
+                    let key_track = (freq * 1.65).clamp(75.0, 1_100.0);
+                    let cutoff =
+                        ((key_track + filt_env * (1_500.0 + vel * 3_200.0 + acc * 3_400.0)) * disp)
+                            .clamp(100.0, 11_800.0);
+                    let reso = (0.44 + acc * 0.36).clamp(0.18, 0.84);
+                    let drive = 1.65 + acc * 0.85;
                     let (fl, _) = self.ladder.process(raw, raw, cutoff, reso, drive, sr);
                     let warm =
-                        fast_tanh(fl * (1.25 + acc * 0.25)) * env * vel * (0.62 + acc * 0.12);
+                        fast_tanh(fl * (1.28 + acc * 0.28)) * env * vel * (0.64 + acc * 0.14);
                     (warm, warm)
                 }
                 SynthPatch::SuperSaw => {
                     // Authentic Roland JP-8000 7-oscillator non-linear SuperSaw (Szabo offsets):
-                    // parabolic center/side balance + stereo spread + key-tracked HPF + analog SVF
+                    // parabolic center/side balance + wide stereo spread + subtle +1 oct air shimmer
                     let disp = self.dispersion;
-                    let atk = 0.007 * (1.45 - 0.55 * vel);
+                    let atk = 0.006 * (1.45 - 0.55 * vel);
                     let env = live_adsr(
                         t,
                         self.released,
                         self.release_sec,
                         atk,
                         0.16 * disp,
-                        0.66,
-                        0.18,
+                        0.68,
+                        0.20,
                     );
                     let drift = 1.0 + (TAU * 0.34 * t + drift_phase_off).sin() * 0.0018;
                     let freq = base_freq * drift;
-                    let detune_depth = 0.075 + 0.045 * vel;
+                    let detune_depth = 0.088 + 0.052 * vel;
                     let mut sum_l = 0.0f32;
                     let mut sum_r = 0.0f32;
                     for i in 0..7 {
@@ -1005,21 +1021,27 @@ impl Voice {
                         self.phases[i] = (self.phases[i] + inc).fract();
                         let s = blep_saw(self.phases[i], inc);
                         // Parabolic mix curve: center oscillator holds warm core, 6 sides bloom wide
-                        let weight = if i == 3 { 0.42 } else { 0.22 };
+                        let weight = if i == 3 { 0.38 } else { 0.24 };
                         sum_l += s * weight * JP8000_PAN_L[i];
                         sum_r += s * weight * (1.0 - JP8000_PAN_L[i]);
                     }
-                    // Szabo key-tracked HPF below fundamental cleans sub-fundamental aliasing & mud
-                    let (hp_l, hp_r) = self.voice_hp.process(sum_l, sum_r, freq * 0.85, sr);
+                    // Subtle +1 octave upper-harmonic sparkle for synthwave/trance air
+                    let oct_inc = (freq * 2.0) / sr;
+                    let oct_s = blep_saw((self.phases[3] * 2.0).fract(), oct_inc) * 0.13;
+                    sum_l += oct_s * 0.55;
+                    sum_r += oct_s * 0.45;
 
-                    let filt_env = (-t * 5.2 / disp).exp();
-                    let key_base = (freq * 2.2).clamp(260.0, 2600.0);
-                    let cutoff = ((key_base + vel * 650.0 + filt_env * (3400.0 * vel)) * disp)
-                        .clamp(280.0, 12_500.0);
-                    let (fl, fr) = self.voice_filter.process(hp_l, hp_r, cutoff, 0.22, sr);
+                    // Szabo key-tracked HPF below fundamental cleans sub-fundamental aliasing & mud
+                    let (hp_l, hp_r) = self.voice_hp.process(sum_l, sum_r, freq * 0.90, sr);
+
+                    let filt_env = (-t * 4.5 / disp).exp();
+                    let key_base = (freq * 3.2).clamp(480.0, 4_200.0);
+                    let cutoff = ((key_base + vel * 1_400.0 + filt_env * (5_200.0 * vel)) * disp)
+                        .clamp(420.0, 15_500.0);
+                    let (fl, fr) = self.voice_filter.process(hp_l, hp_r, cutoff, 0.20, sr);
                     (
-                        fast_tanh(fl * 1.15) * env * vel * 0.54,
-                        fast_tanh(fr * 1.15) * env * vel * 0.54,
+                        fast_tanh(fl * 1.15) * env * vel * 0.58,
+                        fast_tanh(fr * 1.15) * env * vel * 0.58,
                     )
                 }
                 SynthPatch::WarmPad => {
@@ -1142,14 +1164,15 @@ impl Voice {
                     let hammer = (TAU * 105.0 * t).sin() * (-t * 95.0).exp() * 0.10 * vel;
 
                     // Asymmetric tube preamp saturation adds even-order warmth on hard strikes
-                    let pre = body * 0.78 + tine + hammer;
+                    let pre = body * 0.74 + tine * 1.25 + hammer;
                     let tube = fast_tanh((pre + 0.09 * pre * pre) * (1.15 + 0.45 * vel));
-                    let key_cut = ((base_freq * 5.5 + vel * 2400.0) * disp).clamp(1600.0, 8500.0);
-                    let (fl, _) = self.voice_filter.process(tube, tube, key_cut, 0.12, sr);
-                    let raw = fl * env * vel * 0.44;
-                    // Classic Rhodes Suitcase stereo auto-pan tremolo
-                    let trem_l = 0.80 + 0.20 * (TAU * 4.2 * t).sin();
-                    let trem_r = 0.80 - 0.20 * (TAU * 4.2 * t).sin();
+                    let key_cut =
+                        ((base_freq * 7.0 + vel * 3_400.0) * disp).clamp(2_200.0, 12_500.0);
+                    let (fl, _) = self.voice_filter.process(tube, tube, key_cut, 0.10, sr);
+                    let raw = fl * env * vel * 0.48;
+                    // Classic Rhodes Suitcase wide stereo auto-pan tremolo
+                    let trem_l = 0.72 + 0.28 * (TAU * 4.2 * t).sin();
+                    let trem_r = 0.72 - 0.28 * (TAU * 4.2 * t).sin();
                     (raw * trem_l, raw * trem_r)
                 }
                 SynthPatch::LoFiKeys => {
@@ -1244,40 +1267,44 @@ impl Voice {
                     (fl * env * vel * 0.44, fr * env * vel * 0.44)
                 }
                 SynthPatch::SubDrone => {
-                    // Cinematic Moog / Reese SubDrone:
-                    // 2 detuned PolyBLEP saws (classic beating Reese movement) + pure mono sub sine
-                    // + soft fifth shimmer through a 24 dB/oct Nonlinear Ladder Filter
+                    // Cinematic Moog / DnB Stereo Reese SubDrone:
+                    // Clean mono sub-sine + 3 detuned PolyBLEP saws (snarling stereo Reese midrange
+                    // + +1 octave upper harmonic grit) through an animated 24 dB/oct Ladder Filter
                     let disp = self.dispersion;
-                    let atk = 0.18 * (1.35 - 0.45 * vel);
-                    let env = live_adsr(t, self.released, self.release_sec, atk, 0.42, 0.84, 0.82);
+                    let atk = 0.045 * (1.35 - 0.45 * vel);
+                    let env = live_adsr(t, self.released, self.release_sec, atk, 0.36, 0.82, 0.72);
                     let drift = 1.0 + (TAU * 0.23 * t + drift_phase_off).sin() * 0.0020;
                     let freq = base_freq * drift;
                     let inc_sub = freq / sr;
-                    let inc_r1 = (freq * 0.9945) / sr;
-                    let inc_r2 = (freq * 1.0055) / sr;
+                    let inc_r1 = (freq * 0.9925) / sr;
+                    let inc_r2 = (freq * 1.0075) / sr;
+                    let inc_oct = (freq * 2.003) / sr;
                     let inc_fifth = (freq * 1.5) / sr;
                     self.phases[0] = (self.phases[0] + inc_sub).fract();
                     self.phases[1] = (self.phases[1] + inc_r1).fract();
                     self.phases[2] = (self.phases[2] + inc_r2).fract();
                     self.phases[3] = (self.phases[3] + inc_fifth).fract();
+                    self.phases[4] = (self.phases[4] + inc_oct).fract();
 
                     let swell =
-                        0.30 + 0.70 * (0.5 + 0.5 * (TAU * 0.14 * t + drift_phase_off).sin());
-                    let sub = (TAU * self.phases[0]).sin() * 0.62;
-                    let reese_l = blep_saw(self.phases[1], inc_r1) * 0.34;
-                    let reese_r = blep_saw(self.phases[2], inc_r2) * 0.34;
-                    let fifth = (TAU * self.phases[3]).sin() * 0.14 * swell;
-                    let cutoff =
-                        ((freq * 2.0 + swell * 580.0 + vel * 240.0) * disp).clamp(140.0, 2200.0);
+                        0.30 + 0.70 * (0.5 + 0.5 * (TAU * 0.22 * t + drift_phase_off).sin());
+                    let sub = (TAU * self.phases[0]).sin() * 0.28;
+                    let reese_l = blep_saw(self.phases[1], inc_r1) * 0.50
+                        + blep_saw(self.phases[4], inc_oct) * 0.24;
+                    let reese_r = blep_saw(self.phases[2], inc_r2) * 0.50
+                        - blep_saw(self.phases[4], inc_oct) * 0.20;
+                    let fifth = (TAU * self.phases[3]).sin() * 0.16 * swell;
+                    let cutoff = ((freq * 4.2 + swell * 1_950.0 + vel * 1_100.0) * disp)
+                        .clamp(260.0, 4_800.0);
                     let (fl, fr) = self.ladder.process(
                         sub + reese_l + fifth,
                         sub + reese_r - fifth * 0.6,
                         cutoff,
-                        0.32,
-                        1.40,
+                        0.36,
+                        1.55,
                         sr,
                     );
-                    (fl * env * vel * 0.56, fr * env * vel * 0.56)
+                    (fl * env * vel * 0.54, fr * env * vel * 0.54)
                 }
                 SynthPatch::Sampler { .. }
                 | SynthPatch::AcousticPluck
@@ -1322,25 +1349,28 @@ fn render_drum_voice(pitch: u8, t: f32, sr: f32, phase: &mut f32, seed: &mut u32
     let noise = ((*seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0;
     match pitch {
         35 | 36 => {
-            let env = (-t * 12.0).exp();
-            let freq = 46.0 + 145.0 * (-t * 36.0).exp();
+            let env = (-t * 10.5).exp();
+            let freq = 48.0 + 165.0 * (-t * 40.0).exp();
             *phase = (*phase + freq / sr).fract();
-            (TAU * *phase).sin() * env * 0.85
+            let click = (TAU * 2_400.0 * t).sin() * (-t * 260.0).exp() * 0.22;
+            (((TAU * *phase).sin() + click) * 1.25).tanh() * env * 0.90
         }
         38..=40 => {
-            let env = (-t * 20.0).exp();
-            let body_freq = 185.0 + 55.0 * (-t * 42.0).exp();
+            let env = (-t * 18.0).exp();
+            let body_freq = 190.0 + 65.0 * (-t * 46.0).exp();
             *phase = (*phase + body_freq / sr).fract();
-            let body = (TAU * *phase).sin() * 0.32;
-            (noise * 0.68 + body) * env * 0.56
+            let body = (TAU * *phase).sin() * 0.36;
+            let snap = noise * (-t * 110.0).exp() * 0.38;
+            ((noise * 0.68 + body) * env + snap) * 0.64
         }
         _ => {
             let decay = if pitch == 46 || pitch == 51 {
-                10.5
+                9.5
             } else {
-                48.0
+                52.0
             };
-            noise * (-t * decay).exp() * 0.28
+            let metal = tr808_metallic(t) * 0.58 + noise * 0.42;
+            metal * (-t * decay).exp() * 0.36
         }
     }
 }
@@ -1378,12 +1408,14 @@ impl StereoDelay {
 
     #[inline]
     fn read_frac(buf: &[f32], write_idx: usize, delay_samples: f32) -> f32 {
-        let clamped = delay_samples.clamp(64.0, (MAX_DELAY_SAMPLES - 3) as f32);
+        let clamped = delay_samples.clamp(64.0, (MAX_DELAY_SAMPLES - 4) as f32);
         let d_int = clamped.floor() as usize;
         let frac = clamped - clamped.floor();
+        let rm1 = (write_idx + MAX_DELAY_SAMPLES - (d_int - 1)) % MAX_DELAY_SAMPLES;
         let r0 = (write_idx + MAX_DELAY_SAMPLES - d_int) % MAX_DELAY_SAMPLES;
         let r1 = (write_idx + MAX_DELAY_SAMPLES - (d_int + 1)) % MAX_DELAY_SAMPLES;
-        buf[r0] + (buf[r1] - buf[r0]) * frac
+        let r2 = (write_idx + MAX_DELAY_SAMPLES - (d_int + 2)) % MAX_DELAY_SAMPLES;
+        hermite4(buf[rm1], buf[r0], buf[r1], buf[r2], frac)
     }
 
     #[inline]
@@ -1783,8 +1815,13 @@ struct KarplusString {
     track_uid: u64,
     buf: [f32; 1024],
     write_idx: usize,
-    delay_len: f32,
+    delay_int: usize,
+    ap_coeff: f32,
+    ap_prev_in: f32,
+    ap_prev_out: f32,
     lp_prev: f32,
+    body_z1: f32,
+    body_z2: f32,
     decay: f32,
     pan_l: f32,
     pan_r: f32,
@@ -1801,8 +1838,13 @@ impl Default for KarplusString {
             track_uid: 0,
             buf: [0.0; 1024],
             write_idx: 0,
-            delay_len: 120.0,
+            delay_int: 120,
+            ap_coeff: 0.0,
+            ap_prev_in: 0.0,
+            ap_prev_out: 0.0,
             lp_prev: 0.0,
+            body_z1: 0.0,
+            body_z2: 0.0,
             decay: 0.996,
             pan_l: 0.707,
             pan_r: 0.707,
@@ -1826,30 +1868,35 @@ impl KarplusString {
         seed: &mut u32,
     ) {
         let freq = midi_to_hz(pitch).clamp(55.0, 2400.0);
-        let len = (sr / freq).clamp(18.0, 1020.0);
-        let n_fill = (len.ceil() as usize).min(1023);
+        // Compensate 0.45-sample phase delay of the 1-pole bridge averaging filter
+        let total_delay = (sr / freq - 0.45).clamp(18.0, 1018.0);
+        let d_int = (total_delay.floor() as usize).clamp(16, 1016);
+        let frac = (total_delay - d_int as f32).clamp(0.01, 0.99);
+        // 1st-order Thiran allpass coefficient for exact pitch intonation across all octaves
+        let ap_coeff = (1.0 - frac) / (1.0 + frac);
+        let n_fill = (d_int + 1).min(1023);
         self.buf.fill(0.0);
 
         // Exciting burst: warm low-passed pink-ish noise with pick-position comb notch
         let pick_offset =
-            ((n_fill as f32 * 0.28) as usize).clamp(2, n_fill.saturating_sub(1).max(2));
+            ((n_fill as f32 * 0.24) as usize).clamp(2, n_fill.saturating_sub(1).max(2));
         let mut lp = 0.0f32;
         let mut raw_burst = [0.0f32; 1024];
         for s in raw_burst.iter_mut().take(n_fill) {
             *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let w = ((*seed >> 9) as f32 / (u32::MAX >> 9) as f32) * 2.0 - 1.0;
-            lp += (0.28 + vel * 0.38) * (w - lp);
+            lp += (0.34 + vel * 0.42) * (w - lp);
             *s = lp;
         }
         // Apply pick-position comb filter & remove DC offset
         let mut sum = 0.0f32;
         for i in 0..n_fill {
             let combed = if i >= pick_offset {
-                raw_burst[i] - raw_burst[i - pick_offset] * 0.65
+                raw_burst[i] - raw_burst[i - pick_offset] * 0.62
             } else {
                 raw_burst[i]
             };
-            self.buf[i] = combed * vel * 0.68;
+            self.buf[i] = combed * vel * 0.72;
             sum += self.buf[i];
         }
         let mean = sum / n_fill.max(1) as f32;
@@ -1861,11 +1908,16 @@ impl KarplusString {
         self.track_idx = track_idx;
         self.track_uid = track_uid;
         self.write_idx = n_fill & 1023;
-        self.delay_len = len;
+        self.delay_int = d_int;
+        self.ap_coeff = ap_coeff;
+        self.ap_prev_in = 0.0;
+        self.ap_prev_out = 0.0;
         self.lp_prev = 0.0;
+        self.body_z1 = 0.0;
+        self.body_z2 = 0.0;
         // Natural acoustic string decay: lower strings sustain longer than treble strings
-        self.decay = (0.9986 - (freq / 2400.0) * 0.0038).clamp(0.992, 0.9988);
-        let pan = ((f32::from(pitch) - 60.0) / 34.0).clamp(-0.55, 0.55);
+        self.decay = (0.9987 - (freq / 2400.0) * 0.0036).clamp(0.992, 0.9989);
+        let pan = ((f32::from(pitch) - 60.0) / 28.0).clamp(-0.68, 0.68);
         let angle = (pan + 1.0) * 0.5 * FRAC_PI_2;
         self.pan_l = angle.cos();
         self.pan_r = angle.sin();
@@ -1886,12 +1938,12 @@ impl KarplusString {
         }
         self.age_sec += dt;
 
-        // Fractional linear interpolation read from waveguide
-        let d_int = self.delay_len.floor() as usize;
-        let frac = self.delay_len - self.delay_len.floor();
-        let r0 = (self.write_idx + 1024 - d_int) & 1023;
-        let r1 = (self.write_idx + 1024 - (d_int + 1)) & 1023;
-        let sample = self.buf[r0] + (self.buf[r1] - self.buf[r0]) * frac;
+        // Exact-pitch integer tap + 1st-order Thiran allpass fractional delay
+        let r0 = (self.write_idx + 1024 - self.delay_int) & 1023;
+        let raw = self.buf[r0];
+        let sample = flush_denormal(self.ap_coeff * (raw - self.ap_prev_out) + self.ap_prev_in);
+        self.ap_prev_in = raw;
+        self.ap_prev_out = sample;
 
         // Warm wooden-bridge averaging damping filter
         let filtered = flush_denormal(0.55 * sample + 0.45 * self.lp_prev);
@@ -1901,11 +1953,22 @@ impl KarplusString {
         self.buf[self.write_idx] = fb.clamp(-1.5, 1.5);
         self.write_idx = (self.write_idx + 1) & 1023;
 
+        // Subtle wooden spruce top-plate body resonance (~220 Hz, natural Q~8) for acoustic warmth
+        let w = TAU * 220.0 / sr;
+        let r_pole = 0.955;
+        let body = flush_denormal(
+            sample * 0.025 + 2.0 * r_pole * w.cos() * self.body_z1
+                - (r_pole * r_pole) * self.body_z2,
+        );
+        self.body_z2 = self.body_z1;
+        self.body_z1 = body;
+        let out = (sample + body * 0.32).clamp(-1.2, 1.2);
+
         self.energy = self.energy * 0.9995 + sample.abs() * 0.0005;
         if self.age_sec > 3.6 || (self.age_sec > 0.35 && self.energy < 0.0008) {
             self.active = false;
         }
-        (sample * self.pan_l, sample * self.pan_r)
+        (out * self.pan_l, out * self.pan_r)
     }
 }
 
@@ -1995,11 +2058,11 @@ struct BusCompressor {
 impl BusCompressor {
     #[inline]
     fn process(&mut self, in_l: f32, in_r: f32, sr: f32) -> (f32, f32) {
-        const THRESH_DB: f32 = -12.0;
-        const RATIO: f32 = 3.0;
+        const THRESH_DB: f32 = -16.5;
+        const RATIO: f32 = 2.6;
         const KNEE_DB: f32 = 6.0;
-        const MAKEUP_LIN: f32 = 1.16; // ~+1.3 dB console glue makeup
-        const PARALLEL_WET: f32 = 0.82;
+        const MAKEUP_LIN: f32 = 1.46; // ~+3.3 dB studio mastering bus glue makeup
+        const PARALLEL_WET: f32 = 0.85;
 
         // 110 Hz sidechain high-pass filter so heavy sub-bass doesn't duck the whole mix
         let sc_alpha = (1.0 - (-TAU * 110.0 / sr).exp()).clamp(0.001, 0.5);
@@ -2060,43 +2123,39 @@ impl BusCompressor {
     }
 }
 
-/// Subtle Pultec / Baxandall mastering tone shaper:
-/// - Gentle +0.9 dB warm low-shelf below ~90 Hz
-/// - Slight -0.7 dB boxy-mud cleanup around ~300 Hz
-/// - Silky +1.2 dB analog air shelf above ~7.5 kHz
-#[derive(Default)]
+/// Studio 5-stage Biquad Mastering Tone EQ:
+/// - 28 Hz 2-pole sub-rumble HPF (cleans infrasonic DC/boom & preserves limiter headroom)
+/// - 85 Hz warm Pultec low-shelf (+1.2 dB)
+/// - 250 Hz surgical low-mid mud scoop (-2.4 dB, Q=1.1)
+/// - 3.6 kHz console presence lift (+1.6 dB, Q=0.8)
+/// - 10.5 kHz silky analog air shelf (+3.2 dB)
 struct MasterToneEq {
-    lo_l: f32,
-    lo_r: f32,
-    mid_l: f32,
-    mid_r: f32,
-    hi_l: f32,
-    hi_r: f32,
+    sub_hp: StereoBiquad,
+    low_shelf: StereoBiquad,
+    mud_dip: StereoBiquad,
+    pres_lift: StereoBiquad,
+    air_shelf: StereoBiquad,
 }
 
 impl MasterToneEq {
+    fn new(sr: u32) -> Self {
+        let sr_f = sr.max(8_000) as f32;
+        Self {
+            sub_hp: StereoBiquad::high_pass(28.0, 0.707, sr_f),
+            low_shelf: StereoBiquad::low_shelf(85.0, 0.707, 1.2, sr_f),
+            mud_dip: StereoBiquad::peaking(250.0, 1.1, -2.4, sr_f),
+            pres_lift: StereoBiquad::peaking(3_600.0, 0.8, 1.6, sr_f),
+            air_shelf: StereoBiquad::high_shelf(10_500.0, 0.707, 3.2, sr_f),
+        }
+    }
+
     #[inline]
-    fn process(&mut self, in_l: f32, in_r: f32, sr: f32) -> (f32, f32) {
-        let a_lo = (1.0 - (-TAU * 90.0 / sr).exp()).clamp(0.001, 0.5);
-        let a_mid = (1.0 - (-TAU * 320.0 / sr).exp()).clamp(0.001, 0.5);
-        let a_hi = (1.0 - (-TAU * 7_500.0 / sr).exp()).clamp(0.05, 0.92);
-
-        self.lo_l = flush_denormal(self.lo_l + a_lo * (in_l - self.lo_l));
-        self.lo_r = flush_denormal(self.lo_r + a_lo * (in_r - self.lo_r));
-        self.mid_l = flush_denormal(self.mid_l + a_mid * (in_l - self.mid_l));
-        self.mid_r = flush_denormal(self.mid_r + a_mid * (in_r - self.mid_r));
-        self.hi_l = flush_denormal(self.hi_l + a_hi * (in_l - self.hi_l));
-        self.hi_r = flush_denormal(self.hi_r + a_hi * (in_r - self.hi_r));
-
-        let mud_l = self.mid_l - self.lo_l;
-        let mud_r = self.mid_r - self.lo_r;
-        let air_l = in_l - self.hi_l;
-        let air_r = in_r - self.hi_r;
-
-        (
-            in_l + self.lo_l * 0.11 - mud_l * 0.08 + air_l * 0.15,
-            in_r + self.lo_r * 0.11 - mud_r * 0.08 + air_r * 0.15,
-        )
+    fn process(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let (l, r) = self.sub_hp.process(in_l, in_r);
+        let (l, r) = self.low_shelf.process(l, r);
+        let (l, r) = self.mud_dip.process(l, r);
+        let (l, r) = self.pres_lift.process(l, r);
+        self.air_shelf.process(l, r)
     }
 }
 
@@ -2218,17 +2277,26 @@ impl TapeWearDsp {
         self.wow_phase = (self.wow_phase + 0.42 / sr).fract();
         self.flutter_phase = (self.flutter_phase + 4.3 / sr).fract();
 
-        // 100% wet interpolated delay line (base 16 samples) — zero dry/wet comb filtering!
+        // 100% wet Hermite-interpolated delay line (base 16 samples) — zero comb notch & crisp highs
         let mod_samples = 16.0
             + w * (4.5 * (TAU * self.wow_phase).sin() + 0.85 * (TAU * self.flutter_phase).sin());
-        let d_int = (mod_samples.floor() as usize).clamp(1, 250);
+        let d_int = (mod_samples.floor() as usize).clamp(2, 250);
         let frac = mod_samples - mod_samples.floor();
-        let r0 = (self.idx + 256 - d_int) & 255;
-        let r1 = (self.idx + 256 - (d_int + 1)) & 255;
+        let warble_l = hermite4(
+            self.buf_l[(self.idx + 256 - (d_int - 1)) & 255],
+            self.buf_l[(self.idx + 256 - d_int) & 255],
+            self.buf_l[(self.idx + 256 - (d_int + 1)) & 255],
+            self.buf_l[(self.idx + 256 - (d_int + 2)) & 255],
+            frac,
+        );
+        let warble_r = hermite4(
+            self.buf_r[(self.idx + 256 - (d_int - 1)) & 255],
+            self.buf_r[(self.idx + 256 - d_int) & 255],
+            self.buf_r[(self.idx + 256 - (d_int + 1)) & 255],
+            self.buf_r[(self.idx + 256 - (d_int + 2)) & 255],
+            frac,
+        );
         self.idx = (self.idx + 1) & 255;
-
-        let warble_l = self.buf_l[r0] + (self.buf_l[r1] - self.buf_l[r0]) * frac;
-        let warble_r = self.buf_r[r0] + (self.buf_r[r1] - self.buf_r[r0]) * frac;
 
         if w <= 0.0005 {
             self.hf_l = warble_l;
@@ -2236,15 +2304,18 @@ impl TapeWearDsp {
             return (warble_l, warble_r);
         }
 
-        // Gentle analog tape high-frequency warmth rolloff scaled by wear
-        let alpha = (1.0 - w * 0.68).clamp(0.24, 1.0);
+        // Musical analog tape rolloff: stays airy at low wear (0.15-0.30), warms smoothly at high wear
+        let tape_fc = (17_500.0 * (1.0 - w * 0.78)).clamp(2_800.0, 17_500.0);
+        let alpha = (1.0 - (-TAU * tape_fc / sr).exp()).clamp(0.18, 0.99);
         self.hf_l = flush_denormal(self.hf_l + alpha * (warble_l - self.hf_l));
         self.hf_r = flush_denormal(self.hf_r + alpha * (warble_r - self.hf_r));
 
-        // Subtle warm tape saturation scaled smoothly from linear (w=0) to warm drive (w=1)
-        let drive = 1.0 + w * 0.42;
-        let sat_l = (self.hf_l * drive).tanh() / drive.sqrt();
-        let sat_r = (self.hf_r * drive).tanh() / drive.sqrt();
+        // Subtle asymmetric 2nd-harmonic tape head warmth scaled smoothly by wear
+        let drive = 1.0 + w * 0.48;
+        let sat_l =
+            fast_tanh((self.hf_l + 0.05 * w * self.hf_l * self.hf_l) * drive) / drive.sqrt();
+        let sat_r =
+            fast_tanh((self.hf_r + 0.05 * w * self.hf_r * self.hf_r) * drive) / drive.sqrt();
         let out_l = self.hf_l + (sat_l - self.hf_l) * w;
         let out_r = self.hf_r + (sat_r - self.hf_r) * w;
         (out_l, out_r)
@@ -2538,6 +2609,7 @@ pub struct SessionState {
     pub tracks: Vec<LiveTrack>,
     pub sample_bank: SampleBank,
     sf2_engine: Option<Sf2Engine>,
+    sf2_stage: StereoAcousticStage,
     pub master_fx: MasterFx,
     master_filter: StereoSvf,
     voices: Vec<Voice>,
@@ -2550,7 +2622,9 @@ pub struct SessionState {
     static_dsp: RadioStaticDsp,
     ambience_dsp: AmbienceDsp,
     low_end_mono: LowEndMono,
+    stereo_imager: MasterStereoImager,
     master_eq: MasterToneEq,
+    exciter: HarmonicExciter,
     bus_comp: BusCompressor,
     limiter: LookaheadLimiter,
     dc_blocker: DcBlocker,
@@ -2630,6 +2704,7 @@ impl SessionState {
             tracks: Vec::with_capacity(MAX_TRACKS_LIVE),
             sample_bank: SampleBank::with_builtin_samples(),
             sf2_engine: Sf2Engine::try_load_default(sr),
+            sf2_stage: StereoAcousticStage::new(sr),
             master_fx: default_fx,
             master_filter: StereoSvf::default(),
             voices: Vec::with_capacity(MAX_VOICES),
@@ -2642,7 +2717,9 @@ impl SessionState {
             static_dsp: RadioStaticDsp::default(),
             ambience_dsp: AmbienceDsp::default(),
             low_end_mono: LowEndMono::default(),
-            master_eq: MasterToneEq::default(),
+            stereo_imager: MasterStereoImager::default(),
+            master_eq: MasterToneEq::new(sr),
+            exciter: HarmonicExciter::default(),
             bus_comp: BusCompressor::default(),
             limiter: LookaheadLimiter::default(),
             dc_blocker: DcBlocker::default(),
@@ -2926,6 +3003,13 @@ impl SessionState {
                     Instrument::Pad => SynthPatch::WarmPad,
                     _ => SynthPatch::ElectricPiano,
                 },
+                LiveGenre::Synthwave => match t.instrument {
+                    Instrument::Drums => SynthPatch::Drums,
+                    Instrument::Bass => SynthPatch::AcidBass, // Classic Moog/Juno pulsing octave bass
+                    Instrument::Chords | Instrument::Pad => SynthPatch::WarmPad, // Wide Juno-106 PWM chords
+                    Instrument::Arp => SynthPatch::FmBell, // Shimmering DX7 outrun arp
+                    Instrument::Lead => SynthPatch::SuperSaw, // Lush wide JP-8000 lead
+                },
                 LiveGenre::Vaporwave => match t.instrument {
                     Instrument::Drums => SynthPatch::Drums,
                     Instrument::Bass => SynthPatch::SubDrone,
@@ -3032,6 +3116,21 @@ impl SessionState {
                     if matches!(track.role, TrackRole::Chords | TrackRole::Pad) {
                         track.chorus = 0.62;
                         track.reverb_send = 0.42;
+                    }
+                }
+                LiveGenre::Synthwave => {
+                    if track.role == TrackRole::Bass {
+                        track.volume = 0.48;
+                    } else if matches!(track.role, TrackRole::Chords | TrackRole::Pad) {
+                        track.volume = 0.96;
+                        track.chorus = 0.64;
+                        track.reverb_send = 0.52;
+                        track.delay_send = 0.30;
+                    } else if matches!(track.role, TrackRole::Lead | TrackRole::Arp) {
+                        track.volume = 0.94;
+                        track.chorus = 0.48;
+                        track.delay_send = 0.42;
+                        track.reverb_send = 0.38;
                     }
                 }
                 LiveGenre::Vaporwave => {
@@ -4086,6 +4185,13 @@ impl SessionState {
                     flush_denormal(track.mute_gain + mute_alpha * (mute_target - track.mute_gain));
                 let (mut sl, mut sr_s) = track_mix[idx];
 
+                // 0. Studio track HPF (115 Hz) on non-bass/non-drum stems clears low-mid mud
+                if !matches!(track.role, TrackRole::Drums | TrackRole::Bass) {
+                    let (hl, hr) = track.track_hp.process(sl, sr_s, 115.0, sr);
+                    sl = hl;
+                    sr_s = hr;
+                }
+
                 // 1. Overdrive / analog saturation
                 if track.drive > 0.005 {
                     let g = 1.0 + track.drive.clamp(0.0, 1.0) * 6.0;
@@ -4160,17 +4266,18 @@ impl SessionState {
                 rev_in_r += tr * track.reverb_send;
             }
 
-            // Mix multi-sampled SoundFont2 acoustic instruments straight into our Radio DSP + studio FX
+            // Mix multi-sampled SoundFont2 acoustic instruments through our Studio Acoustic Stage
             if has_sf2_tracks {
                 let idx64 = frame & 63;
-                let sl = sf2_buf_l[idx64] * 1.95;
-                let sr_s = sf2_buf_r[idx64] * 1.95;
+                let (sl, sr_s) = self
+                    .sf2_stage
+                    .process(sf2_buf_l[idx64] * 1.95, sf2_buf_r[idx64] * 1.95);
                 master_l += sl;
                 master_r += sr_s;
                 delay_in_l += sl * 0.16;
                 delay_in_r += sr_s * 0.16;
-                rev_in_l += sl * 0.34;
-                rev_in_r += sr_s * 0.34;
+                rev_in_l += sl * 0.36;
+                rev_in_r += sr_s * 0.36;
             }
 
             // Eno super-slow organic macro breathing LFO (~28 second cycle)
@@ -4257,14 +4364,16 @@ impl SessionState {
             mix_r = mix_r * self.sm_signal_atten + st_r;
 
             // Studio master bus finishing:
-            // DC blocker -> low-end mono (<120 Hz) -> Pultec/Baxandall tone EQ
-            // -> SSL-style soft-knee glue compressor -> 2.9 ms lookahead brickwall limiter
+            // DC blocker -> low-end mono (<120 Hz) -> high-passed M/S stereo imager (>210 Hz)
+            // -> 5-stage Biquad Mastering Tone EQ -> SSL-style glue comp -> 2.9 ms lookahead limiter
             let (dc_l, dc_r) = self.dc_blocker.process(mix_l, mix_r);
             let (mono_l, mono_r) = self.low_end_mono.process(dc_l, dc_r, sr);
-            let (eq_l, eq_r) = self.master_eq.process(mono_l, mono_r, sr);
-            let (comp_l, comp_r) = self.bus_comp.process(eq_l, eq_r, sr);
+            let (img_l, img_r) = self.stereo_imager.process(mono_l, mono_r, 1.28, sr);
+            let (eq_l, eq_r) = self.master_eq.process(img_l, img_r);
+            let (exc_l, exc_r) = self.exciter.process(eq_l, eq_r, 0.16, sr);
+            let (comp_l, comp_r) = self.bus_comp.process(exc_l, exc_r, sr);
             let drive = self.master_fx.drive.clamp(0.0, 1.0);
-            let master_gain = (1.06 + drive * 0.95) * self.sm_volume;
+            let master_gain = (1.12 + drive * 0.95) * self.sm_volume;
             let (out_l, out_r) =
                 self.limiter
                     .process(comp_l * master_gain, comp_r * master_gain, sr);
