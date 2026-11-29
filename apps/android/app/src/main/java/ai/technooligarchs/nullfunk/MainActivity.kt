@@ -538,6 +538,9 @@ class MainActivity : AppCompatActivity() {
         fun getModelStatus(): String = modelStatusLabel
 
         @JavascriptInterface
+        fun isPlaying(): Boolean = playing.get()
+
+        @JavascriptInterface
         fun setPlaying(isPlaying: Boolean) {
             playing.set(isPlaying)
             AudioBridge.nativeSetPlaying(isPlaying)

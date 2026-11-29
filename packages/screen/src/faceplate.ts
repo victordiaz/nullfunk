@@ -29,6 +29,7 @@ interface NullfunkAndroidBridge {
   getModelState?: () => string;
   getModelStatus?: () => string;
   pickModel?: () => void;
+  isPlaying?: () => boolean;
   setPlaying?: (playing: boolean) => void;
   setRecording?: (recording: boolean) => void;
   setMacro?: (name: string, value: number) => void;
@@ -191,6 +192,14 @@ function pollLegacyModelStatus() {
 }
 
 if (android) {
+  if (typeof android.isPlaying === 'function') {
+    try {
+      setTransportState({ playing: Boolean(android.isPlaying()) });
+    } catch {
+      // Ignore bridge errors
+    }
+  }
+
   if (typeof android.pickModel === 'function') {
     modelPillEl.title = 'Tap to load local .gguf model';
     modelPillEl.addEventListener('click', () => {
@@ -235,6 +244,13 @@ if (android) {
       if (worldJson) {
         const w = JSON.parse(worldJson) as Partial<WorldState> & { day_count?: number };
         if (w) radio.setWorldState(w);
+      }
+      if (typeof android.isPlaying === 'function') {
+        const nativePlaying = Boolean(android.isPlaying());
+        if (radio.transport.playing !== nativePlaying) {
+          setTransportState({ playing: nativePlaying });
+          syncControls();
+        }
       }
       if (typeof android.getModelState === 'function') {
         const modelJson = android.getModelState();
