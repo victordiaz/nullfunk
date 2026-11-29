@@ -105,9 +105,7 @@ impl NullfunkWasm {
     }
 
     pub fn load_sf2_inner(&self, bytes: &[u8]) -> Result<(), String> {
-        self.engine
-            .load_sf2_bytes(bytes)
-            .map_err(|e| e.to_string())
+        self.engine.load_sf2_bytes(bytes).map_err(|e| e.to_string())
     }
 
     pub fn load_wav_inner(&self, name: &str, bytes: &[u8]) -> Result<String, String> {

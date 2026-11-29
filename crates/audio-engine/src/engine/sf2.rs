@@ -180,7 +180,8 @@ fn discover_sf2_path() -> Option<PathBuf> {
         PathBuf::from("samples/TimGM6mb.sf2"),
         PathBuf::from("labs/audio-engine/samples/TimGM6mb.sf2"),
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("samples/TimGM6mb.sf2"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../labs/audio-engine/samples/TimGM6mb.sf2"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../labs/audio-engine/samples/TimGM6mb.sf2"),
         PathBuf::from("/usr/share/soundfonts/GeneralUser.sf2"),
         PathBuf::from("/usr/share/soundfonts/FluidR3_GM.sf2"),
         PathBuf::from("/usr/share/sounds/sf2/FluidR3_GM.sf2"),
