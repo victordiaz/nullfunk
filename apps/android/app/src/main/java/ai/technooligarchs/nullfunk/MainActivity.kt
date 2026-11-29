@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -132,8 +133,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.statusBars())
+            hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
@@ -168,29 +173,6 @@ class MainActivity : AppCompatActivity() {
                 ): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
-
-                override fun onPageFinished(view: WebView, url: String?) {
-                    super.onPageFinished(view, url)
-                    // Make the top-right model status pill open the Android .gguf document picker
-                    view.evaluateJavascript(
-                        """
-                        (function() {
-                          var pill = document.getElementById('nf-model-status');
-                          if (pill && !pill.dataset.pickerBound) {
-                            pill.dataset.pickerBound = '1';
-                            pill.style.cursor = 'pointer';
-                            pill.title = 'Tap to load local .gguf model';
-                            pill.addEventListener('click', function() {
-                              if (window.NullfunkAndroid && window.NullfunkAndroid.pickModel) {
-                                window.NullfunkAndroid.pickModel();
-                              }
-                            });
-                          }
-                        })();
-                        """.trimIndent(),
-                        null
-                    )
-                }
             }
 
             addJavascriptInterface(NullfunkJsBridge(), "NullfunkAndroid")
@@ -201,17 +183,29 @@ class MainActivity : AppCompatActivity() {
         tryAutoLoadModel()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized) webView.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
-        super.onDestroy()
-        if (isFinishing) {
+        if (::webView.isInitialized) {
             webView.removeJavascriptInterface("NullfunkAndroid")
             webView.destroy()
+        }
+        if (isFinishing) {
             AudioBridge.shutdown()
             if (LlamaBridge.isNativeAvailable) {
                 worker.execute { LlamaBridge.nativeUnload() }
             }
             worker.shutdown()
         }
+        super.onDestroy()
     }
 
     private fun tryAutoLoadModel() {
@@ -266,14 +260,17 @@ class MainActivity : AppCompatActivity() {
             startedAtMs = System.currentTimeMillis()
         )
         worker.execute {
+            val dest = File(getExternalFilesDir(null) ?: filesDir, targetName)
             try {
-                val dest = File(getExternalFilesDir(null) ?: filesDir, targetName)
-                contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("Unable to open selected model URI")
+                input.use { stream ->
+                    dest.outputStream().use { output -> stream.copyTo(output, 1024 * 1024) }
                 }
                 loadModelFromPath(dest.absolutePath, dest.name)
             } catch (e: Exception) {
                 Log.e(TAG, "Model import failed", e)
+                if (dest.exists()) dest.delete()
                 modelBusy.set(false)
                 modelLoaded.set(false)
                 loadedModelName = "radio-director"
@@ -485,7 +482,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 runOfflineFallback(cleaned)
                 val totalMs = System.currentTimeMillis() - startedAt
-                modelStatusLabel = if (modelLoaded.get()) "0.8B READY" else "OFFLINE FALLBACK"
+                modelStatusLabel = if (modelLoaded.get()) "${activeBackendLabel()} READY" else "OFFLINE FALLBACK"
                 updateModelActivity(
                     phase = "fallback",
                     backend = "OFFLINE BRAIN",
@@ -603,11 +600,13 @@ class MainActivity : AppCompatActivity() {
             val startedAt = System.currentTimeMillis()
 
             if (modelLoaded.get() && !modelBusy.get()) {
+                val backendLabel = activeBackendLabel()
+                val compactV3 = isCompactV3Model()
                 modelBusy.set(true)
                 modelStatusLabel = "THINKING..."
                 updateModelActivity(
                     phase = "thinking",
-                    backend = "ON-DEVICE 0.8B",
+                    backend = backendLabel,
                     modelName = loadedModelName,
                     detail = "Thinking: \"$preview\"...",
                     startedAtMs = startedAt
@@ -620,26 +619,27 @@ class MainActivity : AppCompatActivity() {
                         usr = userPrompt
                     } else {
                         val env = JSONObject(AudioBridge.nativeBuildPrompt(prompt))
-                        sys = env.optString("system", "")
+                        sys = if (compactV3) DJ_SYSTEM_PROMPT_V3_COMPACT else env.optString("system", "")
                         usr = env.optString("user", prompt)
                     }
                     updateModelActivity(
                         phase = "generating",
-                        backend = "ON-DEVICE 0.8B",
+                        backend = backendLabel,
                         modelName = loadedModelName,
                         detail = "Generating: \"$preview\"...",
                         startedAtMs = startedAt
                     )
-                    val raw = LlamaBridge.nativeGenerate(sys, usr, 320)
+                    val maxTokens = if (compactV3) 160 else 320
+                    val raw = LlamaBridge.nativeGenerate(sys, usr, maxTokens)
                     val extracted = extractFirstJsonObject(raw)
                     if (extracted != null) {
                         val totalMs = System.currentTimeMillis() - startedAt
-                        modelStatusLabel = "0.8B READY"
+                        modelStatusLabel = "$backendLabel READY"
                         updateModelActivity(
                             phase = "ready",
-                            backend = "ON-DEVICE 0.8B",
+                            backend = backendLabel,
                             modelName = loadedModelName,
-                            detail = "On-device 0.8B ready",
+                            detail = "$loadedModelName ready",
                             startedAtMs = null,
                             lastLatencyMs = totalMs
                         )
@@ -661,7 +661,7 @@ class MainActivity : AppCompatActivity() {
             )
             val offline = runOfflineFallback(prompt)
             val totalMs = System.currentTimeMillis() - startedAt
-            modelStatusLabel = if (modelLoaded.get()) "0.8B READY" else "OFFLINE FALLBACK"
+            modelStatusLabel = if (modelLoaded.get()) "${activeBackendLabel()} READY" else "OFFLINE FALLBACK"
             updateModelActivity(
                 phase = "fallback",
                 backend = "OFFLINE BRAIN",

@@ -55,6 +55,12 @@ fn err_json(msg: &str) -> String {
     json!({ "error": msg }).to_string()
 }
 
+fn to_jstring(env: &JNIEnv, s: &str) -> jstring {
+    env.new_string(s)
+        .map(|js| js.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
 fn director_to_audio_directive(d: &DirectorDjDirective) -> AudioDjDirective {
     AudioDjDirective {
         station_name: d.station_name.clone(),
@@ -230,10 +236,10 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeApplyD
 ) -> jstring {
     let input: String = match env.get_string(&json_str) {
         Ok(s) => s.into(),
-        Err(e) => return env.new_string(err_json(&e.to_string())).unwrap().into_raw(),
+        Err(e) => return to_jstring(&env, &err_json(&e.to_string())),
     };
     let res = apply_directive_str(&input);
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -245,7 +251,7 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeGetSna
         Ok(snap) => ok_json(&snap),
         Err(e) => err_json(&e.to_string()),
     };
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -270,10 +276,10 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeDirect
 ) -> jstring {
     let input: String = match env.get_string(&prompt) {
         Ok(s) => s.into(),
-        Err(e) => return env.new_string(err_json(&e.to_string())).unwrap().into_raw(),
+        Err(e) => return to_jstring(&env, &err_json(&e.to_string())),
     };
     let res = direct_offline_str(&input);
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -284,10 +290,10 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeBuildP
 ) -> jstring {
     let input: String = match env.get_string(&prompt) {
         Ok(s) => s.into(),
-        Err(e) => return env.new_string(err_json(&e.to_string())).unwrap().into_raw(),
+        Err(e) => return to_jstring(&env, &err_json(&e.to_string())),
     };
     let res = build_prompt_str(&input);
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -298,13 +304,13 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeSetGen
 ) -> jstring {
     let input: String = match env.get_string(&genre) {
         Ok(s) => s.into(),
-        Err(e) => return env.new_string(err_json(&e.to_string())).unwrap().into_raw(),
+        Err(e) => return to_jstring(&env, &err_json(&e.to_string())),
     };
     let res = match engine(44_100).set_genre(&input) {
         Ok(snap) => ok_json(&snap),
         Err(e) => err_json(&e.to_string()),
     };
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -317,7 +323,7 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeTune(
         Ok(snap) => ok_json(&snap),
         Err(e) => err_json(&e.to_string()),
     };
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[unsafe(no_mangle)]
@@ -328,13 +334,13 @@ pub extern "system" fn Java_ai_technooligarchs_nullfunk_AudioBridge_nativeLoadSf
 ) -> jstring {
     let data = match env.convert_byte_array(&bytes) {
         Ok(b) => b,
-        Err(e) => return env.new_string(err_json(&e.to_string())).unwrap().into_raw(),
+        Err(e) => return to_jstring(&env, &err_json(&e.to_string())),
     };
     let res = match engine(44_100).load_sf2_bytes(&data) {
         Ok(()) => json!({ "ok": true }).to_string(),
         Err(e) => err_json(&e.to_string()),
     };
-    env.new_string(res).unwrap().into_raw()
+    to_jstring(&env, &res)
 }
 
 #[cfg(test)]
@@ -390,5 +396,13 @@ mod tests {
                 .contains("NULLFUNK NF-01")
         );
         assert!(prompt_val["user"].as_str().unwrap().contains("foggy pine"));
+    }
+
+    #[test]
+    fn applies_compact_v3_directive() {
+        let compact = r#"{"s":"NF-01 // ASH-RAIN","l":"Ash falls on the roof.","g":"ambient","b":64,"k":"D dorian","e":0.24,"m":0.32,"fm":"lp","fc":1400,"fr":0.18,"rs":0.35,"tw":0.48,"dm":0.45,"rm":0.76,"tb":6,"mr":["drums"]}"#;
+        let out = apply_directive_str(compact);
+        assert!(out.contains("ASH-RAIN"), "got: {out}");
+        assert!(!out.contains("\"error\""), "got error: {out}");
     }
 }
