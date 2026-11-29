@@ -187,47 +187,34 @@ Modelled from scratch in Blender 5.2 (`labs/3d-model/nf01/nf01_scene.blend`): a 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="apps/web/public/reference/nf01_hero.png" alt="Blender render, hero view" width="100%" /><br />
+      <img src="apps/web/public/reference/nf01_hero.png?v=2" alt="Blender render, hero view" width="100%" /><br />
       <sub>Hero view</sub>
     </td>
     <td align="center" width="50%">
-      <img src="apps/web/public/reference/nf01_detail.png" alt="Blender render, knob detail" width="100%" /><br />
+      <img src="apps/web/public/reference/nf01_detail.png?v=2" alt="Blender render, knob detail" width="100%" /><br />
       <sub>Knob and glass detail</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="apps/web/public/reference/nf01_side.png" alt="Blender render, side profile" width="100%" /><br />
+      <img src="apps/web/public/reference/nf01_side.png?v=2" alt="Blender render, side profile" width="100%" /><br />
       <sub>Side profile, jack and engraving</sub>
     </td>
     <td align="center" width="50%">
-      <img src="apps/web/public/reference/nf01_topdown.png" alt="Blender render, top-down" width="100%" /><br />
+      <img src="apps/web/public/reference/nf01_topdown.png?v=2" alt="Blender render, top-down" width="100%" /><br />
       <sub>Control surface</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><strong>More: low-angle render, concept art and schematics</strong></summary>
+<summary><strong>More: low-angle render and schematics</strong></summary>
 
 <br />
 
 <p align="center">
-  <img src="apps/web/public/reference/nf01_lowangle.png" alt="Blender render, low angle" width="800" />
+  <img src="apps/web/public/reference/nf01_lowangle.png?v=2" alt="Blender render, low angle" width="800" />
 </p>
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="assets/concept-render-hero.png" alt="Concept render" width="100%" /><br />
-      <sub>Concept render</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="assets/concept-render-world.png" alt="Wasteland environment concept" width="100%" /><br />
-      <sub>Wasteland environment concept</sub>
-    </td>
-  </tr>
-</table>
 
 <p align="center">
   <img src="assets/concept-hardware-schematic.svg" alt="Hardware schematic" width="760" />
