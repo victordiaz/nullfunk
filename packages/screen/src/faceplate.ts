@@ -432,7 +432,7 @@ sheetNext.addEventListener('click', seekNext);
 
 function formatMacroValue(macro: RackMacro, v: number): string {
   if (macro === 'cutoff') {
-    const hz = Math.round(80 * Math.pow(18000 / 80, v));
+    const hz = Math.round(120 * Math.pow(150, v));
     return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}`;
   }
   return `${Math.round(v * 100)}`;
