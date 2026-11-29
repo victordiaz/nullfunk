@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -228,19 +229,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun resolvePickedFileName(uri: Uri): String {
+        val rawName = contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else {
+                null
+            }
+        } ?: uri.lastPathSegment
+        val cleaned = rawName
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "imported-model.gguf"
+        return if (cleaned.endsWith(".gguf", ignoreCase = true)) cleaned else "$cleaned.gguf"
+    }
+
     private fun importAndLoadModel(uri: Uri) {
+        val targetName = resolvePickedFileName(uri)
+        val backendLabel = activeBackendLabel(targetName)
         modelBusy.set(true)
         modelStatusLabel = "COPYING..."
         updateModelActivity(
             phase = "loading",
-            backend = "ON-DEVICE 0.8B",
-            modelName = PRIMARY_MODEL_FILENAME,
-            detail = "Copying model weights...",
+            backend = backendLabel,
+            modelName = targetName,
+            detail = "Copying $targetName...",
             startedAtMs = System.currentTimeMillis()
         )
         worker.execute {
             try {
-                val dest = File(getExternalFilesDir(null) ?: filesDir, PRIMARY_MODEL_FILENAME)
+                val dest = File(getExternalFilesDir(null) ?: filesDir, targetName)
                 contentResolver.openInputStream(uri)?.use { input ->
                     dest.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
                 }
