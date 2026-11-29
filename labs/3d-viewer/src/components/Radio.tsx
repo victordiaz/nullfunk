@@ -7,6 +7,7 @@ import { radio, type RadioControls } from '../radio/store';
 import { seekStation } from '../radio/stations';
 import { drawScreen, LAYOUTS, loadScreenFont, PALETTES, SCREEN_H, SCREEN_W, setTransportState, type LayoutName } from '../radio/screen';
 import { sounds } from '../radio/sounds';
+import { radioMove } from '../sceneData';
 
 interface RadioProps {
   url: string;
@@ -71,6 +72,16 @@ function setKnobValue(i: number, v: number) {
  */
 export function Radio({ url, exposure }: RadioProps) {
   const { scene } = useGLTF(url);
+  // Radio meshes are exported where the lighting was baked; carry them (not the room) to the
+  // viewer placement. Re-parenting keeps each part's local transform, so knobs/buttons still work.
+  useMemo(() => {
+    if (scene.getObjectByName('RadioPlacement')) return;
+    const holder = new THREE.Group();
+    holder.name = 'RadioPlacement';
+    radioMove.decompose(holder.position, holder.quaternion, holder.scale);
+    for (const o of [...scene.children]) if (!o.name.startsWith('Room_')) holder.add(o);
+    scene.add(holder);
+  }, [scene]);
   const { mockGenerator } = useControls('Radio', { mockGenerator: { value: true, label: 'mock generator' } });
   const display = useControls('Display', {
     layout: { value: 'Classic', options: Object.keys(LAYOUTS) },
@@ -148,6 +159,42 @@ export function Radio({ url, exposure }: RadioProps) {
       }
     });
   }, [scene, exposure, screen]);
+
+  // ── room dimmer: darker surroundings so the cyan holograms read clearly ──
+  const ambience = useControls('Scene', {
+    // in stops (darker architectural studio so the NF-01 and subtle rim lighting pop)
+    room: { value: -4.6, min: -8, max: 0, step: 0.1, label: 'room light (stops)' },
+    table: { value: -1.5, min: -6, max: 0, step: 0.1, label: 'table light (stops)' },
+  });
+  const roomMats = useMemo(() => {
+    const list: { m: THREE.MeshStandardMaterial; table: boolean }[] = [];
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.name.startsWith('Room_')) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) list.push({ m: mat as THREE.MeshStandardMaterial, table: mesh.name.startsWith('Room_Table') });
+    });
+    return list;
+  }, [scene]);
+  // Runs every frame but only writes when something changed. Reflections come from the
+  // scene environment, whose strength three.js takes from scene.environmentIntensity and not
+  // the material, so room materials get the environment map assigned directly and dim with it.
+  useFrame(({ scene: root }) => {
+    const env = root.environment;
+    for (const { m, table } of roomMats) {
+      const k = Math.pow(2, table ? ambience.table : ambience.room);
+      m.userData.baseEmissive ??= m.emissiveIntensity; // baked light, after exposure
+      const emissive = m.userData.baseEmissive * k;
+      const envI = root.environmentIntensity * k;
+      if (m.emissiveIntensity === emissive && m.envMap === env && m.envMapIntensity === envI) continue;
+      m.emissiveIntensity = emissive;
+      if (env && m.envMap !== env) {
+        m.envMap = env;
+        m.needsUpdate = true;
+      }
+      m.envMapIntensity = envI;
+    }
+  });
 
   useEffect(() => {
     loadScreenFont().catch(() => undefined);

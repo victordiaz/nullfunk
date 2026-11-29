@@ -5,10 +5,10 @@ import * as THREE from 'three';
 
 type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 import type { Shot } from '../sceneData';
+import { TOUR_SECS, tour, tourCamera } from '../tour';
 
 const SENSOR_WIDTH = 36; // mm, Blender default
 
-/** Horizontal field of view (radians) for a focal length on Blender's 36 mm sensor. */
 export const horizontalFov = (lens: number) => 2 * Math.atan(SENSOR_WIDTH / 2 / lens);
 
 interface Anim {
@@ -20,12 +20,7 @@ interface Anim {
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-/**
- * Orbit controls plus animated moves between the Blender camera presets.
- * The horizontal FOV is kept equal to Blender's, whatever the canvas aspect,
- * so framing matches the Cycles renders.
- */
-export function CameraRig({ shot }: { shot: Shot }) {
+export function CameraRig({ shot, tourActive }: { shot: Shot; tourActive: boolean }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const controls = useRef<OrbitControlsImpl>(null);
@@ -43,7 +38,7 @@ export function CameraRig({ shot }: { shot: Shot }) {
 
   useEffect(() => {
     const c = controls.current;
-    if (!c) return;
+    if (!c || tourActive) return;
     if (first.current) {
       first.current = false;
       camera.position.set(...shot.position);
@@ -59,11 +54,40 @@ export function CameraRig({ shot }: { shot: Shot }) {
       fromTarget: c.target.clone(),
       fromHfov: hfov.current,
     };
-  }, [shot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shot, tourActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useFrame((_, dt) => {
-    const a = anim.current;
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
     const c = controls.current;
+
+    if (tour.restart) {
+      tour.restart = false;
+      tour.now = 0;
+    }
+
+    // Advance the film clock only when started and unpaused
+    if (tourActive) {
+      if (tour.started && !tour.paused) {
+        tour.now = Math.min(TOUR_SECS - 0.001, tour.now + dt);
+      }
+      if (c) {
+        // When waiting on the launch title screen, gently drift the opening macro frame
+        const p = tourCamera(tour.now);
+        camera.position.copy(p.pos);
+        c.target.copy(p.target);
+        tour.focus.copy(p.target);
+        tour.bokeh = p.bokeh;
+        hfov.current = horizontalFov(p.lens);
+        applyFov();
+        c.update();
+        anim.current = null;
+        first.current = false;
+      }
+      return;
+    }
+
+    // Free orbit / preset shot mode
+    const a = anim.current;
     if (!a || !c) return;
     a.t = Math.min(1, a.t + dt / 1.1);
     const k = ease(a.t);
@@ -79,6 +103,7 @@ export function CameraRig({ shot }: { shot: Shot }) {
     <OrbitControls
       ref={controls}
       makeDefault
+      enabled={!tourActive}
       enableDamping
       dampingFactor={0.08}
       minDistance={0.08}
