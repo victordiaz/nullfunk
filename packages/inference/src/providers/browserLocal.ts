@@ -144,6 +144,8 @@ export class BrowserGgufProvider implements InferenceProvider {
     }
 
     const instance = new WllamaCtor(this.options.wasmPaths, { allowOffline: true });
+    // Disable wllama's default jsDelivr CDN compat fallback so offline mode never requires internet access.
+    (instance as { setCompat?: (compat: unknown) => void }).setCompat?.(null);
     return { instance, caps };
   }
 
@@ -323,6 +325,8 @@ export interface BrowserOnnxOptions {
   maxTokens?: number;
   /** Sampling temperature (default 0.35). */
   temperature?: number;
+  /** Optional local URL prefix or file map for ONNX Runtime Web WASM/MJS binaries (avoids jsDelivr CDN). */
+  wasmPaths?: string | Record<string, string>;
   /** Optional custom loader for `@huggingface/transformers` (helps bundlers like Vite). */
   loadTransformersModule?: () => Promise<Record<string, unknown>>;
 }
@@ -347,6 +351,7 @@ export class BrowserOnnxProvider implements InferenceProvider {
   private readonly device: 'webgpu' | 'wasm';
   private readonly maxTokens: number;
   private readonly temperature: number;
+  private readonly wasmPaths?: string | Record<string, string>;
   private readonly loadTransformersModule?: () => Promise<Record<string, unknown>>;
   private generator: TextGenerationPipelineLike | null = null;
 
@@ -357,6 +362,7 @@ export class BrowserOnnxProvider implements InferenceProvider {
     this.device = options.device ?? 'webgpu';
     this.maxTokens = options.maxTokens ?? 320;
     this.temperature = options.temperature ?? 0.35;
+    this.wasmPaths = options.wasmPaths;
     this.loadTransformersModule = options.loadTransformersModule;
   }
 
@@ -397,6 +403,14 @@ export class BrowserOnnxProvider implements InferenceProvider {
       envObj.allowRemoteModels = false;
       envObj.allowLocalModels = true;
       envObj.localModelPath = this.localModelPath;
+    }
+    if (envObj && this.wasmPaths) {
+      const backends = envObj.backends as Record<string, unknown> | undefined;
+      const onnx = backends?.onnx as Record<string, unknown> | undefined;
+      const wasm = onnx?.wasm as Record<string, unknown> | undefined;
+      if (wasm) {
+        wasm.wasmPaths = this.wasmPaths;
+      }
     }
 
     const pipelineFn = mod.pipeline as

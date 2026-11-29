@@ -13,10 +13,12 @@ const wllamaWasmPath = path.resolve(
   __dirname,
   'node_modules/@wllama/wllama/esm/wasm/wllama.wasm'
 );
+const ortDistDir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist');
 
 function mimeForModelFile(filePath: string): string {
   if (filePath.endsWith('.json')) return 'application/json';
   if (filePath.endsWith('.txt') || filePath.endsWith('.jinja')) return 'text/plain; charset=utf-8';
+  if (filePath.endsWith('.mjs') || filePath.endsWith('.js')) return 'application/javascript; charset=utf-8';
   if (filePath.endsWith('.wasm')) return 'application/wasm';
   return 'application/octet-stream';
 }
@@ -137,6 +139,17 @@ function attachBrowserWasmAssetsMiddleware(middlewares: {
     const rawUrl = req.url?.split('?')[0] ?? '';
     if (rawUrl === '/wllama/wllama.wasm') {
       serveFileWithRange(req, res, wllamaWasmPath, 'application/wasm');
+      return;
+    }
+    if (rawUrl.startsWith('/ort/')) {
+      const rel = rawUrl.slice('/ort/'.length);
+      const resolved = path.resolve(ortDistDir, rel);
+      if (!resolved.startsWith(ortDistDir + path.sep)) {
+        res.statusCode = 400;
+        res.end('Invalid ORT asset path');
+        return;
+      }
+      serveFileWithRange(req, res, resolved, mimeForModelFile(resolved));
       return;
     }
     if (rawUrl.startsWith('/models/onnx-qwen3-0.6b-v2/')) {

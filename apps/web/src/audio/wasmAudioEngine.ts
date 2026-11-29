@@ -141,15 +141,18 @@ class WasmAudioEngine {
       }
 
       // Wire 4-tier offline AI DJ orchestrator (`local-llama` -> WebGPU ONNX / WASM GGUF -> `wasm-fallback`).
-      const modelsBaseUrl =
+      const originBase =
         typeof window !== 'undefined'
-          ? `${window.location.origin}${import.meta.env.BASE_URL}models/`
-          : `${import.meta.env.BASE_URL}models/`;
+          ? `${window.location.origin}${import.meta.env.BASE_URL}`
+          : `${import.meta.env.BASE_URL}`;
+      const modelsBaseUrl = `${originBase}models/`;
+      const ortWasmBaseUrl = `${originBase}ort/`;
       this.orchestrator = new InferenceOrchestrator({
         localLlama: { baseUrl: '/api/llm' },
         browserOnnx: {
           modelId: DEFAULT_WEBGPU_MODEL_ID,
           localModelPath: modelsBaseUrl,
+          wasmPaths: ortWasmBaseUrl,
           dtype: 'q4f16',
           device: 'webgpu',
           maxTokens: 320,
