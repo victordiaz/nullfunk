@@ -18,8 +18,8 @@ export type Sf2Status = 'idle' | 'loading' | 'ready' | 'error';
 export type BrowserModelStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type AudioMode = 'worklet' | 'script-processor' | 'none';
 
-export const DEFAULT_BROWSER_MODEL_URL = 'models/nullfunk-dj-v2-qwen3-0.6b-q4.gguf';
-export const DEFAULT_BROWSER_MODEL_NAME = 'Qwen3-0.6B Q4 (WASM)';
+export const DEFAULT_BROWSER_MODEL_URL = 'models/nullfunk-dj-v3-qwen3-0.6b-q4.gguf';
+export const DEFAULT_BROWSER_MODEL_NAME = 'Qwen3-0.6B v3 Q4 (WASM)';
 export const DEFAULT_WEBGPU_MODEL_ID = 'onnx-qwen3-0.6b-v3';
 export const DEFAULT_WEBGPU_MODEL_NAME = 'Qwen3-0.6B v3 Q4F16 (WebGPU)';
 
@@ -174,8 +174,9 @@ class WasmAudioEngine {
           loadWllamaModule: () =>
             import('@wllama/wllama') as Promise<Record<string, unknown>>,
           contextSize: 2048,
-          maxTokens: 320,
+          maxTokens: 180,
           temperature: 0.35,
+          systemPromptOverride: DJ_SYSTEM_PROMPT_V3_COMPACT,
         },
         directOffline: (prompt) => {
           if (!this.wasm) {

@@ -89,20 +89,21 @@
 
 ---
 
-## v3 Compact ONNX Benchmark (`onnx-qwen3-0.6b-v3`, Q4F16)
+## v3 Compact Benchmarks (`imanolgo/nullfunk-dj-v3-qwen3-0.6b` — GGUF `Q4_K_M` & ONNX `q4f16`)
 
-Evaluated via [`tools/benchmark_v3_onnx.mjs`](../tools/benchmark_v3_onnx.mjs) using `@huggingface/transformers` on the exact same 24-prompt suite (raw results in [`distil/benchmark_v3_onnx_results.json`](benchmark_v3_onnx_results.json)):
+Evaluated on the exact same 24-prompt suite (`tools/benchmark_v3_onnx.mjs` & `distil/benchmark_v3_gguf_cpu_results.json`), hosted publicly at **[`imanolgo/nullfunk-dj-v3-qwen3-0.6b`](https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b)**:
 
-| Metric | v2 `Qwen3-0.6B` (`Q4_K_M` GGUF) | **v3 Compact `Qwen3-0.6B` (`Q4F16` ONNX)** | Delta |
-|---|---:|---:|---|
-| **Disk Size** | 378 MB | 538 MB (`model_q4f16.onnx` + `.data`) | Self-hosted WebGPU ONNX |
-| **Mean Output Tokens** | 160.4 tok | **113.3 tok** | **−29.4% tokens** |
-| **Raw JSON Valid (No Fences)** | 24/24 (100%) | **24/24 (100%)** | Tied (100%) |
-| **Strict Schema Pass** | 24/24 (100%) | 21/24 (88%)* | 3 edge-case slips |
-| **Zero DSP Jargon** | 23/24 (96%) | **24/24 (100%)** | **+4% (100%)** |
-| **Modal Scales (3 prompts)** | 0/3 (0%) | **3/3 (100%)** (`E phrygian`, `D dorian`, `F lydian`) | **+100%** |
-| **Explicit Constraints (8)** | 4/8 (50%) | **5/8 (63%)** | **+13%** |
-| **Unique Genres Hit** | 11 | **13** | **+2 genres** |
-| **CPU Speed (Node ORT `q4f16`)** | 28.2 tok/s (`6.23 s`, `llama.cpp` AVX2) | 9.7 tok/s (`11.78 s`, software FP16→FP32) | `q4f16` targets **WebGPU** (~1.3–1.8 s on GPU) |
+| Metric | v2 `Qwen3-0.6B` (`Q4_K_M` CPU) | **v3 Compact `Qwen3-0.6B` (`Q4_K_M` CPU)** | **v3 Compact `Qwen3-0.6B` (`Q4F16` ONNX)** |
+|---|---:|---:|---:|
+| **Disk Size** | 378 MB | **378 MB** | 538 MB (`model_q4f16.onnx` + `.data`) |
+| **Mean Output Tokens** | 160.4 tok | **118.2 tok** (−26%) | **113.3 tok** (−29%) |
+| **CPU Speed (4t i7-10710U)** | 28.2 tok/s (`6.23 s`) | **46.1 tok/s (`2.80 s` p50 · `2.94 s` p95)** | 9.7 tok/s (CPU)* · ~1.3–1.8 s (WebGPU) |
+| **Raw JSON Valid** | 24/24 (100%) | **24/24 (100%)** | **24/24 (100%)** |
+| **Strict Schema Pass** | 24/24 (100%) | **24/24 (100%)** | 21/24 (88%) |
+| **Zero DSP Jargon** | 23/24 (96%) | **24/24 (100%)** | **24/24 (100%)** |
+| **Authentic Genre BPM** | 22/24 (92%) | **24/24 (100%)** | 21/24 (88%) |
+| **Modal Scales (3 prompts)** | 0/3 (0%) | **3/3 (100%)** (`E phrygian`, `D dorian`, `F lydian`) | **3/3 (100%)** |
+| **Explicit Constraints (8)** | 4/8 (50%) | **7/8 (88%)** (**+38%!**) | 5/8 (63%) |
+| **Unique Genres Hit** | 11 | **12** | **13** |
 
-*\*Notes: (1) `q4f16` ONNX is optimized for Browser **WebGPU** FP16 shaders — on CPU-only runtimes without AVX-512 FP16, `llama.cpp` `Q4_K_M` GGUF is ~3× faster. (2) Always pass `enable_thinking: false` in `apply_chat_template` (wired into `BrowserOnnxProvider`) so Qwen3 skips `<think>` tokens.*
+*\*`v3 GGUF Q4_K_M` is now the undisputed champion for **CPU, Android ARM64, and Browser `wllama`** (**2.80 s** p50 on laptop CPU — **2.2× faster** and **+38% higher constraint accuracy** than v2!). `v3 ONNX q4f16` targets **Browser WebGPU** FP16 shaders via `@huggingface/transformers`.*

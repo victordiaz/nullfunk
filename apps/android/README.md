@@ -75,13 +75,17 @@ All native `.so` libraries use 16 KB ELF page alignment (`-Wl,-z,max-page-size=1
 The app works immediately with zero model files via `nullfunk-radio-director`'s offline fallback. To enable on-device `Qwen3.5-0.8B` steering, push a GGUF file (auto-detected on launch) or tap the top-right status pill to pick a `.gguf` via Android's file picker:
 
 ```bash
+# Download the 378 MB v3 compact GGUF from Hugging Face Hub:
+./distil/download_models.sh gguf
+
 adb shell mkdir -p /sdcard/Android/data/ai.technooligarchs.nullfunk/files
-adb push distil/nullfunk-dj-q4km.gguf \
-  /sdcard/Android/data/ai.technooligarchs.nullfunk/files/nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf
+adb push distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf \
+  /sdcard/Android/data/ai.technooligarchs.nullfunk/files/nullfunk-dj-v3-qwen3-0.6b-q4.gguf
 ```
 
-Auto-loaded filenames checked in app external files dir, internal files dir, and `/sdcard/Download/` (recommended on Android ARM64 CPU: **`Qwen3.5-0.8B Q4_K_M`**, 510 MB, fastest CPU p50 at `5.92 s` and `29.1 tok/s`; see [`distil/BENCHMARKS_V2.md`](../../distil/BENCHMARKS_V2.md)):
-- `nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf` *(recommended for Android ARM64)*
+Auto-loaded filenames checked in app external files dir, internal files dir, and `/sdcard/Download/` (recommended on Android ARM64 CPU: **`Qwen3-0.6B v3 Compact Q4_K_M`**, 378 MB, `2.80 s` p50 at `46.1 tok/s` CPU, 100% strict JSON; hosted at [`imanolgo/nullfunk-dj-v3-qwen3-0.6b`](https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b)):
+- `nullfunk-dj-v3-qwen3-0.6b-q4.gguf` *(recommended for Android ARM64)*
+- `nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf`
 - `nullfunk-dj-v2-qwen3-0.6b-q4.gguf`
 - `nullfunk-dj-v2-lfm2.5-1.2b-q4.gguf`
 - `nullfunk-dj.gguf` / `nullfunk-dj-q4km.gguf`

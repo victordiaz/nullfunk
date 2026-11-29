@@ -214,11 +214,17 @@ gradle assembleDebug   # optionally prefix with LLAMA_CPP_DIR=/path/to/llama.cpp
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### 2. Add the Fine-Tuned Offline Model (`distil/nullfunk-dj.gguf`)
+### 2. Download the Fine-Tuned Offline Models (`./distil/download_models.sh`)
 
-The fine-tuned Distil Labs v2 GGUF weights are **gitignored** (`*.gguf` in `.gitignore`) so the repository stays lightweight. Based on our [24-case v2 benchmark](distil/BENCHMARKS_V2.md):
-- **Desktop / GPU (`llama-server`):** place **`LFM2.5-1.2B Q4_K_M` (697 MB)** at `distil/nullfunk-dj.gguf` (100% accuracy across all metrics, `2.05 s` p50 on Vulkan GPU).
-- **Android ARM64 / CPU-only laptops / Browser `wllama`:** place **`Qwen3.5-0.8B Q4_K_M` (510 MB)** at `distil/nullfunk-dj-q4km.gguf` (fastest CPU latency at `5.92 s` p50, `29.1 tok/s`).
+Pre-trained **NULLFUNK NF-01 v3 (`Qwen3-0.6B` Compact)** weights are hosted publicly on Hugging Face at **[`imanolgo/nullfunk-dj-v3-qwen3-0.6b`](https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b)** (gitignored locally so the repo stays lightweight). Download both **WebGPU ONNX (`q4f16`, 538 MB)** and **GGUF (`Q4_K_M`, 378 MB)** in one command (uses plain `curl`, zero extra tools needed):
+
+```bash
+./distil/download_models.sh          # downloads BOTH WebGPU ONNX + GGUF Q4_K_M
+./distil/download_models.sh onnx     # WebGPU ONNX only (for apps/web)
+./distil/download_models.sh gguf     # GGUF Q4_K_M only (for Android / wllama / llama-server)
+```
+
+*(For desktop GPU accuracy benchmark leader `LFM2.5-1.2B Q4_K_M` or v2 comparisons, see [`distil/BENCHMARKS_V2.md`](distil/BENCHMARKS_V2.md).)*
 
 Then launch **everything in one command** (starts `llama-server` on `127.0.0.1:8080`, opens the native Hardware GUI, and cleanly stops `llama-server` on exit):
 

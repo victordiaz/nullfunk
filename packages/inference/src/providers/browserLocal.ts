@@ -72,6 +72,8 @@ export interface BrowserGgufOptions {
   maxTokens?: number;
   /** Context window size in tokens (default 2048). */
   contextSize?: number;
+  /** Optional override for the system prompt (e.g. compact v3 prompt for v3 GGUF models). */
+  systemPromptOverride?: string;
 }
 
 export interface BrowserGgufUrlLoadOptions {
@@ -254,11 +256,12 @@ export class BrowserGgufProvider implements InferenceProvider {
     const maxTokens = this.options.maxTokens ?? 320;
     const temperature = this.options.temperature ?? 0.35;
 
+    const effectiveSystem = this.options.systemPromptOverride ?? req.systemPrompt;
     let rawOutput: string;
     const isWllamaV4 = typeof this.engine.getLoadedContextInfo === 'function';
     if (typeof this.engine.createChatCompletion === 'function') {
       const messages = [
-        { role: 'system', content: req.systemPrompt },
+        { role: 'system', content: effectiveSystem },
         { role: 'user', content: req.userPrompt },
       ];
       if (isWllamaV4) {
