@@ -86,13 +86,32 @@ interface KeyState {
  */
 export function Radio({ url, exposure }: RadioProps) {
   const { scene } = useGLTF(url);
-  // carry the device (not the floor) to the viewer placement; local transforms are kept
+  // carry the device (not the floor) to the viewer placement; lift 2.5 mm for rubber feet pads
   useMemo(() => {
     if (scene.getObjectByName('RadioPlacement')) return;
     const holder = new THREE.Group();
     holder.name = 'RadioPlacement';
     radioMove.decompose(holder.position, holder.quaternion, holder.scale);
+    const PAD_H = 0.0025;
+    holder.position.y += PAD_H;
     for (const o of [...scene.children]) if (!o.name.startsWith('Room_')) holder.add(o);
+    // four subtle matte-black rubber feet under the corners of Radio_Base
+    const padGeo = new THREE.CylinderGeometry(0.009, 0.0095, PAD_H, 24);
+    const padMat = new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.9, metalness: 0.0 });
+    const padOffsets: [number, number][] = [
+      [-0.125, -0.103],
+      [0.125, -0.103],
+      [0.125, 0.103],
+      [-0.125, 0.103],
+    ];
+    padOffsets.forEach(([px, pz], idx) => {
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.name = `RubberPad_${idx + 1}`;
+      pad.position.set(px, -PAD_H / 2, pz);
+      pad.castShadow = true;
+      pad.receiveShadow = true;
+      holder.add(pad);
+    });
     scene.add(holder);
   }, [scene]);
   const display = useControls('Display', {
@@ -131,11 +150,18 @@ export function Radio({ url, exposure }: RadioProps) {
     for (let i = 0; i < 6; i++) {
       const node = scene.getObjectByName(`Key_${i + 1}`) as THREE.Mesh | undefined;
       if (!node) continue;
-      // frosted, translucent key cap that can glow from inside
+      // frosted, translucent key cap that preserves baked Cycles wear/normal/AO and can glow from inside
+      const prev = (Array.isArray(node.material) ? node.material[0] : node.material) as THREE.MeshStandardMaterial | undefined;
       const material = new THREE.MeshPhysicalMaterial({
         name: `KeyCap_${i + 1}`,
-        color: '#d4d4cf',
-        roughness: 0.48,
+        color: prev?.map ? '#ffffff' : '#d4d4cf',
+        map: prev?.map ?? null,
+        roughness: prev?.roughnessMap ? 1.0 : 0.48,
+        roughnessMap: prev?.roughnessMap ?? null,
+        normalMap: prev?.normalMap ?? null,
+        normalScale: prev?.normalScale ? prev.normalScale.clone() : new THREE.Vector2(1, 1),
+        aoMap: prev?.aoMap ?? null,
+        aoMapIntensity: 1.0,
         metalness: 0,
         transmission: 0.35,
         thickness: 0.008,
@@ -181,13 +207,15 @@ export function Radio({ url, exposure }: RadioProps) {
       }
       if (mesh.name === 'Radio_DisplayGlass') {
         mesh.material = new THREE.MeshPhysicalMaterial({
-          color: '#eef3f6',
+          color: '#0c1014',
           metalness: 0,
-          roughness: 0.04,
-          transmission: 1,
-          thickness: 0.0014,
+          roughness: 0.05,
+          transparent: true,
+          opacity: 0.14,
+          reflectivity: 0.9,
           ior: 1.52,
-          envMapIntensity: 1.2,
+          envMapIntensity: 0.55,
+          depthWrite: false,
         });
         mesh.renderOrder = 2;
         mesh.castShadow = false;
@@ -198,9 +226,39 @@ export function Radio({ url, exposure }: RadioProps) {
         const m = mat as THREE.MeshStandardMaterial;
         if (m.userData.prepared) continue;
         m.userData.prepared = true;
-        if (m.map) m.map.anisotropy = 8;
-        if (m.roughnessMap) m.roughnessMap.anisotropy = 8;
-        if (isFloor) m.envMapIntensity = 0.35; // matte painted floor: keep env reflections low
+        if (m.map) m.map.anisotropy = 16;
+        if (m.roughnessMap) m.roughnessMap.anisotropy = 16;
+        if (m.metalnessMap) m.metalnessMap.anisotropy = 16;
+        if (m.normalMap) m.normalMap.anisotropy = 16;
+        if (m.aoMap) m.aoMap.anisotropy = 16;
+
+        // Brushed aluminum body: crisp 4K baked grain + AO, balanced satin-metallic sheen (no over-gloss or n-gon tangent glitches)
+        if (mesh.name === 'Radio_Body' && m.name === 'GLTF_Baked_Body') {
+          m.color.set('#e2e6ec');
+          m.metalness = 1.0;
+          m.roughness = 0.62;
+          m.envMapIntensity = 1.35;
+          m.aoMapIntensity = 0.85;
+        }
+
+        // Architectural deep charcoal-black 8K tiled floor with dark seams, crisp text, and subtle satin sheen
+        if (isFloor) {
+          const floorPhys = new THREE.MeshPhysicalMaterial({
+            name: m.name,
+            color: new THREE.Color('#ffffff'),
+            map: m.map,
+            roughness: 0.42,
+            roughnessMap: m.roughnessMap,
+            metalness: 0.0,
+            normalMap: m.normalMap,
+            normalScale: new THREE.Vector2(0.04, 0.04),
+            envMapIntensity: 0.28,
+            specularIntensity: 0.42,
+          });
+          floorPhys.userData.prepared = true;
+          mesh.material = floorPhys;
+          return;
+        }
       }
     });
   }, [scene, exposure, screen]);

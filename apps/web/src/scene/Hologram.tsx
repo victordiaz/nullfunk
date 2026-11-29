@@ -653,10 +653,11 @@ function HologramPresenter({ slot }: { slot: PresenterSlot }) {
   if (!c.enabled) return null;
 
   const discR = 0.034;
+  const initScale = c.height / baseHeight;
   return (
     <group>
-      {/* the figure (scaled/positioned every frame) */}
-      <group ref={root}>
+      {/* the figure (initialized at its real floor spot & scale so ContactShadows never captures unscaled feet at origin) */}
+      <group ref={root} position={pos} scale={initScale}>
         <primitive object={figure} />
       </group>
 
