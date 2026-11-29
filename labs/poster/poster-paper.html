@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NULLFUNK NF-01 — paper poster</title>
+<style>
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Light.ttf'); font-weight: 300; }
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: 'Plex Mono'; src: url('../../apps/web/public/fonts/IBMPlexMono-Regular.ttf'); }
+  :root { --paper: #ece9e3; --ink: #121311; --dim: rgba(18, 19, 17, 0.55); --faint: rgba(18, 19, 17, 0.18); --signal: #ff6b2c; --m: 110px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 2400px; background: var(--paper); overflow: hidden; }
+  .poster { position: relative; width: 1600px; height: 2400px; color: var(--ink); font-family: 'Plex Sans', sans-serif;
+    background: radial-gradient(120% 80% at 50% 62%, #f4f2ed 0%, var(--paper) 55%, #e2ded6 100%); }
+  .render { position: absolute; inset: 0; background: url('render_paper.png') center / cover no-repeat; }
+  .mono { font-family: 'Plex Mono', monospace; font-size: 19px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+  .top { position: absolute; left: var(--m); right: var(--m); top: 104px; display: flex; justify-content: space-between; }
+  .head { position: absolute; left: var(--m); top: 200px; font-weight: 300; font-size: 150px; line-height: 0.98; letter-spacing: -0.035em; }
+  .head .o { color: var(--signal); }
+  .sub { position: absolute; left: var(--m); top: 720px; width: 640px; font-size: 30px; line-height: 1.45; color: var(--dim); }
+  .sub b { color: var(--ink); font-weight: 400; }
+  .bottom { position: absolute; left: var(--m); right: var(--m); bottom: 108px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .logo { width: 230px; }
+  .logo svg { width: 100%; height: auto; display: block; }
+  .specs { display: grid; grid-template-columns: repeat(3, auto); gap: 0 54px; text-align: left; }
+  .specs strong { display: block; font-weight: 300; font-size: 58px; line-height: 1; }
+  .specs strong em { font-style: normal; font-size: 26px; color: var(--dim); margin-left: 4px; }
+  .specs span { display: block; margin-top: 10px; font-family: 'Plex Mono', monospace; font-size: 15px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+  .rule { position: absolute; left: var(--m); right: var(--m); bottom: 330px; border-top: 1px solid var(--faint); }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="render"></div>
+  <div class="top mono"><span>NF-01 &nbsp;/&nbsp; Autonomous radio-synth</span><span>Berlin, 2026</span></div>
+  <h1 class="head">No signal.<br />No cloud.<br /><span class="o">Still playing.</span></h1>
+  <p class="sub">A radio that invents its own stations: <b>endless music in pure safe Rust</b>, steered by a small language model that lives on the device.</p>
+  <div class="rule"></div>
+  <div class="bottom">
+    <div class="logo" id="logo"></div>
+    <div class="specs">
+      <div><strong>28</strong><span>Genres</span></div>
+      <div><strong>378<em>MB</em></strong><span>On-device DJ</span></div>
+      <div><strong>100<em>%</em></strong><span>Offline</span></div>
+    </div>
+  </div>
+</div>
+<script>
+  fetch('../../assets/nullfunk-wordmark-light.svg').then((r) => r.text()).then((s) => { document.getElementById('logo').innerHTML = s; document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

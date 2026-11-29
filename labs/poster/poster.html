@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NULLFUNK NF-01 — poster</title>
+<style>
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Light.ttf'); font-weight: 300; }
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: 'Plex Mono'; src: url('../../apps/web/public/fonts/IBMPlexMono-Regular.ttf'); }
+
+  :root { --ink: #f2efe9; --dim: rgba(242, 239, 233, 0.55); --faint: rgba(242, 239, 233, 0.2); --signal: #ff6b2c; --m: 110px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 2400px; background: #050607; overflow: hidden; }
+  .poster { position: relative; width: 1600px; height: 2400px; color: var(--ink); font-family: 'Plex Sans', sans-serif; }
+
+  /* the Cycles render, full bleed, with a fade at the top for the type */
+  .render { position: absolute; inset: 0; background: url('poster_render.png') center / cover no-repeat; }
+  .render::after {
+    content: ''; position: absolute; inset: 0;
+    background:
+      linear-gradient(to bottom, rgba(5, 6, 7, 0.9) 0%, rgba(5, 6, 7, 0.35) 30%, rgba(5, 6, 7, 0) 48%),
+      linear-gradient(to top, rgba(5, 6, 7, 0.92) 0%, rgba(5, 6, 7, 0) 16%),
+      radial-gradient(130% 90% at 55% 70%, rgba(5, 6, 7, 0) 55%, rgba(5, 6, 7, 0.55) 100%);
+  }
+  .grain { position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+  /* blueprint frame: hairline border + crop marks */
+  .frame { position: absolute; inset: 54px; border: 1px solid var(--faint); }
+  .crop { position: absolute; width: 26px; height: 26px; border-color: var(--dim); border-style: solid; border-width: 0; }
+  .crop.tl { left: 40px; top: 40px; border-left-width: 1px; border-top-width: 1px; }
+  .crop.tr { right: 40px; top: 40px; border-right-width: 1px; border-top-width: 1px; }
+  .crop.bl { left: 40px; bottom: 40px; border-left-width: 1px; border-bottom-width: 1px; }
+  .crop.br { right: 40px; bottom: 40px; border-right-width: 1px; border-bottom-width: 1px; }
+
+  .mono { font-family: 'Plex Mono', monospace; font-size: 19px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--dim); }
+
+  /* top bar */
+  .top { position: absolute; left: var(--m); right: var(--m); top: 104px; display: flex; justify-content: space-between; }
+  .top b { color: var(--ink); font-weight: 400; }
+
+  /* wordmark */
+  .logo { position: absolute; left: calc(var(--m) - 10px); top: 196px; width: 560px; }
+  .logo svg { display: block; width: 100%; height: auto; }
+
+  .tag { position: absolute; left: var(--m); top: 790px; font-weight: 300; font-size: 66px; line-height: 1.12; letter-spacing: -0.01em; }
+  .tag span { color: var(--dim); }
+
+  /* right column: what it is, as a spec sheet */
+  .sheet { position: absolute; right: var(--m); top: 220px; width: 440px; }
+  .sheet .row { display: flex; justify-content: space-between; align-items: baseline; padding: 15px 0; border-top: 1px solid var(--faint); }
+  .sheet .row:last-child { border-bottom: 1px solid var(--faint); }
+  .sheet .k { font-family: 'Plex Mono', monospace; font-size: 17px; letter-spacing: 0.2em; color: var(--dim); }
+  .sheet .v { font-size: 25px; }
+  .sheet .v.on { color: var(--signal); }
+
+  /* bottom: four figures */
+  .figs { position: absolute; left: var(--m); right: var(--m); bottom: 214px; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .fig { padding-left: 26px; border-left: 1px solid var(--faint); }
+  .fig:first-child { border-left: 0; padding-left: 0; }
+  .fig strong { display: block; font-weight: 300; font-size: 76px; line-height: 1; letter-spacing: -0.02em; }
+  .fig strong em { font-style: normal; font-size: 34px; margin-left: 6px; color: var(--dim); }
+  .fig span { display: block; margin-top: 14px; font-family: 'Plex Mono', monospace; font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+
+  .foot { position: absolute; left: var(--m); right: var(--m); bottom: 108px; display: flex; justify-content: space-between; align-items: center; }
+  .foot .dot { display: inline-block; width: 10px; height: 10px; background: var(--signal); margin-right: 16px; vertical-align: 1px; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="render"></div>
+  <div class="grain"></div>
+  <div class="frame"></div>
+  <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+
+  <div class="top mono"><span><b>NF-01</b> &nbsp;/&nbsp; Autonomous radio-synth</span><span>Rev. B &nbsp;·&nbsp; 1:1</span></div>
+
+  <div class="logo" id="logo"></div>
+
+  <p class="tag">The airwaves are dead.<br /><span>The radio plays on.</span></p>
+
+  <div class="sheet">
+    <div class="row"><span class="k">SIGNAL</span><span class="v on">None required</span></div>
+    <div class="row"><span class="k">ENGINE</span><span class="v">Pure safe Rust</span></div>
+    <div class="row"><span class="k">DJ</span><span class="v">Distilled SLM, on device</span></div>
+    <div class="row"><span class="k">PLAYS</span><span class="v">Web · Desktop · Android</span></div>
+  </div>
+
+  <div class="figs">
+    <div class="fig"><strong>28</strong><span>Genres, endless</span></div>
+    <div class="fig"><strong>378<em>MB</em></strong><span>Distilled DJ</span></div>
+    <div class="fig"><strong>0</strong><span>Unsafe code</span></div>
+    <div class="fig"><strong>100<em>%</em></strong><span>Offline</span></div>
+  </div>
+
+  <div class="foot mono"><span><i class="dot"></i>Techno-oligarchs &nbsp;·&nbsp; Big Berlin Hack 2026</span><span>nullfunk.pixeletes.com</span></div>
+</div>
+<script>
+  // inline the stroke wordmark so it scales crisply
+  fetch('../../assets/nullfunk-wordmark.svg').then((r) => r.text()).then((t) => { document.getElementById('logo').innerHTML = t; document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

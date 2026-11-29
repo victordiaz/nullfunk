@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NULLFUNK NF-01 — macro poster</title>
+<style>
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Light.ttf'); font-weight: 300; }
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: 'Plex Mono'; src: url('../../apps/web/public/fonts/IBMPlexMono-Regular.ttf'); }
+  :root { --ink: #f2efe9; --dim: rgba(242, 239, 233, 0.6); --faint: rgba(242, 239, 233, 0.22); --signal: #ff6b2c; --m: 110px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 2400px; background: #050607; overflow: hidden; }
+  .poster { position: relative; width: 1600px; height: 2400px; color: var(--ink); font-family: 'Plex Sans', sans-serif; }
+  .render { position: absolute; inset: 0; background: url('render_macro.png') center / cover no-repeat; }
+  .render::after { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(5,6,7,.92) 0%, rgba(5,6,7,.55) 22%, rgba(5,6,7,0) 40%), linear-gradient(to top, rgba(5,6,7,.95) 0%, rgba(5,6,7,.4) 20%, rgba(5,6,7,0) 34%); }
+  .mark { position: absolute; left: calc(var(--m) - 14px); right: calc(var(--m) - 14px); top: 150px; }
+  .mark img { width: 100%; height: auto; display: block; }
+  .mono { font-family: 'Plex Mono', monospace; font-size: 19px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+  .top { position: absolute; left: var(--m); right: var(--m); top: 84px; display: flex; justify-content: space-between; }
+  .copy { position: absolute; left: var(--m); bottom: 200px; width: 760px; }
+  .copy h2 { font-weight: 300; font-size: 68px; line-height: 1.08; letter-spacing: -0.015em; }
+  .copy h2 span { color: var(--dim); }
+  .side { position: absolute; right: var(--m); bottom: 212px; width: 420px; }
+  .side .row { display: flex; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--faint); font-size: 23px; }
+  .side .row:last-child { border-bottom: 1px solid var(--faint); }
+  .side .k { font-family: 'Plex Mono', monospace; font-size: 16px; letter-spacing: 0.2em; color: var(--dim); align-self: center; }
+  .foot { position: absolute; left: var(--m); right: var(--m); bottom: 108px; display: flex; justify-content: space-between; }
+  .foot .dot { display: inline-block; width: 10px; height: 10px; background: var(--signal); margin-right: 16px; vertical-align: 1px; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="render"></div>
+  <div class="top mono"><span>NULLFUNK</span><span>Detail / Tune</span></div>
+  <div class="mark"><img src="nf01-mark.svg" alt="NF-01" /></div>
+  <div class="copy"><h2>Turn the dial.<br /><span>The radio invents a station.</span></h2></div>
+  <div class="side">
+    <div class="row"><span class="k">TUNE</span><span>205 detents, 87.5–108</span></div>
+    <div class="row"><span class="k">VOLUME</span><span>24 steps</span></div>
+    <div class="row"><span class="k">KEYS</span><span>6 backlit presets</span></div>
+  </div>
+  <div class="foot mono"><span><i class="dot"></i>Techno-oligarchs &nbsp;·&nbsp; Big Berlin Hack 2026</span><span>nullfunk.pixeletes.com</span></div>
+</div>
+<script>document.body.dataset.ready = '1';</script>
+</body>
+</html>

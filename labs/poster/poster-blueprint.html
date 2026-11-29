@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NULLFUNK NF-01 — blueprint poster</title>
+<style>
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Light.ttf'); font-weight: 300; }
+  @font-face { font-family: 'Plex Sans'; src: url('../../apps/web/public/fonts/IBMPlexSans-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: 'Plex Mono'; src: url('../../apps/web/public/fonts/IBMPlexMono-Regular.ttf'); }
+  :root { --ink: #f2efe9; --dim: rgba(242, 239, 233, 0.55); --faint: rgba(242, 239, 233, 0.22); --signal: #ff6b2c; --m: 110px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 2400px; background: #050607; overflow: hidden; }
+  .poster { position: relative; width: 1600px; height: 2400px; color: var(--ink); font-family: 'Plex Sans', sans-serif; }
+  .render { position: absolute; inset: 0; background: url('render_top.png') center / cover no-repeat; }
+  .render::after { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(5,6,7,.85) 0%, rgba(5,6,7,0) 18%), linear-gradient(to top, rgba(5,6,7,.9) 0%, rgba(5,6,7,0) 24%); }
+  .frame { position: absolute; inset: 54px; border: 1px solid var(--faint); }
+  .mono { font-family: 'Plex Mono', monospace; font-size: 19px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+  .top { position: absolute; left: var(--m); right: var(--m); top: 104px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .top .logo { width: 210px; }
+  .top .logo svg { width: 100%; height: auto; display: block; }
+  .top .meta { text-align: right; line-height: 1.9; }
+  .top .meta b { color: var(--ink); font-weight: 400; }
+  svg.dims { position: absolute; inset: 0; width: 1600px; height: 2400px; overflow: visible; }
+  svg.dims line, svg.dims path { stroke: var(--ink); stroke-width: 1.4; fill: none; }
+  svg.dims .ext { stroke: var(--faint); }
+  svg.dims .lead { stroke: var(--signal); stroke-width: 1.6; }
+  svg.dims text { font-family: 'Plex Mono', monospace; fill: var(--ink); font-size: 24px; letter-spacing: 0.1em; }
+  svg.dims text.lbl { font-size: 18px; letter-spacing: 0.2em; fill: var(--dim); }
+  svg.dims circle.mk { fill: rgba(5, 6, 7, 0.75); stroke: var(--signal); stroke-width: 2; }
+  svg.dims text.mkn { fill: var(--signal); font-size: 22px; letter-spacing: 0; }
+  /* engineering title block */
+  .block { position: absolute; right: var(--m); bottom: 108px; width: 640px; border: 1px solid var(--faint); display: grid; grid-template-columns: 1fr 1fr; }
+  .block div { padding: 16px 20px; border-top: 1px solid var(--faint); }
+  .block div:nth-child(odd) { border-right: 1px solid var(--faint); }
+  .block div:nth-child(-n+2) { border-top: 0; }
+  .block .wide { grid-column: span 2; border-right: 0 !important; }
+  .block .k { display: block; font-family: 'Plex Mono', monospace; font-size: 14px; letter-spacing: 0.2em; color: var(--dim); margin-bottom: 6px; }
+  .block .v { font-size: 24px; }
+  .block .v.big { font-size: 40px; font-weight: 300; }
+  .block .v .o { color: var(--signal); }
+  .note { position: absolute; left: var(--m); bottom: 112px; width: 640px; font-weight: 300; font-size: 42px; line-height: 1.2; }
+  .key { display: flex; gap: 22px; flex-wrap: wrap; }
+  .key i { font-style: normal; color: var(--signal); margin-right: 6px; }
+  .note span { color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="render"></div>
+  <div class="frame"></div>
+  <div class="top">
+    <div class="logo" id="logo"></div>
+    <div class="meta mono"><b>Fig. 01</b> &nbsp;·&nbsp; Plan view<br />Scale 1:1 &nbsp;·&nbsp; mm</div>
+  </div>
+  <svg class="dims" id="dims"></svg>
+  <p class="note">Two knobs, six keys,<br />one screen.<br /><span>Everything else is software.</span></p>
+  <div class="block">
+    <div class="wide"><span class="k">TITLE</span><span class="v big">NULLFUNK <span class="o">NF-01</span></span></div>
+    <div><span class="k">TYPE</span><span class="v">Offline radio-synth</span></div>
+    <div><span class="k">REV</span><span class="v">B</span></div>
+    <div class="wide"><span class="k">PARTS</span><span class="v key"><span><i>1</i>3:2 display</span><span><i>2</i>Keys 1–6</span><span><i>3</i>Tune</span><span><i>4</i>Volume</span></span></div>
+    <div><span class="k">DRAWN</span><span class="v">techno-oligarchs</span></div>
+    <div><span class="k">DATE</span><span class="v">29.11.2026</span></div>
+  </div>
+</div>
+<script>
+  // device bounds in poster pixels, measured from the render (see compose step)
+  const B = { x0: 272, x1: 1340, y0: 568, y1: 1848 }; // measured from render_top.png
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('dims');
+  const el = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; svg.appendChild(e); return e; };
+  const tick = (x, y, ang) => el('path', { d: `M ${x - 9 * Math.cos(ang)} ${y - 9 * Math.sin(ang)} L ${x + 9 * Math.cos(ang)} ${y + 9 * Math.sin(ang)}` });
+  // horizontal: depth 256 above the device
+  const yH = B.y0 - 70;
+  el('line', { class: 'ext', x1: B.x0, y1: B.y0 - 14, x2: B.x0, y2: yH - 22 });
+  el('line', { class: 'ext', x1: B.x1, y1: B.y0 - 14, x2: B.x1, y2: yH - 22 });
+  el('line', { x1: B.x0, y1: yH, x2: B.x1, y2: yH });
+  tick(B.x0, yH, -Math.PI / 4); tick(B.x1, yH, -Math.PI / 4);
+  el('text', { x: (B.x0 + B.x1) / 2, y: yH - 16, 'text-anchor': 'middle' }, '256');
+  // vertical: width 300 left of the device
+  const xV = B.x0 - 70;
+  el('line', { class: 'ext', x1: B.x0 - 14, y1: B.y0, x2: xV - 22, y2: B.y0 });
+  el('line', { class: 'ext', x1: B.x0 - 14, y1: B.y1, x2: xV - 22, y2: B.y1 });
+  el('line', { x1: xV, y1: B.y0, x2: xV, y2: B.y1 });
+  tick(xV, B.y0, -Math.PI / 4); tick(xV, B.y1, -Math.PI / 4);
+  const t = el('text', { x: xV - 16, y: (B.y0 + B.y1) / 2, 'text-anchor': 'middle', transform: `rotate(-90 ${xV - 16} ${(B.y0 + B.y1) / 2})` }, '300');
+  // numbered part markers (fractions of the device box); the key is in the title block
+  const W = B.x1 - B.x0, H = B.y1 - B.y0;
+  [[0.40, 0.40], [0.705, 0.52], [0.35, 0.88], [0.62, 0.88]].forEach(([fx, fy], i) => {
+    const px = B.x0 + W * fx, py = B.y0 + H * fy;
+    el('circle', { class: 'mk', cx: px, cy: py, r: 22 });
+    el('text', { class: 'mkn', x: px, y: py + 8, 'text-anchor': 'middle' }, String(i + 1));
+  });
+  fetch('../../assets/nullfunk-wordmark.svg').then((r) => r.text()).then((s) => { document.getElementById('logo').innerHTML = s; document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

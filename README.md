@@ -70,12 +70,13 @@
 1. [Why NF-01](#why-nf-01)
 2. [Showcase](#showcase)
 3. [Hardware design](#hardware-design)
-4. [Quickstart](#quickstart)
-5. [Architecture](#architecture)
-6. [Offline model benchmarks](#offline-model-benchmarks)
-7. [Security (Aikido)](#security-aikido)
-8. [Partners and stack](#partners-and-stack)
-9. [Repository map](#repository-map)
+4. [Posters](#posters)
+5. [Quickstart](#quickstart)
+6. [Architecture](#architecture)
+7. [Offline model benchmarks](#offline-model-benchmarks)
+8. [Security (Aikido)](#security-aikido)
+9. [Partners and stack](#partners-and-stack)
+10. [Repository map](#repository-map)
 
 ---
 
@@ -229,6 +230,35 @@ Modelled from scratch in Blender 5.2 (`labs/3d-model/nf01/nf01_scene.blend`): a 
 </p>
 
 </details>
+
+---
+
+## Posters
+
+Four posters of the NF-01, rendered in Blender (Cycles) from the same scene, with the app's own Mono Deck screen on the display. Click any poster for the full size (1600 × 2400).
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="assets/posters/nf01-poster-hero.jpg"><img src="assets/posters/nf01-poster-hero.jpg" alt="NF-01 poster: hero" width="100%" /></a><br />
+      <sub><strong>Hero</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="assets/posters/nf01-poster-blueprint.jpg"><img src="assets/posters/nf01-poster-blueprint.jpg" alt="NF-01 poster: blueprint" width="100%" /></a><br />
+      <sub><strong>Blueprint</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="assets/posters/nf01-poster-paper.jpg"><img src="assets/posters/nf01-poster-paper.jpg" alt="NF-01 poster: paper" width="100%" /></a><br />
+      <sub><strong>Paper</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="assets/posters/nf01-poster-macro.jpg"><img src="assets/posters/nf01-poster-macro.jpg" alt="NF-01 poster: macro" width="100%" /></a><br />
+      <sub><strong>Macro</strong></sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Sources: <code>labs/poster/</code> (layouts and the headless Blender render script).</sub>
 
 ---
 

@@ -65,3 +65,8 @@ labs/3d-model/nf01/nf01_device.glb
 
 # Playwright MCP screenshots / logs
 .playwright-mcp/
+
+# Poster renders and exports (regenerate with labs/poster/render_poster.py)
+labs/poster/render_*.png
+labs/poster/poster_render.png
+labs/poster/nullfunk-nf01-poster*.png
