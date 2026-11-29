@@ -86,3 +86,23 @@
 | `"Solar flare just lit up the sky, sprinting back to the hatch!"` | `drum-and-bass` · `172 BPM` · `E minor` | `CORONA RELAY 09` | *"Sky just turned blinding white over the ridge. Keep your head down and sprint for the iron hatch—I'll hold the beacon open till you clear the blast door."* |
 | `"Stay on this station, drop the drums and leave just the haze"` | `dub-techno` · `114 BPM` · `F minor` *(muted: `drums`)* | `ASHFALL RELAY 04` | *"Ash rain tapping on the skylight. Pulling the pulse back so the haze can hang over the bunker a little longer. Stay dry out there."* |
 | `"Give me dark E phrygian 303 acid from the reactor basement"` | `acid-house` · `128 BPM` · `E phrygian` | `REACTOR-303 // SUBLEVEL HAZE` | *"Clear sky above the hatch, but the cellar pipes are singing low and wet. Pulling cold current from the reactor core for you. Stay warm down there."* |
+
+---
+
+## v3 Compact ONNX Benchmark (`onnx-qwen3-0.6b-v3`, Q4F16)
+
+Evaluated via [`tools/benchmark_v3_onnx.mjs`](../tools/benchmark_v3_onnx.mjs) using `@huggingface/transformers` on the exact same 24-prompt suite (raw results in [`distil/benchmark_v3_onnx_results.json`](benchmark_v3_onnx_results.json)):
+
+| Metric | v2 `Qwen3-0.6B` (`Q4_K_M` GGUF) | **v3 Compact `Qwen3-0.6B` (`Q4F16` ONNX)** | Delta |
+|---|---:|---:|---|
+| **Disk Size** | 378 MB | 538 MB (`model_q4f16.onnx` + `.data`) | Self-hosted WebGPU ONNX |
+| **Mean Output Tokens** | 160.4 tok | **113.3 tok** | **−29.4% tokens** |
+| **Raw JSON Valid (No Fences)** | 24/24 (100%) | **24/24 (100%)** | Tied (100%) |
+| **Strict Schema Pass** | 24/24 (100%) | 21/24 (88%)* | 3 edge-case slips |
+| **Zero DSP Jargon** | 23/24 (96%) | **24/24 (100%)** | **+4% (100%)** |
+| **Modal Scales (3 prompts)** | 0/3 (0%) | **3/3 (100%)** (`E phrygian`, `D dorian`, `F lydian`) | **+100%** |
+| **Explicit Constraints (8)** | 4/8 (50%) | **5/8 (63%)** | **+13%** |
+| **Unique Genres Hit** | 11 | **13** | **+2 genres** |
+| **CPU Speed (Node ORT `q4f16`)** | 28.2 tok/s (`6.23 s`, `llama.cpp` AVX2) | 9.7 tok/s (`11.78 s`, software FP16→FP32) | `q4f16` targets **WebGPU** (~1.3–1.8 s on GPU) |
+
+*\*Notes: (1) `q4f16` ONNX is optimized for Browser **WebGPU** FP16 shaders — on CPU-only runtimes without AVX-512 FP16, `llama.cpp` `Q4_K_M` GGUF is ~3× faster. (2) Always pass `enable_thinking: false` in `apply_chat_template` (wired into `BrowserOnnxProvider`) so Qwen3 skips `<think>` tokens.*

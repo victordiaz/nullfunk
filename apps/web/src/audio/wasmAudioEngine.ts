@@ -20,8 +20,14 @@ export type AudioMode = 'worklet' | 'script-processor' | 'none';
 
 export const DEFAULT_BROWSER_MODEL_URL = 'models/nullfunk-dj-v2-qwen3-0.6b-q4.gguf';
 export const DEFAULT_BROWSER_MODEL_NAME = 'Qwen3-0.6B Q4 (WASM)';
-export const DEFAULT_WEBGPU_MODEL_ID = 'onnx-qwen3-0.6b-v2';
-export const DEFAULT_WEBGPU_MODEL_NAME = 'Qwen3-0.6B Q4F16 (WebGPU)';
+export const DEFAULT_WEBGPU_MODEL_ID = 'onnx-qwen3-0.6b-v3';
+export const DEFAULT_WEBGPU_MODEL_NAME = 'Qwen3-0.6B v3 Q4F16 (WebGPU)';
+
+const DJ_SYSTEM_PROMPT_V3_COMPACT = `You are NULLFUNK NF-01, an offline post-apocalyptic radio-synth DJ. Given State and Request, output ONLY a single minified JSON object (no markdown, no prose):
+{"s":str<=36 callsign,"l":str<=95 evocative in-world radio line (NO DSP/BPM/Hz/filter jargon),"g":genre,"b":int 55-180,"k":key/mode,"e":0-1,"m":0-1,"fm":"lp"|"hp"|"bp"|"nt","fc":80-18000,"fr":0-0.85,"rs":0-1,"tw":0-1,"dm":0-1,"rm":0-1,"tb":1-8,"mr":[optional muted roles]}
+Genres: ambient,dark-ambient,drone,classical,neo-classical,lofi-hiphop,jazz,bossa-nova,soul-funk,reggae-dub,downtempo,afrobeat,berlin-techno,minimal-techno,dub-techno,acid-house,house,deep-house,melodic-techno,synthwave,vaporwave,shoegaze,post-rock,rock,trap,dubstep,drum-and-bass,liquid-dnb.
+Roles: drums,bass,chords,pad,arp,lead,dub-stab (omit "mr" if none).
+Honor exact requested genre, modal key (e.g. D dorian, E phrygian, F lydian), BPM range, and tactical stem mutes (preserve genre on stay/keep edits).`;
 
 export interface WasmAudioState {
   phase: EnginePhase;
@@ -157,8 +163,9 @@ class WasmAudioEngine {
           wasmPaths: ortWasmBaseUrl,
           dtype: 'q4f16',
           device: 'webgpu',
-          maxTokens: 320,
+          maxTokens: 180,
           temperature: 0.35,
+          systemPromptOverride: DJ_SYSTEM_PROMPT_V3_COMPACT,
           loadTransformersModule: () =>
             import('@huggingface/transformers') as Promise<Record<string, unknown>>,
         },

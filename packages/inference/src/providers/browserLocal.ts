@@ -307,10 +307,17 @@ export class BrowserGgufProvider implements InferenceProvider {
   }
 }
 
-type TextGenerationPipelineLike = (
-  messages: Array<{ role: string; content: string }>,
+type TextGenerationPipelineLike = ((
+  input: string | Array<{ role: string; content: string }>,
   options?: Record<string, unknown>
-) => Promise<Array<{ generated_text?: string | Array<{ role: string; content: string }> }>>;
+) => Promise<Array<{ generated_text?: string | Array<{ role: string; content: string }> }>>) & {
+  tokenizer?: {
+    apply_chat_template?: (
+      messages: Array<{ role: string; content: string }>,
+      options?: Record<string, unknown>
+    ) => string;
+  };
+};
 
 export interface BrowserOnnxOptions {
   /** Model ID or folder name under localModelPath (default 'onnx-community/Qwen3-0.6B-ONNX'). */
@@ -325,6 +332,8 @@ export interface BrowserOnnxOptions {
   maxTokens?: number;
   /** Sampling temperature (default 0.35). */
   temperature?: number;
+  /** Optional override for the system prompt (e.g. compact v3 prompt for v3 ONNX models). */
+  systemPromptOverride?: string;
   /** Optional local URL prefix or file map for ONNX Runtime Web WASM/MJS binaries (avoids jsDelivr CDN). */
   wasmPaths?: string | Record<string, string>;
   /** Optional custom loader for `@huggingface/transformers` (helps bundlers like Vite). */
@@ -351,6 +360,7 @@ export class BrowserOnnxProvider implements InferenceProvider {
   private readonly device: 'webgpu' | 'wasm';
   private readonly maxTokens: number;
   private readonly temperature: number;
+  private readonly systemPromptOverride?: string;
   private readonly wasmPaths?: string | Record<string, string>;
   private readonly loadTransformersModule?: () => Promise<Record<string, unknown>>;
   private generator: TextGenerationPipelineLike | null = null;
@@ -362,6 +372,7 @@ export class BrowserOnnxProvider implements InferenceProvider {
     this.device = options.device ?? 'webgpu';
     this.maxTokens = options.maxTokens ?? 320;
     this.temperature = options.temperature ?? 0.35;
+    this.systemPromptOverride = options.systemPromptOverride;
     this.wasmPaths = options.wasmPaths;
     this.loadTransformersModule = options.loadTransformersModule;
   }
@@ -478,17 +489,31 @@ export class BrowserOnnxProvider implements InferenceProvider {
     }
 
     const start = performance.now();
-    const outputs = await this.generator(
-      [
-        { role: 'system', content: req.systemPrompt },
-        { role: 'user', content: req.userPrompt },
-      ],
-      {
+    const messages = [
+      { role: 'system', content: this.systemPromptOverride ?? req.systemPrompt },
+      { role: 'user', content: req.userPrompt },
+    ];
+    let outputs: Array<{ generated_text?: string | Array<{ role: string; content: string }> }>;
+    if (typeof this.generator.tokenizer?.apply_chat_template === 'function') {
+      // Disable Qwen3 `<think>` reasoning block to cut latency 2-3x
+      const formatted = this.generator.tokenizer.apply_chat_template(messages, {
+        tokenize: false,
+        add_generation_prompt: true,
+        enable_thinking: false,
+      });
+      outputs = await this.generator(formatted, {
         max_new_tokens: this.maxTokens,
         temperature: this.temperature,
         do_sample: this.temperature > 0,
-      }
-    );
+        return_full_text: false,
+      });
+    } else {
+      outputs = await this.generator(messages, {
+        max_new_tokens: this.maxTokens,
+        temperature: this.temperature,
+        do_sample: this.temperature > 0,
+      });
+    }
 
     const first = outputs?.[0]?.generated_text;
     let rawOutput = '';
