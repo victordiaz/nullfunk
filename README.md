@@ -278,6 +278,16 @@ The distilled v3 model is on Hugging Face at [`imanolgo/nullfunk-dj-v3-qwen3-0.6
 
 ### 2. Web studio (`apps/web`)
 
+One command (starts `llama-server`, builds the WASM core and installs npm deps if missing, opens the browser, stops everything on Ctrl+C):
+
+```bash
+scripts/start-web.sh                 # dev server
+scripts/start-web.sh --rebuild-wasm  # after changing the Rust core
+scripts/start-web.sh --preview       # production build
+```
+
+Or by hand:
+
 ```bash
 # optional: local model server for AI steering (skip it to use the built-in fallback)
 llama-server -m distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf --jinja --reasoning off \
@@ -295,9 +305,15 @@ Watch the film or click **Explore**. Drag the knobs, press keys **1–6**, or pr
 Starts a local `llama-server` (Vulkan GPU if available, otherwise CPU), opens the native app and stops the server on exit:
 
 ```bash
+scripts/start-desktop.sh       # v3 model + workspace build, starts at 91.3 MHz
+scripts/start-desktop.sh 94.2  # or tune straight to Berlin Techno
+
+# legacy launcher (labs/audio-engine build)
 ./start-nullfunk.sh          # starts at 91.3 MHz (Lo-Fi Shelter)
 ./start-nullfunk.sh 94.2     # or tune straight to Berlin Techno
 ```
+
+Both `scripts/` launchers reuse an `llama-server` that is already running and fall back to the built-in Rust director if the model or binary is missing. Overrides: `NULLFUNK_MODEL` (GGUF path), `NULLFUNK_SLM_THREADS`, `LLAMA_SERVER_BIN`, and `NULLFUNK_NO_LLM=1` to skip the model.
 
 Prompts to try:
 - **Moods:** `salty green` · `spicy berlin` · `velvet rust` · `burnt honey`
@@ -481,7 +497,8 @@ nullfunk/
 ├── assets/                 # logos, renders, demo presets, screenshots
 ├── labs/                   # R&D: Blender model, voice lab, visual experiments
 ├── tools/                  # benchmark harnesses and local tooling
-├── start-nullfunk.sh       # one-command desktop launcher
+├── scripts/                # start-web.sh · start-desktop.sh (model + app launchers)
+├── start-nullfunk.sh       # legacy desktop launcher (labs build)
 ├── ARCHITECTURE.md         # deep dive: architecture, DSP, DjDirective contract
 └── SECURITY.md             # Aikido audit log
 ```
