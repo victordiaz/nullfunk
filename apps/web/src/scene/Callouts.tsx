@@ -29,7 +29,7 @@ type V = [number, number, number];
 type Group = 'dims' | 'json' | 'partners';
 const FILM_LINES: Record<Group, string[]> = {
   dims: ['01'], // size callouts only open the film, then go away
-  json: ['demo2'],
+  json: [], // JSON overlays for Presets 01 & 02 render via CommercialOverlays
   partners: ['07'],
 };
 /** Opacity when exploring (outside the film) and how long it stays after entering (s). */

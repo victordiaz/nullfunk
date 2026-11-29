@@ -52,36 +52,96 @@ export type OverlayKind =
   | 'demo-dial'
   | 'demo-live-dial'
   | 'demo-prompt'
-  | 'json'
+  | 'json-preset-1'
+  | 'json-preset-2'
   | 'stack'
   | 'partners-ai'
   | 'partners'
   | 'targets'
   | 'outro';
 
-export type DemoCue = 'dial-sweep' | 'prompt-preset' | 'apply-preset';
+export type DemoCue = 'dial-sweep' | 'prompt-preset-1' | 'apply-preset-1' | 'apply-preset-2';
 
-/** Curated LLM input/output pair from assets/demo-presets/06_eastern_maqam_downtempo.json */
-export const DEMO_PRESET_INPUT = 'orange dust drifting across the dry basin';
-export const DEMO_PRESET_DIRECTIVE = {
-  station_name: 'DESERT RELAY // MAQAM BAYATI',
-  dj_log:
-    'Quarter-tone signal drifting across the dry basin. Tuning microtonal Maqam Bayati at 92 BPM with warm tape delay.',
-  genre: 'downtempo',
-  bpm: 92,
-  key: 'D maqam bayati',
-  energy: 0.62,
-  mutation_rate: 0.48,
-  filter_mode: 'low_pass',
-  filter_cutoff: 7200.0,
-  filter_resonance: 0.2,
-  radio_static: 0.09,
-  tape_wear: 0.28,
-  delay_mix: 0.44,
-  reverb_mix: 0.54,
-  transition_bars: 1,
-  muted_roles: [] as string[],
+export interface DemoPresetPair {
+  index: string;
+  file: string;
+  input: string;
+  footer: string;
+  directive: {
+    station_name: string;
+    dj_log: string;
+    genre: string;
+    bpm: number;
+    key: string;
+    energy: number;
+    mutation_rate: number;
+    filter_mode: string;
+    filter_cutoff: number;
+    filter_resonance: number;
+    radio_static: number;
+    tape_wear: number;
+    delay_mix: number;
+    reverb_mix: number;
+    transition_bars: number;
+    muted_roles: string[];
+  };
+}
+
+/** First two prerecorded offline SLM pairs from assets/demo-presets/ (no live LLM required). */
+export const DEMO_PRESET_1: DemoPresetPair = {
+  index: '01',
+  file: 'assets/demo-presets/01_chamber_classical.json',
+  input: 'rain on the cracked conservatory glass',
+  footer: 'Preset 01 · Chamber Classical (D harmonic minor) · Clamped in safe Rust',
+  directive: {
+    station_name: 'CONSERVATORY RUIN // CHAMBER',
+    dj_log:
+      'Glass roof intact over the recital hall. Acoustic piano, cello, and strings in D harmonic minor with cathedral reverb.',
+    genre: 'classical',
+    bpm: 94,
+    key: 'D harmonic minor',
+    energy: 0.5,
+    mutation_rate: 0.34,
+    filter_mode: 'low_pass',
+    filter_cutoff: 10200.0,
+    filter_resonance: 0.1,
+    radio_static: 0.06,
+    tape_wear: 0.18,
+    delay_mix: 0.14,
+    reverb_mix: 0.62,
+    transition_bars: 1,
+    muted_roles: ['drums', 'dub-stab'],
+  },
 };
+
+export const DEMO_PRESET_2: DemoPresetPair = {
+  index: '02',
+  file: 'assets/demo-presets/02_acid_reactor_303.json',
+  input: 'copper wire sparking in the bunker',
+  footer: 'Preset 02 · Acid Reactor 303 (A minor, 126 BPM) · Clamped in safe Rust',
+  directive: {
+    station_name: 'ACID REACTOR // 303 CORE',
+    dj_log:
+      'Reactor coolant humming at 126 BPM. Pushing 303 resonance into the red with crisp 909 hats and tight dub echoes.',
+    genre: 'acid-house',
+    bpm: 126,
+    key: 'A minor',
+    energy: 0.86,
+    mutation_rate: 0.56,
+    filter_mode: 'low_pass',
+    filter_cutoff: 9200.0,
+    filter_resonance: 0.54,
+    radio_static: 0.05,
+    tape_wear: 0.14,
+    delay_mix: 0.34,
+    reverb_mix: 0.2,
+    transition_bars: 1,
+    muted_roles: [],
+  },
+};
+
+/** Seconds inside demo2b spent typing Preset 02's input before revealing its JSON & applying audio. */
+export const DEMO_PRESET_2_PROMPT_SECS = 2.2;
 export type MusicCue = 'off' | 'bed' | 'swell' | 'fade';
 
 export interface Line {
@@ -151,7 +211,7 @@ export const NARRATION: Line[] = [
     act: 'THE WHY',
     speaker: 'B',
     text: "I'm Imanol. Cloud music models stop working the second you lose signal, and asking a local model to write raw MIDI is slow. So we split the job.",
-    secs: 12.0,
+    secs: 10.5,
     A: 'agree',
     B: 'passionate',
     present: 'B',
@@ -195,8 +255,8 @@ export const NARRATION: Line[] = [
     id: '04',
     act: 'THE WHAT',
     speaker: 'B',
-    text: 'You can also type a scene or a feeling. Watch what happens when we type orange dust drifting across the dry basin.',
-    secs: 11.0,
+    text: 'You can also type a scene or a feeling. Watch how two short phrases turn into live JSON directives—completely offline.',
+    secs: 8.5,
     A: 'listen',
     B: 'raised',
     present: 'B',
@@ -204,21 +264,35 @@ export const NARRATION: Line[] = [
     audio: 'audio/narration/line-04.mp3',
     sfx: 'audio/sfx/holo-chime.mp3',
     overlay: 'demo-prompt',
-    demoCue: 'prompt-preset',
+    demoCue: 'prompt-preset-1',
     music: 'bed',
     bokeh: 1.7,
   },
   {
-    id: 'demo2',
-    act: 'LIVE DEMO',
+    id: 'demo2a',
+    act: 'LIVE DEMO · 01',
     speaker: 'none',
     text: '',
-    secs: 9.0,
+    secs: 7.5,
     A: 'agree',
     B: 'open',
     cam: 'chassisSweep',
-    overlay: 'json',
-    demoCue: 'apply-preset',
+    overlay: 'json-preset-1',
+    demoCue: 'apply-preset-1',
+    music: 'off',
+    bokeh: 1.8,
+  },
+  {
+    id: 'demo2b',
+    act: 'LIVE DEMO · 02',
+    speaker: 'none',
+    text: '',
+    secs: 8.5,
+    A: 'open',
+    B: 'agree',
+    cam: 'displayMacro',
+    overlay: 'json-preset-2',
+    demoCue: 'apply-preset-2',
     music: 'off',
     bokeh: 1.8,
   },
@@ -227,11 +301,11 @@ export const NARRATION: Line[] = [
     act: 'THE HOW',
     speaker: 'A',
     text: 'Under the hood, one safe Rust codebase with zero unsafe code compiles to WebAssembly for this 3D studio, to a desktop app, and to a native Android library.',
-    secs: 12.0,
+    secs: 11.0,
     A: 'chat',
     B: 'agree',
     present: 'A',
-    cam: 'jsonRead',
+    cam: 'victorMedium',
     audio: 'audio/narration/line-05.mp3',
     overlay: 'stack',
     music: 'bed',
@@ -257,7 +331,7 @@ export const NARRATION: Line[] = [
     act: 'PARTNERS',
     speaker: 'A',
     text: 'Tavily grounded our twenty-eight genres and microtonal scales with live music theory research, and Aikido audited our code and dependencies for security.',
-    secs: 13.0,
+    secs: 11.0,
     A: 'open',
     B: 'agree',
     cam: 'twoShotCalm',
@@ -272,7 +346,7 @@ export const NARRATION: Line[] = [
     act: 'OFFLINE',
     speaker: 'B',
     text: 'Put it in airplane mode on a laptop, a browser, or an Android phone in your pocket, and it keeps playing.',
-    secs: 9.0,
+    secs: 8.0,
     A: 'agree',
     B: 'open',
     present: 'B',
@@ -287,7 +361,7 @@ export const NARRATION: Line[] = [
     act: 'OUTRO',
     speaker: 'A',
     text: 'The airwaves are dead. The radio plays on. Thanks for listening.',
-    secs: 5.0,
+    secs: 5.5,
     A: 'wave',
     B: 'wave',
     cam: 'pullbackWide',
@@ -301,7 +375,7 @@ export const NARRATION: Line[] = [
     act: 'OUTRO',
     speaker: 'none',
     text: '',
-    secs: 4.0,
+    secs: 4.5,
     A: 'idle',
     B: 'idle',
     cam: 'outroHold',
@@ -396,10 +470,35 @@ export function toggleTourMute() {
   notify();
 }
 
+export const IS_RENDER_MODE =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render') === '1';
+
 export function seekTourTo(seconds: number) {
-  tour.now = Math.max(0, Math.min(TOUR_SECS - 0.05, seconds));
+  tour.now = Math.max(0, Math.min(TOUR_SECS - 0.001, seconds));
   tour.seekSeq += 1;
   notify();
+}
+
+// Deterministic headless video-render hook (?render=1)
+if (typeof window !== 'undefined') {
+  (window as unknown as Record<string, unknown>).__nullfunkRender = {
+    get duration() {
+      return TOUR_SECS;
+    },
+    isReady: () => tour.sceneReady,
+    start: () => {
+      tour.active = true;
+      tour.started = true;
+      tour.paused = true;
+      tour.muted = true;
+      tour.now = 0;
+      notify();
+    },
+    seekTo: (t: number) => {
+      tour.now = Math.max(0, Math.min(TOUR_SECS - 0.001, t));
+      notify();
+    },
+  };
 }
 
 function subscribe(l: () => void) {

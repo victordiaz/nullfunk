@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import { radio } from '@nullfunk/screen';
 import { wasmAudio } from '../audio/wasmAudioEngine';
 import {
-  DEMO_PRESET_DIRECTIVE,
-  DEMO_PRESET_INPUT,
+  DEMO_PRESET_1,
+  DEMO_PRESET_2,
+  DEMO_PRESET_2_PROMPT_SECS,
   lineAt,
   registerAudioUnlocker,
   tour,
@@ -221,9 +222,11 @@ export function TourAudio() {
         }
       }
 
-      // Live Rust WASM synth cues during dedicated demo windows
+      // Live Rust WASM synth cues during dedicated offline demo windows (zero live LLM required)
       const isLiveSynthWindow =
-        !tour.paused && !tour.muted && (line.demoCue === 'dial-sweep' || line.demoCue === 'apply-preset');
+        !tour.paused &&
+        !tour.muted &&
+        (line.demoCue === 'dial-sweep' || line.demoCue === 'apply-preset-1' || line.demoCue === 'apply-preset-2');
       wasmAudio.setMuted(!isLiveSynthWindow);
 
       if (line.demoCue === 'dial-sweep') {
@@ -240,27 +243,49 @@ export function TourAudio() {
             radio.selectGenre('jazz');
           }
         }
-      } else if (line.demoCue === 'prompt-preset') {
-        if (lastDemoStep.current !== 'prompt-preset') {
-          lastDemoStep.current = 'prompt-preset';
+      } else if (line.demoCue === 'prompt-preset-1') {
+        if (lastDemoStep.current !== 'prompt-preset-1') {
+          lastDemoStep.current = 'prompt-preset-1';
           radio.setModelActivity({
             phase: 'thinking',
-            backend: 'LOCAL OFFLINE SLM',
-            modelName: 'Qwen3-0.6B v3 (378 MB)',
-            detail: `Prompt: "${DEMO_PRESET_INPUT}"`,
+            backend: 'OFFLINE DEMO PRESET',
+            modelName: 'Qwen3-0.6B v3 (Pair 01)',
+            detail: `Prompt: "${DEMO_PRESET_1.input}"`,
           });
         }
-      } else if (line.demoCue === 'apply-preset') {
-        if (lastDemoStep.current !== 'apply-preset') {
-          lastDemoStep.current = 'apply-preset';
-          wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_DIRECTIVE));
+      } else if (line.demoCue === 'apply-preset-1') {
+        if (lastDemoStep.current !== 'apply-preset-1') {
+          lastDemoStep.current = 'apply-preset-1';
+          wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_1.directive));
           radio.setLayout('OP-1 Rig');
           radio.setModelActivity({
             phase: 'ready',
-            backend: 'LOCAL OFFLINE SLM',
-            modelName: 'Qwen3-0.6B v3 (378 MB)',
-            detail: `Active: ${DEMO_PRESET_DIRECTIVE.station_name} · ${DEMO_PRESET_DIRECTIVE.key}`,
+            backend: 'OFFLINE DEMO PRESET',
+            modelName: 'Qwen3-0.6B v3 (Pair 01)',
+            detail: `Active: ${DEMO_PRESET_1.directive.station_name} · ${DEMO_PRESET_1.directive.key}`,
           });
+        }
+      } else if (line.demoCue === 'apply-preset-2') {
+        const sub = local < DEMO_PRESET_2_PROMPT_SECS ? 'prompt-preset-2' : 'apply-preset-2';
+        if (lastDemoStep.current !== sub) {
+          lastDemoStep.current = sub;
+          if (sub === 'prompt-preset-2') {
+            radio.setModelActivity({
+              phase: 'thinking',
+              backend: 'OFFLINE DEMO PRESET',
+              modelName: 'Qwen3-0.6B v3 (Pair 02)',
+              detail: `Prompt: "${DEMO_PRESET_2.input}"`,
+            });
+          } else {
+            wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_2.directive));
+            radio.setLayout('Spectrum');
+            radio.setModelActivity({
+              phase: 'ready',
+              backend: 'OFFLINE DEMO PRESET',
+              modelName: 'Qwen3-0.6B v3 (Pair 02)',
+              detail: `Active: ${DEMO_PRESET_2.directive.station_name} · ${DEMO_PRESET_2.directive.key}`,
+            });
+          }
         }
       } else if (lastDemoStep.current !== '') {
         lastDemoStep.current = '';
