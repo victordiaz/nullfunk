@@ -195,7 +195,7 @@ function pollLegacyModelStatus() {
 if (android) {
   if (typeof android.isPlaying === 'function') {
     try {
-      setTransportState({ playing: Boolean(android.isPlaying()) });
+      setTransportState({ ...radio.transport, playing: Boolean(android.isPlaying()) });
     } catch {
       // Ignore bridge errors
     }
@@ -249,7 +249,7 @@ if (android) {
       if (typeof android.isPlaying === 'function') {
         const nativePlaying = Boolean(android.isPlaying());
         if (radio.transport.playing !== nativePlaying) {
-          setTransportState({ playing: nativePlaying });
+          setTransportState({ ...radio.transport, playing: nativePlaying });
           syncControls();
         }
       }
