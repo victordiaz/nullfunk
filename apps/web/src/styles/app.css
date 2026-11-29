@@ -461,8 +461,8 @@ kbd {
 
 .partners-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 @media (max-width: 780px) {
   .partners-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -558,6 +558,108 @@ kbd {
   width: 100%;
   transform-origin: left;
   background: linear-gradient(90deg, #5ef2ff, #b8ffcb);
+}
+
+/* ── Live Demo & Act Callout Cards ─────────────────────────────── */
+.cinema-time {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  color: rgba(210, 224, 232, 0.72);
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.demo-callout {
+  position: absolute;
+  top: 78px;
+  right: 28px;
+  width: min(370px, 88vw);
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: rgba(9, 12, 16, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-top: 2px solid #5ef2ff;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+  z-index: 14;
+  pointer-events: none;
+  animation: card-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.demo-callout.live {
+  border-top-color: #8bf5b5;
+}
+
+.demo-callout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.demo-callout-kicker {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #5ef2ff;
+}
+
+.demo-callout.live .demo-callout-kicker {
+  color: #8bf5b5;
+}
+
+.demo-callout-title {
+  margin-top: 6px;
+  font-family: 'Orbitron', -apple-system, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f4f8fa;
+}
+
+.demo-callout-body {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: rgba(224, 234, 240, 0.84);
+}
+
+.demo-steps {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.demo-step {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0.55;
+  transition: opacity 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.demo-step.active {
+  opacity: 1;
+  background: rgba(94, 242, 255, 0.08);
+  border-color: rgba(94, 242, 255, 0.28);
+}
+
+.demo-step strong {
+  display: block;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #f4f8fa;
+}
+
+.demo-step span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(206, 220, 228, 0.78);
 }
 
 @keyframes fade-in {

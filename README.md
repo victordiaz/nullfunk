@@ -1,56 +1,208 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/nullfunk-logo.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/nullfunk-logo-light.svg" />
-    <img src="assets/nullfunk-logo.svg" alt="NULLFUNK NF-01" width="380" />
-  </picture>
-</p>
+<div align="center">
 
-<h1 align="center">NULLFUNK NF-01</h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nullfunk-logo.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/nullfunk-logo-light.svg" />
+  <img src="assets/nullfunk-logo.svg" alt="NULLFUNK NF-01" width="400" />
+</picture>
 
-<p align="center">
+<h1>NULLFUNK NF-01</h1>
+
+<p>
   <strong><em>"The airwaves are dead. The radio plays on."</em></strong><br />
-  A 100% offline, post-apocalyptic autonomous radio-synth in pure safe Rust, steered in real time by fine-tuned edge Small Language Models across <strong>3D Web</strong>, <strong>Android</strong>, and <strong>Desktop</strong>.
+  A 100% offline, post-apocalyptic autonomous radio-synth in pure safe Rust — steered in real time by fine-tuned edge Small Language Models across <strong>3D Web</strong>, <strong>Desktop</strong>, and <strong>Android</strong>.
 </p>
 
-<p align="center">
-  <a href="https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b"><img src="https://img.shields.io/badge/HuggingFace-v3%20ONNX%20%2B%20GGUF-ffd21e?logo=huggingface&logoColor=000" alt="Hugging Face Model" /></a>
-  <img src="https://img.shields.io/badge/Rust-%23!%5Bforbid(unsafe__code)%5D-dea584?logo=rust&logoColor=000" alt="Pure Safe Rust" />
-  <img src="https://img.shields.io/badge/Offline-100%25%20Airplane%20Mode-22c55e" alt="100% Offline" />
-  <img src="https://img.shields.io/badge/Targets-Web%203D%20%C2%B7%20Android%20%C2%B7%20Desktop-0ea5e9" alt="Web 3D, Android, Desktop" />
-  <img src="https://img.shields.io/badge/BIG%20BERLIN%20HACK-Nov%2028%E2%80%9329%2C%202026-ff5500" alt="BIG BERLIN HACK 2026" />
+<p>
+  <a href="https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b"><img src="https://img.shields.io/badge/HuggingFace-v3_ONNX_+_GGUF-ffd21e?style=for-the-badge&logo=huggingface&logoColor=000" alt="Hugging Face Model" /></a>
+  <img src="https://img.shields.io/badge/Rust-forbid(unsafe__code)-dea584?style=for-the-badge&logo=rust&logoColor=000" alt="Pure Safe Rust" />
+  <img src="https://img.shields.io/badge/Offline-100%25_Airplane_Mode-22c55e?style=for-the-badge" alt="100% Offline" />
+  <img src="https://img.shields.io/badge/Targets-Web_3D_%C2%B7_Desktop_%C2%B7_Android-0ea5e9?style=for-the-badge" alt="Web 3D, Desktop, Android" />
+  <img src="https://img.shields.io/badge/BIG_BERLIN_HACK-Nov_28%E2%80%9329,_2026-ff5500?style=for-the-badge" alt="BIG BERLIN HACK 2026" />
 </p>
 
-<p align="center">
+<p>
   <strong>Team <code>techno-oligarchs</code></strong> · <a href="https://github.com/victordiaz">Victor Diaz</a> &amp; <a href="https://github.com/ImanolGo">Imanol Gomez</a><br />
-  <strong>Main Track:</strong> Distil Labs — <em>Going Offline</em> · <strong>Side Challenges:</strong> Gemini · Tavily · Aikido · F13
+  <strong>Main Track:</strong> Distil Labs — <em>Going Offline</em> &nbsp;·&nbsp; <strong>Side Challenges:</strong> Gemini · Tavily · Aikido
+</p>
+
+<p>
+  <a href="#visual-showcase--one-rust-core-three-live-surfaces"><strong>Showcase</strong></a> &nbsp;·&nbsp;
+  <a href="#industrial-design--blender-52-cycles-renders"><strong>Hardware Design</strong></a> &nbsp;·&nbsp;
+  <a href="#the-why--motivation"><strong>The Why</strong></a> &nbsp;·&nbsp;
+  <a href="#quickstart--play-in-60-seconds"><strong>Quickstart</strong></a> &nbsp;·&nbsp;
+  <a href="#architecture--dsp-pipeline"><strong>Architecture</strong></a> &nbsp;·&nbsp;
+  <a href="#offline-slm-benchmarks"><strong>Benchmarks</strong></a> &nbsp;·&nbsp;
+  <a href="#repository-map"><strong>Repo Map</strong></a>
+</p>
+
+<br />
+
+<img src="assets/screenshots/web-nf01-explore.png" alt="NULLFUNK NF-01 3D Web Hardware Simulation & Holographic Presenters" width="100%" />
+
+<sub><strong>NF-01 Studio Simulation (<code>apps/web</code>):</strong> Brushed gunmetal wedge, 3:2 glass OLED driven by live Rust WebAssembly audio, tactile TUNE/VOLUME knobs, backlit preset keys 1–6, and holographic presenters.</sub>
+
+<br /><br />
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <h3><code>378 MB</code></h3>
+      <sub><strong>Distilled Edge SLM</strong><br />Qwen3-0.6B v3 (Q4_K_M GGUF)</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>2.80 s</code></h3>
+      <sub><strong>Laptop CPU p50 Latency</strong><br />&lt;1.0 s GPU · 0 ms WASM fallback</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>28</code> Genres</h3>
+      <sub><strong>Infinite Procedural Audio</strong><br />SoundFont2 + ZDF VA + Modal Scales</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>0</code> <code>unsafe</code></h3>
+      <sub><strong>Pure Safe Rust Core</strong><br /><code>#![forbid(unsafe_code)]</code> · Zero Cloud</sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+## Visual Showcase — One Rust Core, Three Live Surfaces
+
+A **single pure-Rust workspace** (`crates/`) and a **shared OLED screen & 4-tier AI inference layer** (`packages/`) compile into **three complete, runnable applications** plus **publicly hosted offline DJ models**.
+
+### 1. 3D Web Hardware Studio & Narrated Film (`apps/web`)
+> **"The presentation is the app."** Opens with a narrated product film featuring holographic Victor & Imanol presenters (voiced with local offline Chatterbox TTS), then hands straight into **Explore 3D** — a real-time studio simulation wired two-way to the live **708 KB Rust WebAssembly `AudioWorklet`** (`packages/wasm-pkg`).
+
+- **Tactile 3D Hardware:** Drag the knurled chrome **TUNE** and matte-black **VOLUME** knobs with physical detent clicks, or tap backlit keys **1–6** (`berlin-techno`, `acid-house`, `dub-techno`, `synthwave`, `jazz`, `ambient`).
+- **Glass Synth Overlay (`TAB`):** Full 28-genre bank with family filters, 7 real-time Radio DSP faders, 5 audio-reactive OLED modes, 6 hardware color palettes, live model telemetry, and the Survivor Field Log prompt box.
+- **Zero-Setup Offline Audio:** Streams `TimGM6mb.sf2` SoundFont2 asynchronously into WASM and routes prompts through `@nullfunk/inference` (`local-llama` → WebGPU ONNX / WASM GGUF → instant 0 ms WASM director).
+
+<p align="center">
+  <img src="assets/screenshots/web-nf01-synth-overlay.png" alt="NULLFUNK NF-01 Glass Synth Overlay (TAB)" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/web-3d-detail-op1.png" alt="NF-01 3D Macro Detail — OP-1 Rig Amber OLED" width="100%" /><br />
+      <sub><strong>3D Macro Detail — <code>OP-1 RIG</code> · Amber OLED</strong><br />Spinning tape reels, ballistic VU meter, transducer cone &amp; 3D audio mesh behind beveled glass.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/web-3d-detail-spectrum.png" alt="NF-01 3D Macro Detail — Spectrum VFD Cyan OLED" width="100%" /><br />
+      <sub><strong>3D Macro Detail — <code>SPECTRUM</code> · VFD Cyan OLED</strong><br />48-band real-time DFT spectrum analyzer, harmonic field wireframe &amp; live DSP telemetry.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+### 2. Reference Desktop Hardware GUI & Autonomous MCP Radio (`crates/audio-engine` + `crates/radio-director`)
+> **Native Rust `eframe` console** with zero-latency `cpal` stereo output, MIDI/WAV export, OP-1 inspired color-coded rotary encoders, live animated Tape Engine & SVF filter curve, 3D harmonic mesh, **8 one-click curated demo presets** (`assets/demo-presets/`), and **Autonomous Wasteland Station Brain** over **MCP (stdio JSON-RPC 2.0)**.
+
+<p align="center">
+  <img src="assets/screenshots/desktop-gui.png" alt="NULLFUNK NF-01 Reference Desktop Native Hardware GUI" width="100%" />
+</p>
+
+- **One-Command Launcher (`./start-nullfunk.sh`):** Auto-detects Vulkan GPU or CPU `llama-server`, launches the native GUI, and cleanly shuts down the local SLM on exit.
+- **Living Wasteland Simulation (`nullfunk-director`):** Tracks time-of-day (`Dawn / AshDay / Dusk / Midnight`), weather (`Clear / AshRain / DustWind / IonosphereStorm`), geomagnetic `Solar Kp`, and solar battery trickle-charge across 5-phase broadcast arcs.
+
+---
+
+### 3. Android Pocket Hardware (`apps/android`)
+> **"The Real Thing"** — a native `arm64-v8a` Android 10+ pocket radio-synth (tested on Pixel 9 Pro / Tensor G4, **16 KB ELF page-size aligned** for Android 15/16) with native Rust JNI audio (`libnullfunk_android.so`), optional on-device `llama.cpp` (`libllama_android.so`, `armv8.2-a+dotprod+fp16`), and the **interactive NF-01 Visual Stage + `@nullfunk/screen` OLED faceplate** rendered 100% offline.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/android-faceplate-wireframe.png" alt="NF-01 Android Pocket App — NF-01 Chassis Stage & Wireframe OLED" width="340" /><br />
+      <sub><strong><code>NF-01 CHASSIS</code> Stage + <code>WIREFRAME</code> OLED</strong><br />On-device <code>Qwen3-0.6B v3 Q4_K_M</code> ready (2.8 s) · 28-channel tuner &amp; live DSP rack.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/android-faceplate-thinking.png" alt="NF-01 Android Pocket App — Holo Terrain Stage & Live AI Thinking Telemetry" width="340" /><br />
+      <sub><strong><code>HOLO TERRAIN</code> Stage + <code>OP-1 RIG</code> + Live <code>AI THINKING</code></strong><br />Real-time <code>NullfunkAndroid.getModelState()</code> telemetry steering <code>"salty green"</code> offline.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Industrial Design — Blender 5.2 Cycles Renders
+
+Built from scratch in **Blender 5.2 LTS** (`labs/3d-model/nf01/nf01_scene.blend`): brushed gunmetal anodized wedge chassis, subtle salt-rust patina along the lower chamfer, engraved `NULLFUNK` side badge & 3.5 mm minijack, six translucent backlit preset keys, knurled chrome `TUNE / SELECT` & ribbed `VOLUME` encoders, and a recessed 3:2 glass display over an architectural blueprint floor.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="apps/web/public/reference/nf01_hero.png" alt="NF-01 Blender Cycles — Hero View" width="100%" /><br />
+      <sub><strong>Cycles Hero View</strong> — Brushed gunmetal wedge on architectural blueprint mat</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="apps/web/public/reference/nf01_detail.png" alt="NF-01 Blender Cycles — Macro Tactile Detail" width="100%" /><br />
+      <sub><strong>Cycles Macro Detail</strong> — Knurled chrome SELECT encoder, dust wear &amp; recessed glass</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="apps/web/public/reference/nf01_side.png" alt="NF-01 Blender Cycles — Side Profile & NULLFUNK Engraving" width="100%" /><br />
+      <sub><strong>Cycles Side Profile</strong> — Wedge geometry, 3.5 mm jack, NULLFUNK engraving &amp; rust patina</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="apps/web/public/reference/nf01_topdown.png" alt="NF-01 Blender Cycles — Top-Down Control Surface" width="100%" /><br />
+      <sub><strong>Cycles Top-Down</strong> — Clean ergonomic control surface &amp; 1–6 tactile preset keys</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Explore More: Low-Angle Cycles Shot, Wasteland Concept Art &amp; Hardware SVG Schematics</strong></summary>
+
+<br />
+
+<p align="center">
+  <img src="apps/web/public/reference/nf01_lowangle.png" alt="NF-01 Blender Cycles — Low-Angle Dramatic Shot" width="800" />
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/concept-render-hero.png" alt="NULLFUNK NF-01 Concept Hero Render" width="100%" /><br />
+      <sub>Concept Hardware Hero Render</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/concept-render-world.png" alt="NULLFUNK NF-01 Wasteland Environment Render" width="100%" /><br />
+      <sub>Wasteland Environment Concept</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/concept-hardware-schematic.svg" alt="NULLFUNK NF-01 Hardware Schematic" width="760" />
 </p>
 
 <p align="center">
-  <a href="#the-why--motivation">The Why</a> ·
-  <a href="#the-what--what-we-built">The What</a> ·
-  <a href="#how-to-use-it">How to Use It</a> ·
-  <a href="#the-how--architecture--implementation">The How</a> ·
-  <a href="#offline-slm-benchmarks">Benchmarks</a> ·
-  <a href="#partner-technologies--stack">Tech Stack</a> ·
-  <a href="#repository-map">Repo Map</a>
+  <img src="assets/ui-radio-faceplate.svg" alt="NULLFUNK NF-01 Radio Faceplate UI" width="760" />
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/web-nf01-explore.png" alt="NULLFUNK NF-01 3D Web Hardware Simulation & Presentation" width="820" />
+  <img src="assets/ui-dj-console.svg" alt="NULLFUNK NF-01 Autonomous DJ Console UI" width="760" />
 </p>
+
+</details>
 
 ---
 
 ## The Why — Motivation
 
-### The Story: *WALL-E Meets Teenage Engineering*
-You are the last survivor in a quiet, post-apocalyptic world. The cloud is gone, the satellites are dark, and every broadcast tower on the horizon has fallen silent. All you have is **NULLFUNK NF-01** — a weathered, battery-powered hardware radio-synth built with the tactile precision of Teenage Engineering and the dust-worn warmth of WALL-E.
+### *WALL-E Meets Teenage Engineering*
+> You are the last survivor in a quiet, post-apocalyptic world. The cloud is gone, the satellites are dark, and every broadcast tower on the horizon has fallen silent. All you have is **NULLFUNK NF-01** — a weathered, battery-powered hardware radio-synth built with the tactile precision of Teenage Engineering and the dust-worn warmth of WALL-E.
 
 Turn the dial or whisper a two-word mood into the field log — *"salty green"*, *"spicy berlin"*, *"3 AM ash snow, I can't sleep"*, *"copper wire sparking in the bunker"* — and the radio invents a living station on the spot, generating endless, never-repeating music across **28 distinct genres *ad eternum*** with zero internet connection.
 
-### The Engineering Thesis: Why Tiny DJ SLMs + Procedural Rust Beat Raw AI Audio
-Most AI music systems either require massive cloud GPUs (streaming audio diffusion models that fail the moment Wi-Fi drops) or ask an LLM to emit hundreds of raw note-by-note MIDI events (slow, fragile, repetitive 4-bar loops that hallucinate off-key notes).
+### Why Tiny DJ SLMs + Procedural Rust Beat Raw AI Audio
+Most AI music systems either require massive cloud GPUs (streaming audio diffusion that fails the moment Wi-Fi drops) or ask an LLM to emit hundreds of raw note-by-note MIDI events (slow, fragile, repetitive 4-bar loops that hallucinate off-key notes).
 
 **NULLFUNK NF-01 flips the architecture:** separate **musical taste & world-building** (handled by a distilled sub-1B Small Language Model) from **real-time synthesis & composition** (handled by a deterministic, studio-grade pure-Rust procedural audio engine).
 
@@ -58,48 +210,13 @@ Most AI music systems either require massive cloud GPUs (streaming audio diffusi
 |---|---|---|
 | **Connectivity** | Cloud GPU required or fragile local loops | **100% airplane-mode offline** on Desktop, Browser, and Android |
 | **Output Budget** | 800–1,500 tokens per 4-bar clip (or raw audio) | **~73–118 tokens** compact JSON directive (`v3`) |
-| **Offline Latency** | 4–12 s dead air on CPU | **2.80 s p50 on laptop CPU** (`1.38–2.05 s` GPU; **0 ms** WASM fallback) |
+| **Offline Latency** | 4–12 s dead air on CPU | **2.80 s p50 on laptop CPU** (`<1.0 s` GPU; **0 ms** WASM fallback) |
 | **Model Footprint** | 2B–7B+ parameters | **378 MB** (`Qwen3-0.6B v3 Q4_K_M`) – **697 MB** (`LFM2.5-1.2B Q4_K_M`) |
 | **Playback Length** | Fixed 4-bar loop or 30 s clip | **Infinite, never-repeating** polymetric & harmonic evolution |
 | **Musicality & Safety** | Can hallucinate off-key notes or blow up audio | **Guaranteed scale-lock, pocket groove & clamped DSP bounds** (`#![forbid(unsafe_code)]`) |
 | **Human Interface** | Technical DAW prompts | **Synesthetic vibes, survivor scenes & tactical live stem edits** |
 
----
-
-## The What — What We Built
-
-A **single Rust core workspace** (`crates/`) and a **shared OLED screen & AI inference layer** (`packages/`) compile into **three complete, runnable applications** plus **publicly hosted offline DJ models**:
-
-### 1. 3D Web Presentation & Live Synth (`apps/web`)
-**"The presentation is the app."** Opens with a narrated product film featuring holographic Victor & Imanol presenters (voiced with local offline Chatterbox TTS), then hands directly over to **Explore 3D** — a Cycles-lit Three.js / React Three Fiber hardware simulation wired two-way to the live **708 KB Rust WebAssembly `AudioWorklet`** engine (`packages/wasm-pkg`).
-
-- **Tactile 3D Hardware:** Interactive chrome **TUNE** and black **VOLUME** knobs with physical detent clicks, plus backlit preset keys **1–6** (`berlin-techno`, `acid-house`, `dub-techno`, `synthwave`, `jazz`, `ambient`) that depress into their wells and glow.
-- **Glass Synth Overlay (`TAB`):** Full 28-genre bank with family filters, 7 real-time Radio DSP faders, 5 OLED screen modes, 6 hardware color palettes, live AI model telemetry, and the Survivor Field Log prompt box.
-- **Zero-Setup Offline Audio:** Streams `TimGM6mb.sf2` SoundFont2 asynchronously into the WASM synth and routes AI prompts through `@nullfunk/inference` (local `llama-server`, in-browser WebGPU ONNX / WASM GGUF, or instant 0 ms WASM director fallback).
-
-<p align="center">
-  <img src="assets/screenshots/web-nf01-synth-overlay.png" alt="NULLFUNK NF-01 Glass Synth Overlay (TAB)" width="820" />
-</p>
-
-| 3D Detail — `OP-1 Rig` + Amber OLED | 3D Detail — `Spectrum` + VFD Cyan OLED |
-|---|---|
-| <img src="assets/screenshots/web-3d-detail-op1.png" alt="NF-01 3D Detail OP-1 Rig" width="390" /> | <img src="assets/screenshots/web-3d-detail-spectrum.png" alt="NF-01 3D Detail Spectrum VFD Cyan" width="390" /> |
-
-### 2. Android Pocket Hardware (`apps/android`)
-**"The Real Thing"** — a native `arm64-v8a` Android 10+ pocket radio-synth (tested on Pixel 9 Pro / Tensor G4, 16 KB ELF page-size aligned for Android 15/16):
-- Native Rust JNI audio engine (`libnullfunk_android.so`) streaming 44.1 kHz stereo float to Android `AudioTrack`.
-- Optional on-device `llama.cpp` (`libllama_android.so`, compiled with `armv8.2-a+dotprod+fp16`) running the 378 MB `Qwen3-0.6B v3` or 510 MB `Qwen3.5-0.8B` GGUF completely offline.
-- Renders the **pixel-for-pixel identical `@nullfunk/screen` OLED faceplate** inside an offline `WebViewAssetLoader`, complete with live `NullfunkAndroid.getModelState()` telemetry.
-
-| Default `Wireframe` OLED & 28-Genre Faceplate | Live `AI THINKING` Telemetry & `OP-1 Rig` |
-|---|---|
-| <img src="assets/screenshots/android-faceplate-wireframe.png" alt="NF-01 Android Faceplate — Wireframe Mode" width="320" /> | <img src="assets/screenshots/android-faceplate-thinking.png" alt="NF-01 Android Faceplate — AI Thinking & OP-1 Rig" width="320" /> |
-
-### 3. Desktop Native Hardware GUI & Autonomous MCP Radio (`crates/audio-engine` + `crates/radio-director`)
-- **One-Command Launcher (`./start-nullfunk.sh`):** Auto-detects Vulkan GPU or CPU `llama-server`, launches the native `eframe` hardware GUI with live `cpal` stereo playback, MIDI/WAV export, and 8 one-click curated demo presets (`assets/demo-presets/`), and cleanly shuts down the local SLM on exit.
-- **Autonomous Wasteland Station Brain (`nullfunk-director`):** Simulates a living world (`Dawn / AshDay / Dusk / Midnight`, `Clear / AshRain / DustWind / IonosphereStorm`, geomagnetic `Solar Kp`, and solar battery trickle-charge), manages 5-phase broadcast arcs, and steers the audio engine over **MCP (stdio JSON-RPC 2.0)**.
-
-### 4. 28-Genre Sonic Universe & 5-Mode Shared OLED (`@nullfunk/screen`)
+### The 28-Genre Sonic Universe & 5-Mode Shared OLED (`@nullfunk/screen`)
 Every genre has bespoke rhythm pockets, 8th/16th swing, harmonic progressions, scale/microtonal tuning (including Western modes, Japanese `D hirajoshi`, `C in-sen`, microtonal `D maqam bayati`, and Just Intonation), and instrument racks:
 
 | Family | Genres (`DjDirective.genre`) | Signature Instruments & Feel |
@@ -110,46 +227,13 @@ Every genre has bespoke rhythm pockets, 8th/16th swing, harmonic progressions, s
 | **Retro, Dream & Rock (5)** | `synthwave`, `vaporwave`, `shoegaze`, `post-rock`, `rock` | Juno PWM Pads, DX7 FM Bell, SF2 Overdriven & Steel Guitars, lush wall-of-sound reverb |
 | **Bass & Breakbeat (4)** | `trap`, `dubstep`, `drum-and-bass`, `liquid-dnb` | 808 Sub/Snare, notched wobble, 172 BPM rolling breakbeats, lush Rhodes 9ths |
 
-Across both Web 3D and Android, **`@nullfunk/screen`** renders a `2048×448` audio-reactive display with **5 real visual modes** (`Wireframe` 3D terrain mesh, `OP-1 Rig` tape reels & ballistic VU, `Spectrum` 48-band DFT analyzer, `Topo Scan` Marching-Squares radar, and `Phosphor` XY Lissajous oscilloscope) and **6 hardware palettes**.
-
-<details>
-<summary><strong>Industrial Design, Blender 5.2 Cycles Renders & F13 Espresso Visuals (click to expand)</strong></summary>
-
-<br />
-
-<p align="center">
-  <img src="assets/concept-render-hero.png" alt="NULLFUNK NF-01 Hero Hardware Render" width="760" />
-</p>
-
-<p align="center">
-  <img src="assets/concept-render-world.png" alt="NULLFUNK NF-01 Wasteland Environment Render" width="760" />
-</p>
-
-| Blender Cycles — Hero View | Blender Cycles — Tactile Detail |
-|---|---|
-| <img src="labs/3d-model/renders/shot_hero.png" alt="NF-01 3D Hero" width="380" /> | <img src="labs/3d-model/renders/shot_detail.png" alt="NF-01 3D Detail" width="380" /> |
-| **Backlit Silhouette** | **Top-Down Control Surface** |
-| <img src="labs/3d-model/renders/shot_backlit.png" alt="NF-01 3D Backlit" width="380" /> | <img src="labs/3d-model/renders/shot_topdown.png" alt="NF-01 3D Top-Down" width="380" /> |
-
-<p align="center">
-  <img src="assets/concept-hardware-schematic.svg" alt="NULLFUNK NF-01 Hardware Schematic (F13)" width="760" />
-</p>
-
-<p align="center">
-  <img src="assets/ui-radio-faceplate.svg" alt="NULLFUNK NF-01 Radio Faceplate UI (F13)" width="760" />
-</p>
-
-<p align="center">
-  <img src="assets/ui-dj-console.svg" alt="NULLFUNK NF-01 Autonomous DJ Console UI (F13)" width="760" />
-</p>
-
-</details>
+Across both Web 3D and Android, **`@nullfunk/screen`** renders an audio-reactive OLED display with **5 real visual modes** (`Wireframe` 3D terrain mesh, `OP-1 Rig` tape reels & ballistic VU, `Spectrum` 48-band DFT analyzer, `Topo Scan` Marching-Squares radar, and `Phosphor` XY Lissajous oscilloscope) and **6 hardware palettes** (`Amber`, `Phosphor Green`, `Ice Telemetry`, `VFD Cyan`, `Alert Red`, `Paper Mono`).
 
 ---
 
-## How to Use It
+## Quickstart — Play in 60 Seconds
 
-### 1. Download the Pre-Trained Offline Models (Optional — Zero-Model Fallback Included)
+### 1. Download the Pre-Trained Offline Models *(Optional — 0 ms Rust Fallback Built In)*
 Pre-trained **NULLFUNK NF-01 v3 (`Qwen3-0.6B` Compact)** weights are hosted on Hugging Face at **[`imanolgo/nullfunk-dj-v3-qwen3-0.6b`](https://huggingface.co/imanolgo/nullfunk-dj-v3-qwen3-0.6b)**. Download both **WebGPU ONNX (`q4f16`, 538 MB)** and **GGUF (`Q4_K_M`, 378 MB)** with plain `curl`:
 
 ```bash
@@ -160,7 +244,7 @@ Pre-trained **NULLFUNK NF-01 v3 (`Qwen3-0.6B` Compact)** weights are hosted on H
 
 ### 2. Run the 3D Web Presentation & Live Synth (`apps/web`)
 ```bash
-# Optional: start local offline llama-server for ~1.4–2.8s AI DJ steering
+# Optional: start local offline llama-server for ~1.0–2.8s AI DJ steering
 # (Skip this step to run 100% offline via the built-in Rust WASM director!)
 llama-server -m distil/nullfunk-dj-v3-qwen3-0.6b-q4.gguf --jinja --reasoning off \
   --host 127.0.0.1 --port 8080 -t 4 -c 2048
@@ -172,8 +256,8 @@ npm run dev
 ```
 > **Controls:** Watch the narrated product film or click **Explore 3D** to enter the studio. Drag the **TUNE / VOLUME** knobs, press keys **1–6** for instant station presets, or press **`TAB`** to open the full 28-genre glass synth overlay & AI DJ prompt bar (`Esc` closes).
 
-### 3. Run the Desktop Native GUI (`./start-nullfunk.sh`)
-Starts local `llama-server` (Vulkan GPU if available, else CPU), builds/opens the native Hardware GUI, and cleanly stops `llama-server` on exit:
+### 3. Run the Reference Desktop Native GUI (`./start-nullfunk.sh`)
+Starts local `llama-server` (Vulkan GPU if available, else CPU), builds/opens the native `eframe` Hardware GUI, and cleanly stops `llama-server` on exit:
 
 ```bash
 ./start-nullfunk.sh          # starts at 91.3 MHz (Lo-Fi Shelter)
@@ -181,10 +265,10 @@ Starts local `llama-server` (Vulkan GPU if available, else CPU), builds/opens th
 ```
 
 **Prompts to try in the Survivor Field Log:**
-- **Synesthetic vibes:** `salty green`, `spicy berlin`, `fresh and nice`, `velvet rust`, `burnt honey`
-- **Survivor scenes:** `It's 3 AM, ash rain on the roof, I can't sleep`, `Solar flare just lit up the sky, sprinting back to the hatch!`, `copper wire sparking in the bunker`
-- **Tactical live edits:** `Stay on this station, drop the drums and leave just the haze`, `Keep this frequency, darken the tone and add heavy cassette wear`
-- **Modal & world scales:** `Give me dark E phrygian 303 acid from the reactor basement`, `Smoky late-night D dorian jazz`, `orange dust drifting across the dry basin`
+- **Synesthetic vibes:** `salty green` · `spicy berlin` · `fresh and nice` · `velvet rust` · `burnt honey`
+- **Survivor scenes:** `It's 3 AM, ash rain on the roof, I can't sleep` · `Solar flare just lit up the sky, sprinting back to the hatch!` · `copper wire sparking in the bunker`
+- **Tactical live edits:** `Stay on this station, drop the drums and leave just the haze` · `Keep this frequency, darken the tone and add heavy cassette wear`
+- **Modal & world scales:** `Give me dark E phrygian 303 acid from the reactor basement` · `Smoky late-night D dorian jazz` · `orange dust drifting across the dry basin`
 
 ### 4. Build & Install the Android Pocket App (`apps/android`)
 Full NDK, 16 KB alignment, and on-device GGUF push steps are in [`apps/android/README.md`](apps/android/README.md):
@@ -214,10 +298,10 @@ cargo run -p nullfunk-radio-director -- direct \
 
 ---
 
-## The How — Architecture & Implementation
+## Architecture & DSP Pipeline
 
 ### 1. Unified Multi-Target Workspace (`crates/` + `packages/` + `apps/`)
-Instead of re-implementing audio synthesis or station logic per platform, a single pure-Rust workspace compiles to **WebAssembly**, **Android arm64 JNI**, and **Desktop native binaries**, while two shared TypeScript packages drive the OLED display and 4-tier AI inference everywhere:
+Instead of re-implementing synthesis or station logic per platform, a single safe Rust workspace compiles to **WebAssembly**, **Android arm64 JNI**, and **Desktop native binaries**, while two shared TypeScript packages power the OLED display and 4-tier AI inference everywhere:
 
 ```mermaid
 flowchart TB
@@ -233,13 +317,13 @@ flowchart TB
     end
 
     subgraph SHARED["Shared TypeScript Packages (packages/)"]
-        SCR["@nullfunk/screen<br/>2048×448 OLED Renderer · 5 Audio-Reactive Modes<br/>Live ModelActivity Beacon · 6 Hardware Palettes"]
+        SCR["@nullfunk/screen<br/>OLED Renderer · 5 Audio-Reactive Modes<br/>Visual Stage · Live ModelActivity Beacon · 6 Palettes"]
         INF["@nullfunk/inference<br/>4-Tier Pluggable Orchestrator<br/>android-native → local-llama → browser → wasm-fallback"]
     end
 
     subgraph WEB["apps/web — 3D Hardware Simulation & Film"]
         AW["Web Audio AudioWorklet<br/>(Stereo Ring Buffer + Async TimGM6mb.sf2)"]
-        R3F["Three.js / R3F Cycles Studio Scene<br/>Live CanvasTexture + 2-Way Knobs/Keys + TAB Synth"]
+        R3F["Three.js / R3F Studio Scene<br/>Live CanvasTexture + 2-Way Knobs/Keys + TAB Synth"]
         WASM --> AW --> R3F
         SCR --> R3F
         INF --> AW
@@ -248,7 +332,7 @@ flowchart TB
     subgraph ANDROID["apps/android — Pocket Hardware"]
         AT["Android AudioTrack (44.1 kHz Stereo Float)"]
         LLAMA["libllama_android.so (On-Device llama.cpp GGUF)"]
-        WV["Offline WebViewAssetLoader<br/>Shared @nullfunk/screen Faceplate + Telemetry"]
+        WV["Offline WebViewAssetLoader<br/>Visual Stage + Shared @nullfunk/screen + Telemetry"]
         ANDR --> AT
         ANDR --> WV
         LLAMA --> WV
@@ -256,16 +340,7 @@ flowchart TB
     end
 ```
 
-### 2. 3-Layer MCP Station Architecture & 4-Tier Pluggable Inference
-On desktop and CLI, the **station brain** (`nullfunk-radio-director`) and **instrument** (`nullfunk-audio-engine`) communicate across a strict **MCP (stdio JSON-RPC 2.0)** boundary (`get_radio_state`, `apply_dj_directive`, `set_radio_macros`, `swap_instrument`, `set_musical_context`, `set_stem_mix`, `trigger_transition`).
-
-Across Web and Android, **`@nullfunk/inference`** automatically selects the fastest available offline backend and streams live `ModelActivity` state (`loading` → `thinking` → `generating` → `applying` → `ready` / `fallback`) to the OLED screen and HUD:
-1. **Tier 1 (`android-native`):** On-device `llama.cpp` (`libllama_android.so`) running `Qwen3-0.6B v3` or `Qwen3.5-0.8B` GGUF natively on ARM64.
-2. **Tier 2 (`local-llama`):** Local `llama-server` (`127.0.0.1:8080`, proxied via `/api/llm` in Vite) on Vulkan/CUDA/Metal GPU or CPU.
-3. **Tier 3 (`browser-onnx` / `browser-gguf`):** In-browser local inference via `@huggingface/transformers` (WebGPU `q4f16` ONNX) or `@wllama/wllama` (WASM GGUF).
-4. **Tier 4 (`wasm-fallback`):** Instant 0 ms `crates/radio-director` heuristic engine compiled right into `nullfunk-wasm` and `nullfunk-android`.
-
-### 3. Pure Safe Rust Procedural Audio & Mastering DSP Chain
+### 2. Pure Safe Rust Procedural Audio & Mastering DSP Chain
 Zero `unsafe` code, zero external audio plugins — every note, filter, and mastering stage runs in real time inside `crates/audio-engine`:
 
 ```mermaid
@@ -278,10 +353,14 @@ flowchart LR
     BUS --> GLUE["Mastering Polish<br/>(120 Hz Mono Sub · Pultec Tone EQ · SSL Soft-Knee Comp · 2.9ms Lookahead Limiter)"]
 ```
 
-### 4. Distil Labs Training Pipeline & Compact v3 Wire Schema
-We trained and benchmarked two generations of offline DJ models using **Distil Labs** synthetic data generation, LLM-as-a-judge filtering, and LoRA fine-tuning from Gemini teacher datasets:
-- **v2 (16-Field Frequency-Free `DjDirective`):** Trained across `LFM2.5-1.2B`, `Qwen3.5-0.8B`, and `Qwen3-0.6B`.
-- **v3 Compact Speed-First (`Qwen3-0.6B` → ONNX `q4f16` + GGUF `Q4_K_M`):** Built a **3,500-row Gemini teacher dataset** (`distil/build_dataset_v3.py`, stratified across all 28 genres, 2× oversampled on modal scales & tactical stem mutes) and a backwards-compatible minified JSON wire schema (`s,l,g,b,k,e,m,fm,fc,fr,rs,tw,dm,rm,tb,mr` with `lp|hp|bp|nt` filter aliases):
+### 3. 4-Tier Pluggable Inference & Compact v3 Wire Schema
+Across Web and Android, **`@nullfunk/inference`** automatically selects the fastest available offline backend and streams live `ModelActivity` state (`loading` → `thinking` → `generating` → `applying` → `ready` / `fallback`) to the OLED screen and HUD:
+1. **Tier 1 (`android-native`):** On-device `llama.cpp` (`libllama_android.so`) running `Qwen3-0.6B v3` or `Qwen3.5-0.8B` GGUF natively on ARM64.
+2. **Tier 2 (`local-llama`):** Local `llama-server` (`127.0.0.1:8080`, proxied via `/api/llm` in Vite) on Vulkan/CUDA/Metal GPU or CPU.
+3. **Tier 3 (`browser-onnx` / `browser-gguf`):** In-browser local inference via `@huggingface/transformers` (WebGPU `q4f16` ONNX) or `@wllama/wllama` (WASM GGUF).
+4. **Tier 4 (`wasm-fallback`):** Instant 0 ms `crates/radio-director` heuristic engine compiled right into `nullfunk-wasm` and `nullfunk-android`.
+
+For **v3 (`Qwen3-0.6B` Compact)**, we generated a **3,500-row Gemini teacher dataset** (`distil/build_dataset_v3.py`, stratified across all 28 genres, 2× oversampled on modal scales & tactical stem mutes) and introduced a backwards-compatible minified JSON wire schema (`s,l,g,b,k,e,m,fm,fc,fr,rs,tw,dm,rm,tb,mr` with `lp|hp|bp|nt` filter aliases):
 
 ```json
 {"s":"NF-01 // ASH-RAIN","l":"Ash falls on the roof. Sleep tight and let the signal carry you.","g":"ambient","b":64,"k":"D dorian","e":0.24,"m":0.32,"fm":"lp","fc":1400,"fr":0.18,"rs":0.35,"tw":0.48,"dm":0.45,"rm":0.76,"tb":6,"mr":["drums"]}
@@ -289,7 +368,7 @@ We trained and benchmarked two generations of offline DJ models using **Distil L
 
 Result: **~26–29% fewer output tokens**, **2.2× faster CPU latency (`2.80 s` p50)**, and **+38% higher explicit constraint accuracy (`7/8`, `3/3` modal scales)** at just **378 MB**. Export pipeline: [`distil/export_onnx_q4f16.sh`](distil/export_onnx_q4f16.sh).
 
-### 5. Security by Design (Aikido)
+### 4. Security by Design (Aikido)
 - **`#![forbid(unsafe_code)]`** across the Rust audio engine and director crates.
 - **Defense-in-Depth LLM Validation:** Every numeric field (`bpm`, `energy`, `filter_cutoff`, `filter_resonance <= 0.85`, `transition_bars`, etc.) and enum is strictly validated and clamped in `schema.rs` before reaching any DSP filter or sequencer — untrusted model output can never trigger panics, NaN/Inf blowups, filter self-oscillation spikes, or DoS loops.
 - **Zero Hardcoded Secrets & Hardened CI:** All optional online keys load from environment variables (`.env` gitignored), offline mode only binds `127.0.0.1`, and Aikido SAST/CVE/XSS/SSRF/path-traversal findings are remediated and guarded by `.githooks/pre-commit` ([`SECURITY.md`](SECURITY.md)).
@@ -325,17 +404,13 @@ Evaluated **100% offline** across a **24-prompt suite** (6 synesthetic vibes, 6 
 
 ## Partner Technologies & Stack
 
-### Hackathon Partners (5 Partners)
-
 | Partner | Role in NULLFUNK NF-01 | Track / Side Challenge |
 |---|---|---|
 | **Distil Labs** | Synthetic data generation, LLM-as-a-judge evaluation, and LoRA distillation of `Qwen3-0.6B`, `Qwen3.5-0.8B`, and `LFM2.5-1.2B` into offline GGUF & WebGPU ONNX radio directors. | **Main Track:** *Going Offline* |
 | **Google DeepMind (Gemini & Antigravity)** | Core engineering workflow + 3,500-row Gemini teacher dataset generation (`distil/build_dataset_v3.py`) and hybrid benchmarking. | **Side Challenge:** *Best use of Gemini* |
 | **Tavily** | Real-time music theory, modal scale, and genre production research grounding the 28-genre engine and style briefs. | **Side Challenge:** *Best use of Tavily* |
-| **F13** | Editable SVG hardware schematics, faceplate & DJ console UI concepts (`labs/f13-espresso/`, `assets/`). | **Side Challenge:** *Visuals with F13* |
 | **Aikido** | Automated SAST, Cargo/npm/Python dependency CVE checks, secret detection, and remediation tracking (`SECURITY.md`). | **Side Challenge:** *Most Secure Build* |
 
-### Core Technology Stack
 - **Audio & Core Engine:** Rust (Edition 2024, `#![forbid(unsafe_code)]`), `rustysynth` (SoundFont2), `cpal`, `hound`, `midir`, `eframe`, `wasm-bindgen`, Android NDK JNI.
 - **Offline AI & Distillation:** Distil Labs, `llama.cpp` / `llama-server` (Vulkan / CPU / ARM64), `@huggingface/transformers` (WebGPU ONNX `q4f16`), `@wllama/wllama` (WASM GGUF), Hugging Face Hub.
 - **3D Web & Visuals:** React 19, TypeScript, Vite 8, Three.js / React Three Fiber (`@react-three/fiber`, `drei`, `postprocessing`), Blender 5.2 LTS (Cycles + Blender MCP), HTML5 2D Canvas (`@nullfunk/screen`), Chatterbox TTS (offline presenter voice cloning).
@@ -358,14 +433,14 @@ nullfunk/
 │   └── nullfunk-android/       # Unified Android arm64 JNI bridge (16 KB page-size aligned)
 ├── packages/
 │   ├── wasm-pkg/               # Compiled 708 KB release nullfunk_wasm_bg.wasm + TS bindings
-│   ├── screen/                 # Shared 2048×448 OLED renderer (5 modes, 6 palettes, Android faceplate)
+│   ├── screen/                 # Shared OLED renderer (5 modes, Visual Stage, 6 palettes, Android faceplate)
 │   └── inference/              # 4-tier pluggable AI DJ orchestrator + ModelActivity telemetry
 ├── apps/
 │   ├── web/                    # 3D Three.js product film + Explore 3D + TAB synth overlay (README)
 │   └── android/                # Offline Android pocket app + on-device llama.cpp (README)
 ├── distil/                     # Distil Labs v2/v3 datasets, configs, ONNX/GGUF export & benchmarks
-├── assets/                     # Logos, concept renders, F13 SVGs, demo presets & app screenshots
-├── labs/                       # R&D studios (Blender 3D model, F13 Espresso, Chatterbox voice lab, OP-1 visuals)
+├── assets/                     # Logos, concept renders, SVG schematics, demo presets & app screenshots
+├── labs/                       # R&D studios (Blender 3D model, Chatterbox voice lab, OP-1 visuals)
 └── tools/                      # Offline benchmark harnesses & local creative tooling
 ```
 
@@ -379,7 +454,9 @@ nullfunk/
 
 ---
 
-<p align="center">
-  Built with Rust, Distil Labs, Google Antigravity + Gemini, Tavily, F13, and Aikido at <strong>BIG BERLIN HACK 2026</strong>.<br />
-  <strong>Team <code>techno-oligarchs</code></strong> — <a href="https://github.com/victordiaz">Victor Diaz</a> &amp; <a href="https://github.com/ImanolGo">Imanol Gomez</a>
-</p>
+<div align="center">
+
+Built with Rust, Distil Labs, Google Antigravity + Gemini, Tavily, and Aikido at **BIG BERLIN HACK 2026**.<br />
+**Team `techno-oligarchs`** — [Victor Diaz](https://github.com/victordiaz) &amp; [Imanol Gomez](https://github.com/ImanolGo)
+
+</div>

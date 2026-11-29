@@ -412,6 +412,17 @@ class WasmAudioEngine {
     }
   }
 
+  /** Apply a pre-validated DjDirective JSON payload directly to the live Rust engine. */
+  applyDirectiveJson(rawJson: string): void {
+    if (!this.wasm) return;
+    try {
+      this.wasm.apply_directive(rawJson);
+      this.syncFromWasm();
+    } catch (err) {
+      console.warn('[NULLFUNK] applyDirectiveJson failed:', err);
+    }
+  }
+
   async togglePlay(): Promise<void> {
     if (this.state.phase === 'running') {
       this.pause();

@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { radio } from '@nullfunk/screen';
+import { wasmAudio } from '../audio/wasmAudioEngine';
 import {
+  DEMO_PRESET_DIRECTIVE,
+  DEMO_PRESET_INPUT,
   lineAt,
   registerAudioUnlocker,
   tour,
@@ -34,6 +38,7 @@ export function TourAudio() {
   const sfxHasClip = useRef<boolean>(false);
   const lastIndex = useRef<number>(-1);
   const lastSeekSeq = useRef<number>(-1);
+  const lastDemoStep = useRef<string>('');
   const musicTarget = useRef<number>(0);
 
   // Create persistent audio elements once and register synchronous Safari unlock
@@ -105,8 +110,11 @@ export function TourAudio() {
       if (!active || !started) {
         lastIndex.current = -1;
         lastSeekSeq.current = -1;
+        lastDemoStep.current = '';
         voiceHasClip.current = false;
         sfxHasClip.current = false;
+      } else if (paused) {
+        wasmAudio.setMuted(true);
       }
     } else {
       if (voice && voiceHasClip.current && !voice.ended) {
@@ -211,6 +219,51 @@ export function TourAudio() {
           music.pause();
           music.currentTime = 0;
         }
+      }
+
+      // Live Rust WASM synth cues during dedicated demo windows
+      const isLiveSynthWindow =
+        !tour.paused && !tour.muted && (line.demoCue === 'dial-sweep' || line.demoCue === 'apply-preset');
+      wasmAudio.setMuted(!isLiveSynthWindow);
+
+      if (line.demoCue === 'dial-sweep') {
+        const sub = local < 2.0 ? 'dial-0' : local < 4.0 ? 'dial-1' : 'dial-2';
+        if (lastDemoStep.current !== sub) {
+          lastDemoStep.current = sub;
+          if (sub === 'dial-0') {
+            radio.selectGenre('berlin-techno');
+            radio.setLayout('Wireframe');
+          } else if (sub === 'dial-1') {
+            radio.selectGenre('acid-house');
+            radio.setLayout('Spectrum');
+          } else {
+            radio.selectGenre('jazz');
+          }
+        }
+      } else if (line.demoCue === 'prompt-preset') {
+        if (lastDemoStep.current !== 'prompt-preset') {
+          lastDemoStep.current = 'prompt-preset';
+          radio.setModelActivity({
+            phase: 'thinking',
+            backend: 'LOCAL OFFLINE SLM',
+            modelName: 'Qwen3-0.6B v3 (378 MB)',
+            detail: `Prompt: "${DEMO_PRESET_INPUT}"`,
+          });
+        }
+      } else if (line.demoCue === 'apply-preset') {
+        if (lastDemoStep.current !== 'apply-preset') {
+          lastDemoStep.current = 'apply-preset';
+          wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_DIRECTIVE));
+          radio.setLayout('OP-1 Rig');
+          radio.setModelActivity({
+            phase: 'ready',
+            backend: 'LOCAL OFFLINE SLM',
+            modelName: 'Qwen3-0.6B v3 (378 MB)',
+            detail: `Active: ${DEMO_PRESET_DIRECTIVE.station_name} · ${DEMO_PRESET_DIRECTIVE.key}`,
+          });
+        }
+      } else if (lastDemoStep.current !== '') {
+        lastDemoStep.current = '';
       }
 
       raf = requestAnimationFrame(tick);

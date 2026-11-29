@@ -44,11 +44,48 @@ export type CamMove =
   | 'pullbackWide'
   | 'outroHold';
 
-export type OverlayKind = 'intro' | 'json' | 'partners' | 'outro';
+export type OverlayKind =
+  | 'intro'
+  | 'why'
+  | 'why-thesis'
+  | 'demo-dial'
+  | 'demo-live-dial'
+  | 'demo-prompt'
+  | 'json'
+  | 'stack'
+  | 'partners-ai'
+  | 'partners'
+  | 'targets'
+  | 'outro';
+
+export type DemoCue = 'dial-sweep' | 'prompt-preset' | 'apply-preset';
+
+/** Curated LLM input/output pair from assets/demo-presets/06_eastern_maqam_downtempo.json */
+export const DEMO_PRESET_INPUT = 'orange dust drifting across the dry basin';
+export const DEMO_PRESET_DIRECTIVE = {
+  station_name: 'DESERT RELAY // MAQAM BAYATI',
+  dj_log:
+    'Quarter-tone signal drifting across the dry basin. Tuning microtonal Maqam Bayati at 92 BPM with warm tape delay.',
+  genre: 'downtempo',
+  bpm: 92,
+  key: 'D maqam bayati',
+  energy: 0.62,
+  mutation_rate: 0.48,
+  filter_mode: 'low_pass',
+  filter_cutoff: 7200.0,
+  filter_resonance: 0.2,
+  radio_static: 0.09,
+  tape_wear: 0.28,
+  delay_mix: 0.44,
+  reverb_mix: 0.54,
+  transition_bars: 1,
+  muted_roles: [] as string[],
+};
 export type MusicCue = 'off' | 'bed' | 'swell' | 'fade';
 
 export interface Line {
   id: string;
+  act?: string;
   speaker: Role | 'both' | 'none';
   text: string;
   secs: number;
@@ -59,6 +96,7 @@ export interface Line {
   audio?: string;
   sfx?: string;
   overlay?: OverlayKind;
+  demoCue?: DemoCue;
   music?: MusicCue;
   /** shallow DOF bokeh intensity for this shot */
   bokeh?: number;
@@ -80,9 +118,10 @@ export const SPOTS: Record<Role, { along: number; across: number }> = {
 export const NARRATION: Line[] = [
   {
     id: 'intro',
+    act: 'INTRO',
     speaker: 'none',
     text: '',
-    secs: 4.6,
+    secs: 4.0,
     A: 'idle',
     B: 'idle',
     cam: 'introMacro',
@@ -93,91 +132,131 @@ export const NARRATION: Line[] = [
   },
   {
     id: '01',
+    act: 'THE WHY',
     speaker: 'A',
-    text: 'Meet the NF-01. A standalone radio that never needs a signal, because it composes its own music.',
-    secs: 7.8,
+    text: "Hi, I'm Victor. Imagine all the satellites and broadcast towers are gone, and this weathered box is the last radio left. This is NULLFUNK NF-01.",
+    secs: 11.0,
     A: 'open',
     B: 'listen',
     present: 'A',
     cam: 'heroGlide',
     audio: 'audio/narration/line-01.mp3',
+    overlay: 'why',
     music: 'off',
     bokeh: 1.0,
   },
   {
     id: '02',
+    act: 'THE WHY',
     speaker: 'B',
-    text: 'No cloud, no streaming, no pre-recorded loops. Every note is synthesized live on the device by an endless audio engine written in pure Rust.',
-    secs: 10.2,
+    text: "I'm Imanol. Cloud music models stop working the second you lose signal, and asking a local model to write raw MIDI is slow. So we split the job.",
+    secs: 12.0,
     A: 'agree',
     B: 'passionate',
     present: 'B',
     cam: 'imanolMedium',
     audio: 'audio/narration/line-02.mp3',
-    music: 'off',
+    overlay: 'why-thesis',
+    music: 'bed',
     bokeh: 1.7,
   },
   {
     id: '03',
+    act: 'THE WHAT',
     speaker: 'A',
-    text: 'Turn the dial to explore twenty-eight genres — from Berlin techno and dub to bossa nova and late-night ambient — all generated in real time.',
-    secs: 10.4,
+    text: 'A pure Rust audio engine generates endless music across twenty-eight genres right on the device. Turn the dial, and every station is synthesized live.',
+    secs: 11.0,
     A: 'rightOpen',
     B: 'listen',
     present: 'A',
     cam: 'dialMacro',
     audio: 'audio/narration/line-03.mp3',
     sfx: 'audio/sfx/dial-tune.mp3',
-    music: 'off',
+    overlay: 'demo-dial',
+    music: 'bed',
     bokeh: 2.1,
   },
   {
+    id: 'demo1',
+    act: 'LIVE DEMO',
+    speaker: 'none',
+    text: '',
+    secs: 6.0,
+    A: 'listen',
+    B: 'agree',
+    cam: 'displayMacro',
+    overlay: 'demo-live-dial',
+    demoCue: 'dial-sweep',
+    music: 'off',
+    bokeh: 1.8,
+  },
+  {
     id: '04',
+    act: 'THE WHAT',
     speaker: 'B',
-    text: 'Inside is a tiny language model fine-tuned with Distil Labs. Give it a mood, like salty green, and it directs the entire synthesizer offline.',
-    secs: 10.5,
+    text: 'You can also type a scene or a feeling. Watch what happens when we type orange dust drifting across the dry basin.',
+    secs: 11.0,
     A: 'listen',
     B: 'raised',
     present: 'B',
     cam: 'displayMacro',
     audio: 'audio/narration/line-04.mp3',
     sfx: 'audio/sfx/holo-chime.mp3',
-    overlay: 'json',
+    overlay: 'demo-prompt',
+    demoCue: 'prompt-preset',
     music: 'bed',
-    bokeh: 1.9,
+    bokeh: 1.7,
+  },
+  {
+    id: 'demo2',
+    act: 'LIVE DEMO',
+    speaker: 'none',
+    text: '',
+    secs: 9.0,
+    A: 'agree',
+    B: 'open',
+    cam: 'chassisSweep',
+    overlay: 'json',
+    demoCue: 'apply-preset',
+    music: 'off',
+    bokeh: 1.8,
   },
   {
     id: '05',
+    act: 'THE HOW',
     speaker: 'A',
-    text: 'It emits a strict sixteen-field JSON directive — tempo, key, filter sweep, tape wear — and our Rust engine clamps every value so the sound stays musical.',
-    secs: 13.4,
+    text: 'Under the hood, one safe Rust codebase with zero unsafe code compiles to WebAssembly for this 3D studio, to a desktop app, and to a native Android library.',
+    secs: 12.0,
     A: 'chat',
     B: 'agree',
     present: 'A',
     cam: 'victorMedium',
     audio: 'audio/narration/line-05.mp3',
-    overlay: 'json',
+    overlay: 'stack',
     music: 'bed',
     bokeh: 1.6,
   },
   {
     id: '06',
+    act: 'THE HOW',
     speaker: 'B',
-    text: 'Warm analog static, vinyl crackle, and a custom OLED display give every frequency that tactile, post-apocalyptic broadcast feel.',
-    secs: 9.6,
+    text: 'We built the whole project using Google DeepMind models and the Antigravity agent. Gemini also generated our training set, which we distilled with Distil Labs into a 378 megabyte offline DJ.',
+    secs: 13.0,
     A: 'listen',
-    B: 'open',
+    B: 'passionate',
     present: 'B',
-    cam: 'chassisSweep',
+    cam: 'imanolMedium',
     audio: 'audio/narration/line-06.mp3',
+    overlay: 'partners-ai',
     music: 'bed',
-    bokeh: 1.8,
+    bokeh: 1.6,
   },
   {
     id: '07',
+    act: 'PARTNERS',
     speaker: 'A',
-    text: 'Built with our hackathon partners: Distil Labs for on-device intelligence, Gemini as the teacher model, Tavily for music research, F13 for generative visuals, and Aikido for security.',
-    secs: 14.7,
+    text: 'Tavily grounded our twenty-eight genres and microtonal scales with live music theory research, and Aikido audited our code and dependencies for security.',
+    secs: 13.0,
     A: 'open',
     B: 'agree',
     cam: 'twoShotCalm',
@@ -189,33 +268,39 @@ export const NARRATION: Line[] = [
   },
   {
     id: '08',
+    act: 'OFFLINE',
     speaker: 'B',
-    text: 'From your laptop to an Android phone in your pocket, the entire stack runs completely offline.',
-    secs: 5.8,
+    text: 'Put it in airplane mode on a laptop, a browser, or an Android phone in your pocket, and it keeps playing.',
+    secs: 9.0,
     A: 'agree',
-    B: 'passionate',
+    B: 'open',
+    present: 'B',
     cam: 'heroLow',
     audio: 'audio/narration/line-08.mp3',
+    overlay: 'targets',
     music: 'bed',
     bokeh: 1.5,
   },
   {
     id: '09',
+    act: 'OUTRO',
     speaker: 'A',
-    text: 'The airwaves are dead. The radio plays on. This is NULLFUNK NF-01.',
-    secs: 6.0,
+    text: 'The airwaves are dead. The radio plays on. Thanks for listening.',
+    secs: 5.0,
     A: 'wave',
     B: 'wave',
     cam: 'pullbackWide',
     audio: 'audio/narration/line-09.mp3',
+    overlay: 'outro',
     music: 'swell',
     bokeh: 0.9,
   },
   {
     id: 'outro',
+    act: 'OUTRO',
     speaker: 'none',
     text: '',
-    secs: 5.5,
+    secs: 4.0,
     A: 'idle',
     B: 'idle',
     cam: 'outroHold',

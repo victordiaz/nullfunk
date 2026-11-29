@@ -90,7 +90,6 @@ Every inference phase (`idle`, `loading`, `ready`, `thinking`, `generating`, `ap
                 │  • Distil Labs Cloud ──► Synthgen + LoRA Train -> GGUF   │
                 │  • Tavily Search ──────► Music theory / genre grounding  │
                 │  • Google Gemini ──────► Teacher baseline & hybrid DJ    │
-                │  • F13 Espresso ───────► Hardware renders & UI visuals   │
                 │  • Aikido Security ────► SAST, deps & secrets audit      │
                 └────────────────────────────┬─────────────────────────────┘
                                              │ Q4_K_M GGUF (~520 MB – 1.2 GB)
@@ -194,6 +193,6 @@ Used for deterministic MIDI clip authoring, `.mid` export, and DAW MCP tools (`d
 
 1. **Zero Unsafe Rust:** `#![forbid(unsafe_code)]` across the audio engine and CLI.
 2. **Untrusted LLM Defense-in-Depth:** Every field of `DjDirective` and `MusicPattern` is strictly validated and clamped inside `src/schema.rs` before reaching DSP filters or oscillators—malformed or adversarial model output can never trigger panics, NaN/Inf audio blowups, filter self-oscillation spikes (`filter_resonance <= 0.85`), or DoS loops.
-3. **Strict Secret Hygiene:** Zero hardcoded API keys; all optional online keys (`GEMINI_API_KEY`, `TAVILY_API_KEY`, `F13_API_KEY`) load from environment variables (`.env` gitignored).
+3. **Strict Secret Hygiene:** Zero hardcoded API keys; all optional online keys (`GEMINI_API_KEY`, `TAVILY_API_KEY`) load from environment variables (`.env` gitignored).
 4. **True Airplane-Mode Operation:** Turning off Wi-Fi/Ethernet leaves the entire radio-synth, procedural engine, Radio DSP, and local Distil Labs DJ (`http://127.0.0.1:8080/v1/chat/completions`) running at 100% capability.
 5. **Continuous Verification:** Audited with **Aikido** SAST, dependency, and secret scanning (tracked in `SECURITY.md`).
