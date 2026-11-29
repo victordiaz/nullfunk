@@ -143,6 +143,7 @@ function setSynthOpen(open: boolean) {
   synthOpen = open;
   synthOverlay.classList.toggle('open', open);
   synthBackdrop.classList.toggle('open', open);
+  synthOverlay.inert = !open;
   synthOverlay.setAttribute('aria-hidden', String(!open));
   btnSynth.setAttribute('aria-expanded', String(open));
 }

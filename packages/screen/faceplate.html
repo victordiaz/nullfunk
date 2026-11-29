@@ -477,15 +477,18 @@
         bottom: max(12px, env(safe-area-inset-bottom, 0px));
         z-index: 24;
         pointer-events: none;
+        visibility: hidden;
         opacity: 0;
         transform: translateY(18px);
-        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
       }
 
       .synth.open {
+        visibility: visible;
         opacity: 1;
         transform: translateY(0);
         pointer-events: auto;
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
       }
 
       .synth-sheet {
@@ -838,7 +841,7 @@
 
       <!-- Slide-up Chamfered Synth Overlay (hidden by default) -->
       <div class="synth-backdrop" id="synth-backdrop"></div>
-      <section class="synth" id="synth-overlay" aria-label="Synth controls" aria-hidden="true">
+      <section class="synth" id="synth-overlay" aria-label="Synth controls" aria-hidden="true" inert>
         <div class="synth-sheet">
           <div class="synth-head">
             <div class="synth-station">
