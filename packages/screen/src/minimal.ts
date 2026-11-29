@@ -437,12 +437,20 @@ function drawDeckSphere(f: MinimalFrame, cx: number, cy: number, R: number) {
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(tilt), sinX = Math.sin(tilt);
   const cam = 3.2;
+  const lv = level(f.s.scope_wave);
   const radius = (theta: number, phi: number) => {
-    // mid bands, averaged, and faded to zero at the poles so the shape stays a clean blob
+    // organic blob: smooth 3D "noise" from a few drifting sine fields on the unit
+    // sphere (no seams at the poles), lumps grow with the music
+    const nx = Math.sin(theta) * Math.cos(phi);
+    const ny = Math.cos(theta);
+    const nz = Math.sin(theta) * Math.sin(phi);
+    const n1 = Math.sin(nx * 2.1 + t * 0.6) * Math.sin(ny * 2.4 - t * 0.45) * Math.sin(nz * 1.9 + t * 0.5);
+    const n2 = Math.sin(nx * 4.3 - t * 0.9 + ny * 1.7) * Math.cos(nz * 3.8 + t * 0.7);
+    const n3 = Math.sin((nx + ny + nz) * 6.5 + t * 1.6);
     const b0 = Math.min(BANDS - 3, 6 + Math.floor((theta / Math.PI) * 36));
     const v = Math.min(0.8, (spec[b0] + spec[b0 + 1] + spec[b0 + 2]) / 3);
-    const ripple = 0.5 + 0.5 * Math.sin(phi * 3 + t * 1.3 + theta * 2);
-    return pulse * (0.88 + v * 0.3 * ripple * Math.sin(theta));
+    const lump = n1 * 0.22 + n2 * (0.07 + lv * 0.12) + n3 * v * 0.06;
+    return pulse * (0.86 + lump + v * 0.12);
   };
   const proj = (theta: number, phi: number) => {
     const r = radius(theta, phi);

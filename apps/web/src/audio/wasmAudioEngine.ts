@@ -404,10 +404,12 @@ class WasmAudioEngine {
   }
 
   /** Silence (or restore) the output without stopping the engine. */
-  setMuted(muted: boolean): void {
+  /** Mute / unmute the synth; `fade` is the ramp time constant in seconds (≈ fade / 3 to settle). */
+  setMuted(muted: boolean, fade = 0.08): void {
+    if (this.muted === muted && fade !== 0.08) return; // film calls this every frame: only ramp on change
     this.muted = muted;
     if (this.gainNode && this.audioCtx) {
-      this.gainNode.gain.setTargetAtTime(muted ? 0 : radio.controls.volume, this.audioCtx.currentTime, 0.08);
+      this.gainNode.gain.setTargetAtTime(muted ? 0 : radio.controls.volume, this.audioCtx.currentTime, fade);
     }
   }
 

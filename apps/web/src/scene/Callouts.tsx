@@ -2,7 +2,7 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
-import { lineAt, NARRATION, tour } from '../film/tour';
+import { DEMO_PRESET_INPUT, lineAt, NARRATION, tour } from '../film/tour';
 import { sceneData } from './sceneData';
 
 /**
@@ -26,15 +26,13 @@ const D = 0.128; // half depth
 type V = [number, number, number];
 
 // ── which callouts show when ─────────────────────────────────────────────────
-type Group = 'dims' | 'json' | 'partners';
+type Group = 'json' | 'partners';
 const FILM_LINES: Record<Group, string[]> = {
-  dims: ['01'], // size callouts only open the film, then go away
-  json: [], // JSON overlays for Presets 01 & 02 render via CommercialOverlays
+  json: ['demo2'],
   partners: ['07'],
 };
 /** Opacity when exploring (outside the film) and how long it stays after entering (s). */
 const EXPLORE: Record<Group, { alpha: number; secs: number }> = {
-  dims: { alpha: 0.7, secs: 6 },
   json: { alpha: 0, secs: 0 },
   partners: { alpha: 0, secs: 0 },
 };
@@ -174,66 +172,25 @@ function Dimension({ a, b, ext, label, anim, color = WHITE, labelSide = 1 }: { a
   );
 }
 
-// ── the three callout groups ─────────────────────────────────────────────────
-function Dimensions() {
-  const anim = useGroupAnim('dims');
-  const y = FLOOR;
-  return (
-    <group>
-      {/* width, behind the device */}
-      <Dimension
-        anim={anim}
-        a={[-W, y, -D - 0.045]}
-        b={[W, y, -D - 0.045]}
-        ext={[
-          [[-W, y, -D - 0.006], [-W, y, -D - 0.055]],
-          [[W, y, -D - 0.006], [W, y, -D - 0.055]],
-        ]}
-        label="300"
-        labelSide={-1}
-      />
-      {/* depth, along the left side */}
-      <Dimension
-        anim={anim}
-        a={[-W - 0.045, y, D]}
-        b={[-W - 0.045, y, -D]}
-        ext={[
-          [[-W - 0.006, y, D], [-W - 0.055, y, D]],
-          [[-W - 0.006, y, -D], [-W - 0.055, y, -D]],
-        ]}
-        label="256"
-      />
-      {/* height of the tall back edge, standing at the back-right corner */}
-      <DrawLine anim={anim} points={[[W + 0.03, 0, -D], [W + 0.03, 0.061, -D]]} />
-      <DrawLine anim={anim} opacity={0.8} delay={0.5} points={[[W + 0.025, 0.061, -D], [W + 0.035, 0.061, -D]]} />
-      <DrawLine anim={anim} opacity={0.8} delay={0.5} points={[[W + 0.025, 0, -D], [W + 0.035, 0, -D]]} />
-      <FadeText anim={anim} appear={1.1} opacity={0.8} font={MONO} fontSize={0.0075} color={WHITE} anchorX="left" anchorY="middle" position={[W + 0.038, 0.03, -D]}>
-        61
-      </FadeText>
-      <FadeText anim={anim} appear={1.4} opacity={0.45} font={MONO} fontSize={0.0055} color={WHITE} anchorX="left" anchorY="middle" position={[-W - 0.03, y, D + 0.045]} rotation={FLAT} letterSpacing={0.08}>
-        NULLFUNK NF-01 / REV.B · 1:1
-      </FadeText>
-    </group>
-  );
-}
+// ── the callout groups ─────────────────────────────────────────────────
 
 const JSON_LINES: { text: string; hi?: boolean }[] = [
   { text: '{' },
-  { text: '  "station_name": "BRINE & MOSS RELAY",' },
+  { text: '  "station_name": "DESERT RELAY // MAQAM BAYATI",' },
   { text: '  "genre": "downtempo",', hi: true },
-  { text: '  "bpm": 86,', hi: true },
-  { text: '  "key": "G minor",', hi: true },
-  { text: '  "energy": 0.44,' },
-  { text: '  "mutation_rate": 0.32,' },
+  { text: '  "bpm": 92,', hi: true },
+  { text: '  "key": "D maqam bayati",', hi: true },
+  { text: '  "energy": 0.62,' },
+  { text: '  "mutation_rate": 0.48,' },
   { text: '  "filter_mode": "low_pass",' },
-  { text: '  "filter_cutoff": 2400.0,', hi: true },
-  { text: '  "filter_resonance": 0.28,' },
-  { text: '  "radio_static": 0.14,' },
-  { text: '  "tape_wear": 0.26,' },
-  { text: '  "delay_mix": 0.42,' },
-  { text: '  "reverb_mix": 0.48,' },
-  { text: '  "transition_bars": 4,' },
-  { text: '  "muted_roles": ["arp"]' },
+  { text: '  "filter_cutoff": 7200.0,', hi: true },
+  { text: '  "filter_resonance": 0.20,' },
+  { text: '  "radio_static": 0.09,' },
+  { text: '  "tape_wear": 0.28,' },
+  { text: '  "delay_mix": 0.44,' },
+  { text: '  "reverb_mix": 0.54,' },
+  { text: '  "transition_bars": 1,' },
+  { text: '  "muted_roles": []' },
   { text: '}' },
 ];
 
@@ -251,7 +208,7 @@ function JsonDirective() {
       {/* VOLUME → out past the text block → forward → into the filter_cutoff row */}
       <DrawLine anim={anim} color={ORANGE} opacity={0.6} delay={0.15} points={[[0.134, 0.07, -0.023], [0.29, 0.07, -0.023], [0.29, FLOOR, -0.023], [0.29, FLOOR, z0 + step * 8], [x0 + 0.205, FLOOR, z0 + step * 8]]} />
       <FadeText anim={anim} appear={0.6} font={MONO} fontSize={0.0085} color={ORANGE} anchorX="left" anchorY="middle" position={[x0, FLOOR, z0 - 0.022]} rotation={FLAT} letterSpacing={0.02}>
-        {'PROMPT  "salty green"  →  DjDirective'}
+        {`PROMPT  "${DEMO_PRESET_INPUT}"  →  DjDirective`}
       </FadeText>
       {JSON_LINES.map((l, i) => (
         <FadeText
@@ -277,6 +234,14 @@ function JsonDirective() {
   );
 }
 
+const COL = 0.15; // floor width of one partner column (m)
+const PARTNERS = [
+  { name: 'GOOGLE DEEPMIND', role: 'Built with Gemini + Antigravity · 3,500-row teacher set' },
+  { name: 'DISTIL LABS', role: 'Distilled into a 378 MB offline DJ (Qwen3-0.6B)' },
+  { name: 'TAVILY', role: '28 genres + microtonal scales, live theory research' },
+  { name: 'AIKIDO', role: 'Code, dependency + secret security audit' },
+];
+
 function Partners() {
   const anim = useGroupAnim('partners');
   const zLine = D + 0.05;
@@ -294,12 +259,26 @@ function Partners() {
         label="300"
         labelSide={-1}
       />
-      <FadeText anim={anim} appear={0.9} font={SANS} fontSize={0.021} color={WHITE} anchorX="center" anchorY="middle" position={[0, FLOOR, zLine + 0.034]} rotation={FLAT} letterSpacing={0.02}>
-        DISTIL LABS · GEMINI · TAVILY · F13 · AIKIDO
-      </FadeText>
-      <FadeText anim={anim} appear={1.6} opacity={0.5} font={MONO} fontSize={0.0062} color={WHITE} anchorX="center" anchorY="middle" position={[0, FLOOR, zLine + 0.062]} rotation={FLAT} letterSpacing={0.1}>
+      <FadeText anim={anim} appear={0.5} opacity={0.5} font={MONO} fontSize={0.0062} color={WHITE} anchorX="center" anchorY="middle" position={[0, FLOOR, zLine + 0.03]} rotation={FLAT} letterSpacing={0.14}>
         BUILT WITH THE BIG BERLIN HACK PARTNERS
       </FadeText>
+      {PARTNERS.map((p, i) => {
+        const x = (i - (PARTNERS.length - 1) / 2) * COL;
+        const z = zLine + 0.06;
+        const t = 0.9 + i * 0.3;
+        return (
+          <group key={p.name}>
+            {/* hairline column divider, like the UI's partner row */}
+            {i > 0 && <DrawLine anim={anim} delay={0.2 + i * 0.12} opacity={0.35} points={[[x - COL / 2, FLOOR, z - 0.006], [x - COL / 2, FLOOR, z + 0.05]]} />}
+            <FadeText anim={anim} appear={t} font={SANS} fontSize={0.0128} color={WHITE} anchorX="center" anchorY="top" position={[x, FLOOR, z]} rotation={FLAT} letterSpacing={0.03}>
+              {p.name}
+            </FadeText>
+            <FadeText anim={anim} appear={t + 0.25} opacity={0.62} font={MONO} fontSize={0.0058} color={WHITE} anchorX="center" anchorY="top" textAlign="center" maxWidth={COL - 0.02} lineHeight={1.45} position={[x, FLOOR, z + 0.02]} rotation={FLAT}>
+              {p.role}
+            </FadeText>
+          </group>
+        );
+      })}
     </group>
   );
 }
@@ -308,7 +287,6 @@ export function Callouts() {
   const { position, yawDeg } = sceneData.radio;
   return (
     <group position={position} rotation={[0, THREE.MathUtils.degToRad(yawDeg), 0]}>
-      <Dimensions />
       <JsonDirective />
       <Partners />
     </group>

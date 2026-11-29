@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { sceneData } from '../scene/sceneData';
+import { radio as radioStore } from '@nullfunk/screen';
 import { wasmAudio } from '../audio/wasmAudioEngine';
 
 /**
@@ -18,6 +19,7 @@ function pauseSynthForFilm() {
   ensureSynthRunning();
 }
 function resumeSynthAfterFilm() {
+  radioStore.setLayout('Mono Deck'); // the film borrows other screen modes for its demos
   wasmAudio.setMuted(false);
   ensureSynthRunning();
 }
@@ -37,6 +39,8 @@ export type CamMove =
   | 'imanolMedium'
   | 'dialMacro'
   | 'displayMacro'
+  | 'screenMacro'
+  | 'screenToImanol'
   | 'jsonRead'
   | 'victorMedium'
   | 'chassisSweep'
@@ -52,96 +56,36 @@ export type OverlayKind =
   | 'demo-dial'
   | 'demo-live-dial'
   | 'demo-prompt'
-  | 'json-preset-1'
-  | 'json-preset-2'
+  | 'json'
   | 'stack'
   | 'partners-ai'
   | 'partners'
   | 'targets'
   | 'outro';
 
-export type DemoCue = 'dial-sweep' | 'prompt-preset-1' | 'apply-preset-1' | 'apply-preset-2';
+export type DemoCue = 'dial-sweep' | 'prompt-preset' | 'apply-preset';
 
-export interface DemoPresetPair {
-  index: string;
-  file: string;
-  input: string;
-  footer: string;
-  directive: {
-    station_name: string;
-    dj_log: string;
-    genre: string;
-    bpm: number;
-    key: string;
-    energy: number;
-    mutation_rate: number;
-    filter_mode: string;
-    filter_cutoff: number;
-    filter_resonance: number;
-    radio_static: number;
-    tape_wear: number;
-    delay_mix: number;
-    reverb_mix: number;
-    transition_bars: number;
-    muted_roles: string[];
-  };
-}
-
-/** First two prerecorded offline SLM pairs from assets/demo-presets/ (no live LLM required). */
-export const DEMO_PRESET_1: DemoPresetPair = {
-  index: '01',
-  file: 'assets/demo-presets/01_chamber_classical.json',
-  input: 'rain on the cracked conservatory glass',
-  footer: 'Preset 01 · Chamber Classical (D harmonic minor) · Clamped in safe Rust',
-  directive: {
-    station_name: 'CONSERVATORY RUIN // CHAMBER',
-    dj_log:
-      'Glass roof intact over the recital hall. Acoustic piano, cello, and strings in D harmonic minor with cathedral reverb.',
-    genre: 'classical',
-    bpm: 94,
-    key: 'D harmonic minor',
-    energy: 0.5,
-    mutation_rate: 0.34,
-    filter_mode: 'low_pass',
-    filter_cutoff: 10200.0,
-    filter_resonance: 0.1,
-    radio_static: 0.06,
-    tape_wear: 0.18,
-    delay_mix: 0.14,
-    reverb_mix: 0.62,
-    transition_bars: 1,
-    muted_roles: ['drums', 'dub-stab'],
-  },
+/** Curated LLM input/output pair from assets/demo-presets/06_eastern_maqam_downtempo.json */
+export const DEMO_PRESET_INPUT = 'orange dust drifting across the dry basin';
+export const DEMO_PRESET_DIRECTIVE = {
+  station_name: 'DESERT RELAY // MAQAM BAYATI',
+  dj_log:
+    'Quarter-tone signal drifting across the dry basin. Tuning microtonal Maqam Bayati at 92 BPM with warm tape delay.',
+  genre: 'downtempo',
+  bpm: 92,
+  key: 'D maqam bayati',
+  energy: 0.62,
+  mutation_rate: 0.48,
+  filter_mode: 'low_pass',
+  filter_cutoff: 7200.0,
+  filter_resonance: 0.2,
+  radio_static: 0.09,
+  tape_wear: 0.28,
+  delay_mix: 0.44,
+  reverb_mix: 0.54,
+  transition_bars: 1,
+  muted_roles: [] as string[],
 };
-
-export const DEMO_PRESET_2: DemoPresetPair = {
-  index: '02',
-  file: 'assets/demo-presets/02_acid_reactor_303.json',
-  input: 'copper wire sparking in the bunker',
-  footer: 'Preset 02 · Acid Reactor 303 (A minor, 126 BPM) · Clamped in safe Rust',
-  directive: {
-    station_name: 'ACID REACTOR // 303 CORE',
-    dj_log:
-      'Reactor coolant humming at 126 BPM. Pushing 303 resonance into the red with crisp 909 hats and tight dub echoes.',
-    genre: 'acid-house',
-    bpm: 126,
-    key: 'A minor',
-    energy: 0.86,
-    mutation_rate: 0.56,
-    filter_mode: 'low_pass',
-    filter_cutoff: 9200.0,
-    filter_resonance: 0.54,
-    radio_static: 0.05,
-    tape_wear: 0.14,
-    delay_mix: 0.34,
-    reverb_mix: 0.2,
-    transition_bars: 1,
-    muted_roles: [],
-  },
-};
-
-/** Seconds inside demo2b spent typing Preset 02's input before revealing its JSON & applying audio. */
-export const DEMO_PRESET_2_PROMPT_SECS = 2.2;
 export type MusicCue = 'off' | 'bed' | 'swell' | 'fade';
 
 export interface Line {
@@ -182,7 +126,7 @@ export const NARRATION: Line[] = [
     act: 'INTRO',
     speaker: 'none',
     text: '',
-    secs: 4.0,
+    secs: 3.0,
     A: 'idle',
     B: 'idle',
     cam: 'introMacro',
@@ -196,7 +140,7 @@ export const NARRATION: Line[] = [
     act: 'THE WHY',
     speaker: 'A',
     text: "Hi, I'm Victor. Imagine all the satellites and broadcast towers are gone, and this weathered box is the last radio left. This is NULLFUNK NF-01.",
-    secs: 11.0,
+    secs: 11.9,
     A: 'open',
     B: 'listen',
     present: 'A',
@@ -211,7 +155,7 @@ export const NARRATION: Line[] = [
     act: 'THE WHY',
     speaker: 'B',
     text: "I'm Imanol. Cloud music models stop working the second you lose signal, and asking a local model to write raw MIDI is slow. So we split the job.",
-    secs: 10.5,
+    secs: 8.9,
     A: 'agree',
     B: 'passionate',
     present: 'B',
@@ -226,7 +170,7 @@ export const NARRATION: Line[] = [
     act: 'THE WHAT',
     speaker: 'A',
     text: 'A pure Rust audio engine generates endless music across twenty-eight genres right on the device. Turn the dial, and every station is synthesized live.',
-    secs: 11.0,
+    secs: 10.6,
     A: 'rightOpen',
     B: 'listen',
     present: 'A',
@@ -242,10 +186,10 @@ export const NARRATION: Line[] = [
     act: 'LIVE DEMO',
     speaker: 'none',
     text: '',
-    secs: 6.0,
+    secs: 7.2,
     A: 'listen',
     B: 'agree',
-    cam: 'displayMacro',
+    cam: 'screenMacro',
     overlay: 'demo-live-dial',
     demoCue: 'dial-sweep',
     music: 'off',
@@ -255,44 +199,30 @@ export const NARRATION: Line[] = [
     id: '04',
     act: 'THE WHAT',
     speaker: 'B',
-    text: 'You can also type a scene or a feeling. Watch how two short phrases turn into live JSON directives—completely offline.',
-    secs: 8.5,
+    text: 'You can also type a scene or a feeling. Watch what happens when we type orange dust drifting across the dry basin.',
+    secs: 9.0,
     A: 'listen',
     B: 'raised',
     present: 'B',
-    cam: 'displayMacro',
+    cam: 'screenToImanol',
     audio: 'audio/narration/line-04.mp3',
     sfx: 'audio/sfx/holo-chime.mp3',
     overlay: 'demo-prompt',
-    demoCue: 'prompt-preset-1',
+    demoCue: 'prompt-preset',
     music: 'bed',
     bokeh: 1.7,
   },
   {
-    id: 'demo2a',
-    act: 'LIVE DEMO · 01',
+    id: 'demo2',
+    act: 'LIVE DEMO',
     speaker: 'none',
     text: '',
     secs: 7.5,
     A: 'agree',
     B: 'open',
-    cam: 'chassisSweep',
-    overlay: 'json-preset-1',
-    demoCue: 'apply-preset-1',
-    music: 'off',
-    bokeh: 1.8,
-  },
-  {
-    id: 'demo2b',
-    act: 'LIVE DEMO · 02',
-    speaker: 'none',
-    text: '',
-    secs: 8.5,
-    A: 'open',
-    B: 'agree',
-    cam: 'displayMacro',
-    overlay: 'json-preset-2',
-    demoCue: 'apply-preset-2',
+    cam: 'jsonRead',
+    overlay: 'json',
+    demoCue: 'apply-preset',
     music: 'off',
     bokeh: 1.8,
   },
@@ -301,7 +231,7 @@ export const NARRATION: Line[] = [
     act: 'THE HOW',
     speaker: 'A',
     text: 'Under the hood, one safe Rust codebase with zero unsafe code compiles to WebAssembly for this 3D studio, to a desktop app, and to a native Android library.',
-    secs: 11.0,
+    secs: 12.1,
     A: 'chat',
     B: 'agree',
     present: 'A',
@@ -316,7 +246,7 @@ export const NARRATION: Line[] = [
     act: 'THE HOW',
     speaker: 'B',
     text: 'We built the whole project using Google DeepMind models and the Antigravity agent. Gemini also generated our training set, which we distilled with Distil Labs into a 378 megabyte offline DJ.',
-    secs: 13.0,
+    secs: 13.7,
     A: 'listen',
     B: 'passionate',
     present: 'B',
@@ -331,7 +261,7 @@ export const NARRATION: Line[] = [
     act: 'PARTNERS',
     speaker: 'A',
     text: 'Tavily grounded our twenty-eight genres and microtonal scales with live music theory research, and Aikido audited our code and dependencies for security.',
-    secs: 11.0,
+    secs: 10.7,
     A: 'open',
     B: 'agree',
     cam: 'twoShotCalm',
@@ -346,7 +276,7 @@ export const NARRATION: Line[] = [
     act: 'OFFLINE',
     speaker: 'B',
     text: 'Put it in airplane mode on a laptop, a browser, or an Android phone in your pocket, and it keeps playing.',
-    secs: 8.0,
+    secs: 6.8,
     A: 'agree',
     B: 'open',
     present: 'B',
@@ -361,12 +291,12 @@ export const NARRATION: Line[] = [
     act: 'OUTRO',
     speaker: 'A',
     text: 'The airwaves are dead. The radio plays on. Thanks for listening.',
-    secs: 5.5,
+    secs: 4.4,
     A: 'wave',
     B: 'wave',
     cam: 'pullbackWide',
     audio: 'audio/narration/line-09.mp3',
-    overlay: 'outro',
+    // no end slate yet: it comes in on the final beat, after the last word
     music: 'swell',
     bokeh: 0.9,
   },
@@ -375,7 +305,7 @@ export const NARRATION: Line[] = [
     act: 'OUTRO',
     speaker: 'none',
     text: '',
-    secs: 4.5,
+    secs: 4.0,
     A: 'idle',
     B: 'idle',
     cam: 'outroHold',
@@ -470,35 +400,10 @@ export function toggleTourMute() {
   notify();
 }
 
-export const IS_RENDER_MODE =
-  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render') === '1';
-
 export function seekTourTo(seconds: number) {
-  tour.now = Math.max(0, Math.min(TOUR_SECS - 0.001, seconds));
+  tour.now = Math.max(0, Math.min(TOUR_SECS - 0.05, seconds));
   tour.seekSeq += 1;
   notify();
-}
-
-// Deterministic headless video-render hook (?render=1)
-if (typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__nullfunkRender = {
-    get duration() {
-      return TOUR_SECS;
-    },
-    isReady: () => tour.sceneReady,
-    start: () => {
-      tour.active = true;
-      tour.started = true;
-      tour.paused = true;
-      tour.muted = true;
-      tour.now = 0;
-      notify();
-    },
-    seekTo: (t: number) => {
-      tour.now = Math.max(0, Math.min(TOUR_SECS - 0.001, t));
-      notify();
-    },
-  };
 }
 
 function subscribe(l: () => void) {
@@ -573,7 +478,9 @@ export function camPose(move: CamMove, rawU: number): CamPose {
     case 'imanolMedium': {
       // Calm 65mm medium portrait on Imanol + partial device silhouette
       const head = spotPosition('B').addScaledVector(UP, HEAD);
-      return { target: head, pos: at(head, 0.5 - 0.03 * u, 0.03, 0.14 + 0.03 * u), lens: 65, bokeh: 1.7 };
+      // frame Imanol with the device beside him (device is toward +SIDE)
+      const target = at(head, 0, -0.045, 0.08);
+      return { target, pos: at(target, 0.9 - 0.05 * u, 0.12, -0.06 + 0.04 * u), lens: 50, bokeh: 1.3 };
     }
     case 'dialMacro': {
       // Precision macro slider over the TUNE and VOLUME knobs
@@ -585,15 +492,35 @@ export function camPose(move: CamMove, rawU: number): CamPose {
       const target = at(C, 0.14 + 0.06 * u, 0.03, 0.1);
       return { target, pos: at(target, 0.52 + 0.06 * u, 0.46 + 0.04 * u, 0.12 + 0.06 * u), lens: 50, bokeh: 1.2 };
     }
+    case 'screenMacro': {
+      // Tight on the live screen with the backlit keys 1-6 behind it, slow drift right
+      const target = at(C, -0.025, 0.045, 0.02 + 0.02 * u);
+      return { target, pos: at(target, 0.46 - 0.03 * u, 0.42, -0.06 + 0.06 * u), lens: 50, bokeh: 1.4 };
+    }
+    case 'screenToImanol': {
+      // Hold on the screen while the prompt is typed, then ease over to Imanol
+      const a = camPose('screenMacro', 1);
+      const b = camPose('imanolMedium', rawU);
+      const w = smooth((rawU - 0.3) / 0.5);
+      return {
+        target: a.target.clone().lerp(b.target, w),
+        pos: a.pos.clone().lerp(b.pos, w),
+        lens: a.lens + (b.lens - a.lens) * w,
+        bokeh: a.bokeh + (b.bokeh - a.bokeh) * w,
+      };
+    }
     case 'jsonRead': {
       // Slow drift over the DjDirective lying on the floor, the knobs at the top of frame
-      const target = at(C, 0.27 + 0.04 * u, 0.0, 0.15);
-      return { target, pos: at(target, 0.44 - 0.04 * u, 0.6, 0.03 + 0.04 * u), lens: 46, bokeh: 0.8 };
+      // centre of the floor JSON block; steep overhead so every line sits at one focus distance
+      const target = at(C, 0.31 + 0.02 * u, 0.0, 0.16);
+      return { target, pos: at(target, 0.26 - 0.03 * u, 0.82, 0.03 + 0.03 * u), lens: 42, bokeh: 0.35 };
     }
     case 'victorMedium': {
       // Calm portrait on Victor framed slightly left, JSON card clean on the right
       const head = spotPosition('A').addScaledVector(UP, HEAD);
-      return { target: at(head, 0, 0, -0.03), pos: at(head, 0.52 - 0.03 * u, 0.03, -0.16 - 0.03 * u), lens: 62, bokeh: 1.6 };
+      // frame Victor with the device beside him (device is toward −SIDE)
+      const target = at(head, 0, -0.045, -0.08);
+      return { target, pos: at(target, 0.9 - 0.05 * u, 0.12, 0.06 - 0.04 * u), lens: 50, bokeh: 1.3 };
     }
     case 'chassisSweep': {
       // Low lateral track along the engraved left wall (NULLFUNK), toward the minijack
@@ -602,8 +529,8 @@ export function camPose(move: CamMove, rawU: number): CamPose {
     }
     case 'twoShotCalm': {
       // Rise over the front so the partners set flat on the floor read, presenters either side
-      const target = at(C, 0.12, 0.04, 0);
-      return { target, pos: at(target, 0.72 - 0.05 * u, 0.5 + 0.04 * u, -0.04 + 0.08 * u), lens: 44, bokeh: 0.8 };
+      const target = at(C, 0.15, 0.04, 0);
+      return { target, pos: at(target, 0.74 - 0.05 * u, 0.5 + 0.04 * u, -0.04 + 0.08 * u), lens: 38, bokeh: 0.6 };
     }
     case 'heroLow': {
       // Steady low-angle hero shot that shows the wedge profile

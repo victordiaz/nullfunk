@@ -2,9 +2,8 @@ import { useEffect, useRef } from 'react';
 import { radio } from '@nullfunk/screen';
 import { wasmAudio } from '../audio/wasmAudioEngine';
 import {
-  DEMO_PRESET_1,
-  DEMO_PRESET_2,
-  DEMO_PRESET_2_PROMPT_SECS,
+  DEMO_PRESET_DIRECTIVE,
+  DEMO_PRESET_INPUT,
   lineAt,
   registerAudioUnlocker,
   tour,
@@ -222,70 +221,43 @@ export function TourAudio() {
         }
       }
 
-      // Live Rust WASM synth cues during dedicated offline demo windows (zero live LLM required)
+      // Live Rust WASM synth cues during dedicated demo windows
       const isLiveSynthWindow =
-        !tour.paused &&
-        !tour.muted &&
-        (line.demoCue === 'dial-sweep' || line.demoCue === 'apply-preset-1' || line.demoCue === 'apply-preset-2');
-      wasmAudio.setMuted(!isLiveSynthWindow);
+        !tour.paused && !tour.muted && (line.demoCue === 'dial-sweep' || line.demoCue === 'apply-preset');
+      wasmAudio.setMuted(!isLiveSynthWindow, 0.45); // ~1.5 s crossfade with the music bed
 
       if (line.demoCue === 'dial-sweep') {
-        const sub = local < 2.0 ? 'dial-0' : local < 4.0 ? 'dial-1' : 'dial-2';
+        // two stations, one switch, so each one is heard long enough to register
+        const sub = local < 3.6 ? 'dial-0' : 'dial-2';
         if (lastDemoStep.current !== sub) {
           lastDemoStep.current = sub;
           if (sub === 'dial-0') {
             radio.selectGenre('berlin-techno');
-            radio.setLayout('Wireframe');
-          } else if (sub === 'dial-1') {
-            radio.selectGenre('acid-house');
-            radio.setLayout('Spectrum');
           } else {
             radio.selectGenre('jazz');
           }
         }
-      } else if (line.demoCue === 'prompt-preset-1') {
-        if (lastDemoStep.current !== 'prompt-preset-1') {
-          lastDemoStep.current = 'prompt-preset-1';
+      } else if (line.demoCue === 'prompt-preset') {
+        if (lastDemoStep.current !== 'prompt-preset') {
+          lastDemoStep.current = 'prompt-preset';
           radio.setModelActivity({
             phase: 'thinking',
-            backend: 'OFFLINE DEMO PRESET',
-            modelName: 'Qwen3-0.6B v3 (Pair 01)',
-            detail: `Prompt: "${DEMO_PRESET_1.input}"`,
+            backend: 'LOCAL OFFLINE SLM',
+            modelName: 'Qwen3-0.6B v3 (378 MB)',
+            detail: `Prompt: "${DEMO_PRESET_INPUT}"`,
           });
         }
-      } else if (line.demoCue === 'apply-preset-1') {
-        if (lastDemoStep.current !== 'apply-preset-1') {
-          lastDemoStep.current = 'apply-preset-1';
-          wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_1.directive));
+      } else if (line.demoCue === 'apply-preset') {
+        if (lastDemoStep.current !== 'apply-preset') {
+          lastDemoStep.current = 'apply-preset';
+          wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_DIRECTIVE));
           radio.setLayout('OP-1 Rig');
           radio.setModelActivity({
             phase: 'ready',
-            backend: 'OFFLINE DEMO PRESET',
-            modelName: 'Qwen3-0.6B v3 (Pair 01)',
-            detail: `Active: ${DEMO_PRESET_1.directive.station_name} · ${DEMO_PRESET_1.directive.key}`,
+            backend: 'LOCAL OFFLINE SLM',
+            modelName: 'Qwen3-0.6B v3 (378 MB)',
+            detail: `Active: ${DEMO_PRESET_DIRECTIVE.station_name} · ${DEMO_PRESET_DIRECTIVE.key}`,
           });
-        }
-      } else if (line.demoCue === 'apply-preset-2') {
-        const sub = local < DEMO_PRESET_2_PROMPT_SECS ? 'prompt-preset-2' : 'apply-preset-2';
-        if (lastDemoStep.current !== sub) {
-          lastDemoStep.current = sub;
-          if (sub === 'prompt-preset-2') {
-            radio.setModelActivity({
-              phase: 'thinking',
-              backend: 'OFFLINE DEMO PRESET',
-              modelName: 'Qwen3-0.6B v3 (Pair 02)',
-              detail: `Prompt: "${DEMO_PRESET_2.input}"`,
-            });
-          } else {
-            wasmAudio.applyDirectiveJson(JSON.stringify(DEMO_PRESET_2.directive));
-            radio.setLayout('Spectrum');
-            radio.setModelActivity({
-              phase: 'ready',
-              backend: 'OFFLINE DEMO PRESET',
-              modelName: 'Qwen3-0.6B v3 (Pair 02)',
-              detail: `Active: ${DEMO_PRESET_2.directive.station_name} · ${DEMO_PRESET_2.directive.key}`,
-            });
-          }
         }
       } else if (lastDemoStep.current !== '') {
         lastDemoStep.current = '';

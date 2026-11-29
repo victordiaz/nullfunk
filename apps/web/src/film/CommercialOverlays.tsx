@@ -3,10 +3,7 @@ import { LaunchLogo } from './LaunchLogo';
 import { TvTower } from './TvTower';
 import { useProgress } from '@react-three/drei';
 import {
-  DEMO_PRESET_1,
-  DEMO_PRESET_2,
-  DEMO_PRESET_2_PROMPT_SECS,
-  IS_RENDER_MODE,
+  DEMO_PRESET_INPUT,
   lineAt,
   NARRATION,
   setTourActive,
@@ -19,51 +16,28 @@ import {
   useTourMuted,
   useTourPaused,
   useTourStarted,
-  type DemoPresetPair,
 } from './tour';
 
-interface JsonRow {
-  key?: string;
-  val: string;
-  highlight?: boolean;
-}
-
-function buildJsonLines(preset: DemoPresetPair, highlightKeys: Set<string>): JsonRow[] {
-  const d = preset.directive;
-  const shortLog = d.dj_log.length > 52 ? `${d.dj_log.slice(0, 49)}...` : d.dj_log;
-  const muted = d.muted_roles.length ? `[${d.muted_roles.map((r) => `"${r}"`).join(', ')}]` : '[]';
-  const rows: JsonRow[] = [
-    { val: '{' },
-    { key: 'station_name', val: `"${d.station_name}",` },
-    { key: 'genre', val: `"${d.genre}",` },
-    { key: 'bpm', val: `${d.bpm},` },
-    { key: 'key', val: `"${d.key}",` },
-    { key: 'energy', val: `${d.energy.toFixed(2)},` },
-    { key: 'mutation_rate', val: `${d.mutation_rate.toFixed(2)},` },
-    { key: 'filter_mode', val: `"${d.filter_mode}",` },
-    { key: 'filter_cutoff', val: `${d.filter_cutoff.toFixed(1)},` },
-    { key: 'filter_resonance', val: `${d.filter_resonance.toFixed(2)},` },
-    { key: 'radio_static', val: `${d.radio_static.toFixed(2)},` },
-    { key: 'tape_wear', val: `${d.tape_wear.toFixed(2)},` },
-    { key: 'delay_mix', val: `${d.delay_mix.toFixed(2)},` },
-    { key: 'reverb_mix', val: `${d.reverb_mix.toFixed(2)},` },
-    { key: 'transition_bars', val: `${d.transition_bars},` },
-    { key: 'muted_roles', val: `${muted},` },
-    { key: 'dj_log', val: `"${shortLog}"` },
-    { val: '}' },
-  ];
-  return rows.map((r) => (r.key && highlightKeys.has(r.key) ? { ...r, highlight: true } : r));
-}
-
-const PRESET_1_JSON_LINES = buildJsonLines(
-  DEMO_PRESET_1,
-  new Set(['genre', 'bpm', 'key', 'reverb_mix', 'muted_roles']),
-);
-
-const PRESET_2_JSON_LINES = buildJsonLines(
-  DEMO_PRESET_2,
-  new Set(['genre', 'bpm', 'key', 'energy', 'filter_resonance']),
-);
+const DEMO_JSON_LINES: { key?: string; val: string; highlight?: boolean }[] = [
+  { val: '{' },
+  { key: 'station_name', val: '"DESERT RELAY // MAQAM BAYATI",' },
+  { key: 'genre', val: '"downtempo",', highlight: true },
+  { key: 'bpm', val: '92,', highlight: true },
+  { key: 'key', val: '"D maqam bayati",', highlight: true },
+  { key: 'energy', val: '0.62,' },
+  { key: 'mutation_rate', val: '0.48,' },
+  { key: 'filter_mode', val: '"low_pass",' },
+  { key: 'filter_cutoff', val: '7200.0,', highlight: true },
+  { key: 'filter_resonance', val: '0.20,' },
+  { key: 'radio_static', val: '0.09,' },
+  { key: 'tape_wear', val: '0.28,' },
+  { key: 'delay_mix', val: '0.44,' },
+  { key: 'reverb_mix', val: '0.54,' },
+  { key: 'transition_bars', val: '1,' },
+  { key: 'muted_roles', val: '[],' },
+  { key: 'dj_log', val: '"Quarter-tone signal drifting across the dry basin..."' },
+  { val: '}' },
+];
 
 const PARTNERS = [
   { name: 'GOOGLE DEEPMIND', role: 'Built with Gemini & Antigravity + 3,500-Row Teacher Set', accent: '#8ab4ff' },
@@ -74,7 +48,6 @@ const PARTNERS = [
 
 const DIAL_STEPS = [
   { label: 'Preset 1 · Berlin Techno', detail: '132 BPM · ZDF Ladder + 909 Kit' },
-  { label: 'Preset 2 · Acid House 303', detail: '126 BPM · Resonant Filter Sweep' },
   { label: 'Preset 5 · Smoke Jazz', detail: '116 BPM · SoundFont2 Rhodes + Walking Bass' },
 ];
 
@@ -130,32 +103,17 @@ export function CommercialOverlays() {
     );
   }
 
-  // Progressive typing + JSON overlay state for Offline Presets 01 & 02 (zero live LLM required)
-  const isPreset1Json = line.overlay === 'json-preset-1';
-  const isPreset2Beat = line.overlay === 'json-preset-2';
-  const isPreset2Prompt = isPreset2Beat && tickState.local < DEMO_PRESET_2_PROMPT_SECS;
-  const isPreset2Json = isPreset2Beat && tickState.local >= DEMO_PRESET_2_PROMPT_SECS;
-
-  const activeJsonPreset = isPreset1Json ? DEMO_PRESET_1 : isPreset2Json ? DEMO_PRESET_2 : null;
-  const activeJsonLines = isPreset1Json ? PRESET_1_JSON_LINES : PRESET_2_JSON_LINES;
-  const jsonElapsed = isPreset1Json
-    ? tickState.local
-    : isPreset2Json
-      ? Math.max(0, tickState.local - DEMO_PRESET_2_PROMPT_SECS)
-      : 0;
-  const visibleJsonLines = activeJsonPreset
-    ? Math.min(activeJsonLines.length, Math.max(1, Math.floor(jsonElapsed * 4.2)))
+  // How many lines of the JSON directive to reveal progressively during Live Demo 2
+  // the directive is shown in 3D on the floor (scene/Callouts), so no boxed card here
+  const isJson = false as boolean;
+  const visibleJsonLines = isJson
+    ? Math.min(DEMO_JSON_LINES.length, Math.max(1, Math.floor(tickState.local * 3.4)))
     : 0;
-
-  const activeDialIdx = line.overlay === 'demo-live-dial' ? Math.min(2, Math.floor(tickState.local / 2.0)) : 0;
-
-  const typedPrompt1 =
+  const activeDialIdx = line.overlay === 'demo-live-dial' && tickState.local >= 3.6 ? 1 : 0;
+  const typedPrompt =
     line.overlay === 'demo-prompt'
-      ? DEMO_PRESET_1.input.slice(0, Math.max(1, Math.floor(Math.max(0, tickState.local - 1.8) * 9)))
+      ? DEMO_PRESET_INPUT.slice(0, Math.max(1, Math.floor(Math.max(0, tickState.local - 2.2) * 8)))
       : '';
-  const typedPrompt2 = isPreset2Prompt
-    ? DEMO_PRESET_2.input.slice(0, Math.max(1, Math.floor(tickState.local * 20)))
-    : '';
 
   return (
     <>
@@ -169,22 +127,20 @@ export function CommercialOverlays() {
             {fmtClock(tickState.now)} / {fmtClock(TOUR_SECS)}
           </span>
         </div>
-        {!IS_RENDER_MODE && (
-          <div className="cinema-controls">
-            <button onClick={toggleTourPause} title={paused ? 'Resume' : 'Pause'}>
-              {paused ? '▶' : '❚❚'}
-            </button>
-            <button onClick={startTourFilm} title="Restart film">
-              ↺
-            </button>
-            <button onClick={toggleTourMute} title={muted ? 'Unmute' : 'Mute'}>
-              {muted ? '🔇' : '🔊'}
-            </button>
-            <button className="cinema-exit" onClick={() => setTourActive(false)}>
-              Explore 3D
-            </button>
-          </div>
-        )}
+        <div className="cinema-controls">
+          <button onClick={toggleTourPause} title={paused ? 'Resume' : 'Pause'}>
+            {paused ? '▶' : '❚❚'}
+          </button>
+          <button onClick={startTourFilm} title="Restart film">
+            ↺
+          </button>
+          <button onClick={toggleTourMute} title={muted ? 'Unmute' : 'Mute'}>
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <button className="cinema-exit" onClick={() => setTourActive(false)}>
+            Explore 3D
+          </button>
+        </div>
       </div>
 
       {/* Intro Title Card */}
@@ -248,33 +204,25 @@ export function CommercialOverlays() {
         </aside>
       )}
 
-      {/* Act II — Synesthetic Prompt Typing (Offline Preset 01 & 02) */}
-      {(line.overlay === 'demo-prompt' || isPreset2Prompt) && (
-        <aside className="demo-callout" aria-label="Offline Mood Prompt">
-          <div className="demo-callout-kicker">
-            {isPreset2Prompt ? 'LIVE DEMO · OFFLINE PRESET 02 / 02' : 'LIVE DEMO · OFFLINE PRESET 01 / 02'}
-          </div>
-          <div className="demo-callout-title">
-            {isPreset2Prompt ? 'Next Mood Prompt (No Live LLM)' : 'Type a Scene or Feeling'}
-          </div>
+      {/* Act II — Synesthetic Prompt Typing */}
+      {line.overlay === 'demo-prompt' && (
+        <aside className="demo-callout" aria-label="Synesthetic Mood Prompt">
+          <div className="demo-callout-kicker">LIVE DEMO · FIELD LOG PROMPT</div>
+          <div className="demo-callout-title">Talk to the Radio with a Mood</div>
           <div className="json-prompt">
-            <span>PROMPT</span> &ldquo;{isPreset2Prompt ? typedPrompt2 : typedPrompt1}&rdquo;
+            <span>PROMPT</span> &ldquo;{typedPrompt}&rdquo;
           </div>
           <p className="demo-callout-body">
-            {isPreset2Prompt
-              ? 'Replaying prerecorded Qwen3-0.6B v3 pair 02 (assets/demo-presets/02_acid_reactor_303.json) — 100% offline.'
-              : '100% offline — zero cloud or live LLM required. Replaying prerecorded pairs from assets/demo-presets/.'}
+            Local offline SLM translates a two-word vibe into genre, tempo, modal scale, Radio DSP, and an in-world DJ log.
           </p>
         </aside>
       )}
 
-      {/* Live JSON Generation Card (Offline Presets 01 & 02) */}
-      {activeJsonPreset && (
-        <aside className="json-card" aria-label={`Live DjDirective JSON Preset ${activeJsonPreset.index}`}>
+      {/* Live JSON Generation Card (Live Demo 2) */}
+      {isJson && (
+        <aside className="json-card" aria-label="Live DjDirective JSON">
           <div className="json-header">
-            <span className="json-pill">
-              OFFLINE PRESET {activeJsonPreset.index} · QWEN3-0.6B V3
-            </span>
+            <span className="json-pill">LIVE DEMO · QWEN3-0.6B V3 · 378 MB</span>
             <span className="json-status">
               <span className="eq-bars" aria-hidden="true">
                 <i />
@@ -285,10 +233,10 @@ export function CommercialOverlays() {
             </span>
           </div>
           <div className="json-prompt">
-            <span>PROMPT</span> &ldquo;{activeJsonPreset.input}&rdquo;
+            <span>PROMPT</span> &ldquo;{DEMO_PRESET_INPUT}&rdquo;
           </div>
           <pre className="json-code">
-            {activeJsonLines.slice(0, visibleJsonLines).map((row, idx) => (
+            {DEMO_JSON_LINES.slice(0, visibleJsonLines).map((row, idx) => (
               <div key={idx} className={row.highlight ? 'json-row hi' : 'json-row'}>
                 {row.key ? (
                   <>
@@ -302,7 +250,7 @@ export function CommercialOverlays() {
               </div>
             ))}
           </pre>
-          <div className="json-footer">{activeJsonPreset.footer}</div>
+          <div className="json-footer">Preset 06 · Microtonal D maqam bayati · Clamped in safe Rust</div>
         </aside>
       )}
 
@@ -343,7 +291,8 @@ export function CommercialOverlays() {
       )}
 
       {/* Partner Ecosystem Strip */}
-      {line.overlay === 'partners' && (
+      {/* partners are laid out in 3D on the floor (scene/Callouts) */}
+      {false && line.overlay === 'partners' && (
         <section className="partners-overlay" aria-label="Hackathon Partners">
           <div className="partners-kicker">BUILT WITH BIG BERLIN HACK PARTNERS</div>
           <div className="partners-grid">
@@ -351,9 +300,9 @@ export function CommercialOverlays() {
               <div
                 key={p.name}
                 className="partner-card"
-                style={{ animationDelay: `${idx * 0.12}s`, borderTopColor: p.accent }}
+                style={{ animationDelay: `${idx * 0.12}s` }}
               >
-                <div className="partner-name" style={{ color: p.accent }}>
+                <div className="partner-name">
                   {p.name}
                 </div>
                 <div className="partner-role">{p.role}</div>

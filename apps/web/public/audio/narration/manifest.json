@@ -3,63 +3,63 @@
     "id": "01",
     "speaker": "A",
     "file": "audio/narration/line-01.mp3",
-    "duration": 7.0,
-    "text": "Meet the NF-01. A standalone radio that never needs a signal, because it composes its own music."
+    "duration": 11.6,
+    "text": "Hi, I'm Victor. Imagine all the satellites and broadcast towers are gone, and this weathered box is the last radio left. This is NULLFUNK NF-01."
   },
   {
     "id": "02",
     "speaker": "B",
     "file": "audio/narration/line-02.mp3",
-    "duration": 9.52,
-    "text": "No cloud, no streaming, no pre-recorded loops. Every note is synthesized live on the device by an endless audio engine written in pure Rust."
+    "duration": 8.52,
+    "text": "I'm Imanol. Cloud music models stop working the second you lose signal, and asking a local model to write raw MIDI is slow. So we split the job."
   },
   {
     "id": "03",
     "speaker": "A",
     "file": "audio/narration/line-03.mp3",
-    "duration": 9.64,
-    "text": "Turn the dial to explore twenty-eight genres \u2014 from Berlin techno and dub to bossa nova and late-night ambient \u2014 all generated in real time."
+    "duration": 10.2,
+    "text": "A pure Rust audio engine generates endless music across twenty-eight genres right on the device. Turn the dial, and every station is synthesized live."
   },
   {
     "id": "04",
     "speaker": "B",
     "file": "audio/narration/line-04.mp3",
-    "duration": 9.72,
-    "text": "Inside is a tiny language model fine-tuned with Distil Labs. Give it a mood, like salty green, and it directs the entire synthesizer offline."
+    "duration": 6.68,
+    "text": "You can also type a scene or a feeling. Watch what happens when we type orange dust drifting across the dry basin."
   },
   {
     "id": "05",
     "speaker": "A",
     "file": "audio/narration/line-05.mp3",
-    "duration": 12.64,
-    "text": "It emits a strict sixteen-field JSON directive \u2014 tempo, key, filter sweep, tape wear \u2014 and our Rust engine clamps every value so the sound stays musical."
+    "duration": 11.72,
+    "text": "Under the hood, one safe Rust codebase with zero unsafe code compiles to WebAssembly for this 3D studio, to a desktop app, and to a native Android library."
   },
   {
     "id": "06",
     "speaker": "B",
     "file": "audio/narration/line-06.mp3",
-    "duration": 8.88,
-    "text": "Warm analog static, vinyl crackle, and a custom OLED display give every frequency that tactile, post-apocalyptic broadcast feel."
+    "duration": 13.36,
+    "text": "We built the whole project using Google DeepMind models and the Antigravity agent. Gemini also generated our training set, which we distilled with Distil Labs into a 378 megabyte offline DJ."
   },
   {
     "id": "07",
     "speaker": "A",
     "file": "audio/narration/line-07.mp3",
-    "duration": 13.92,
-    "text": "Built with our hackathon partners: Distil Labs for on-device intelligence, Gemini as the teacher model, Tavily for music research, F13 for generative visuals, and Aikido for security."
+    "duration": 10.36,
+    "text": "Tavily grounded our twenty-eight genres and microtonal scales with live music theory research, and Aikido audited our code and dependencies for security."
   },
   {
     "id": "08",
     "speaker": "B",
     "file": "audio/narration/line-08.mp3",
-    "duration": 5.0,
-    "text": "From your laptop to an Android phone in your pocket, the entire stack runs completely offline."
+    "duration": 6.4,
+    "text": "Put it in airplane mode on a laptop, a browser, or an Android phone in your pocket, and it keeps playing."
   },
   {
     "id": "09",
     "speaker": "A",
     "file": "audio/narration/line-09.mp3",
-    "duration": 5.12,
-    "text": "The airwaves are dead. The radio plays on. This is NULLFUNK NF-01."
+    "duration": 3.92,
+    "text": "The airwaves are dead. The radio plays on. Thanks for listening."
   }
 ]

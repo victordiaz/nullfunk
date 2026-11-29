@@ -484,150 +484,81 @@ kbd {
   text-transform: uppercase;
 }
 
-/* ── Live JSON Directive Card (Beats 04 & 05) ──────────────────── */
-.json-card {
-  position: absolute;
-  top: 50%;
-  right: 4%;
-  transform: translateY(-54%);
-  width: min(410px, 42vw);
-  padding: 18px 20px;
-  border-radius: 12px;
-  background: rgba(8, 11, 14, 0.78);
-  border: 1px solid rgba(94, 242, 255, 0.22);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  z-index: 14;
-  pointer-events: none;
-  animation: slide-in-right 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
+/* ── Film callouts: flat text on a soft fade (no boxes) ─────────────
+   Grey mono kicker, white title, grey body, hairline steps. White only;
+   orange marks the one live thing. */
+.json-card { display: none; } /* the directive is shown in 3D on the floor */
 
-.json-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  margin-bottom: 10px;
-}
-.json-pill {
-  color: #5ef2ff;
-  font-weight: 600;
-}
 .json-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #8bf5b5;
-  font-weight: 600;
+  gap: 7px;
+  color: #f2efe9;
 }
-
-.eq-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 10px;
-}
-.eq-bars i {
-  display: block;
-  width: 2px;
-  background: #8bf5b5;
-  border-radius: 1px;
-  animation: eq-bounce 0.8s ease-in-out infinite alternate;
-}
-.eq-bars i:nth-child(1) { height: 5px; animation-delay: 0s; }
-.eq-bars i:nth-child(2) { height: 10px; animation-delay: 0.22s; }
-.eq-bars i:nth-child(3) { height: 6px; animation-delay: 0.44s; }
+.eq-bars i { background: var(--signal); }
 
 .json-prompt {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 12px;
-  color: #f0f6f8;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: rgba(94, 242, 255, 0.08);
-  border: 1px solid rgba(94, 242, 255, 0.16);
-  margin-bottom: 12px;
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  color: #f2efe9;
 }
 .json-prompt span {
-  color: #5ef2ff;
+  color: rgba(242, 239, 233, 0.45);
   font-size: 10px;
-  letter-spacing: 0.14em;
-  margin-right: 8px;
+  letter-spacing: 0.2em;
+  margin-right: 10px;
 }
 
-.json-code {
-  margin: 0;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 11.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.json-row {
-  padding: 1px 4px;
-  border-radius: 3px;
-}
-.json-row.hi {
-  background: rgba(94, 242, 255, 0.11);
-}
-.jk { color: #8ad8ff; }
-.jp { color: rgba(255, 255, 255, 0.42); }
-.jv { color: #f6e7c1; }
-
-.json-footer {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  color: rgba(190, 206, 214, 0.65);
-}
-
-/* ── Partner Ecosystem Strip (Beat 07) ─────────────────────────── */
+/* partners: one flat row of names */
 .partners-overlay {
   position: absolute;
-  top: 78px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(920px, 92%);
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 84px 6% 70px;
   text-align: center;
   z-index: 14;
   pointer-events: none;
+  background: linear-gradient(to bottom, rgba(6, 7, 9, 0.6), rgba(6, 7, 9, 0));
   animation: fade-in 0.6s ease both;
 }
-
+.partners-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: rgba(242, 239, 233, 0.5);
+  margin-bottom: 18px;
+}
 .partners-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0;
+  max-width: 1040px;
+  margin: 0 auto;
 }
 @media (max-width: 780px) {
   .partners-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
 .partner-card {
-  padding: 12px 12px 14px;
-  border-radius: 10px;
-  background: rgba(9, 12, 16, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-top: 2px solid #5ef2ff;
-  backdrop-filter: blur(14px);
+  padding: 2px 18px;
   text-align: left;
+  border-left: 1px solid rgba(242, 239, 233, 0.18);
   animation: card-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .partner-name {
-  font-family: 'Orbitron', sans-serif;
-  font-size: 11px;
+  font-family: var(--display, 'Orbitron', sans-serif);
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
+  color: #f2efe9 !important;
 }
 .partner-role {
-  margin-top: 5px;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: rgba(226, 234, 240, 0.8);
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(242, 239, 233, 0.6);
 }
 
 /* ── Cinema Subtitles: flat text over a soft bottom gradient ───── */
@@ -674,106 +605,90 @@ kbd {
   color: rgba(242, 239, 233, 0.6);
 }
 
-/* ── Live Demo & Act Callout Cards ─────────────────────────────── */
+/* ── Film act callouts: flat, top-right, on a soft corner fade ───── */
 .cinema-time {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
-  color: rgba(210, 224, 232, 0.72);
-  padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(242, 239, 233, 0.55);
+  padding-left: 10px;
+  border-left: 1px solid rgba(242, 239, 233, 0.16);
 }
 
 .demo-callout {
   position: absolute;
-  top: 78px;
-  right: 28px;
-  width: min(370px, 88vw);
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: rgba(9, 12, 16, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-top: 2px solid #5ef2ff;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+  top: 0;
+  right: 0;
+  width: min(520px, 92vw);
+  padding: 86px 40px 60px 90px;
   z-index: 14;
   pointer-events: none;
+  background: radial-gradient(120% 100% at 100% 0%, rgba(6, 7, 9, 0.66) 0%, rgba(6, 7, 9, 0.38) 45%, rgba(6, 7, 9, 0) 75%);
   animation: card-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
-.demo-callout.live {
-  border-top-color: #8bf5b5;
-}
-
 .demo-callout-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
-
 .demo-callout-kicker {
+  font-family: var(--mono);
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #5ef2ff;
+  color: rgba(242, 239, 233, 0.5);
 }
-
-.demo-callout.live .demo-callout-kicker {
-  color: #8bf5b5;
+.demo-callout .json-status {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
 }
-
 .demo-callout-title {
-  margin-top: 6px;
-  font-family: 'Orbitron', -apple-system, sans-serif;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #f4f8fa;
-}
-
-.demo-callout-body {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  line-height: 1.48;
-  color: rgba(224, 234, 240, 0.84);
-}
-
-.demo-steps {
   margin-top: 10px;
+  font-family: var(--display, 'Orbitron', sans-serif);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  color: #f2efe9;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
+}
+.demo-callout-body {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(242, 239, 233, 0.72);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
+}
+.demo-steps {
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 10px;
 }
-
 .demo-step {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  opacity: 0.55;
-  transition: opacity 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+  padding: 1px 0 1px 14px;
+  border-left: 1px solid rgba(242, 239, 233, 0.16);
+  opacity: 0.45;
+  transition: opacity 0.25s ease, border-color 0.25s ease;
 }
-
 .demo-step.active {
   opacity: 1;
-  background: rgba(94, 242, 255, 0.08);
-  border-color: rgba(94, 242, 255, 0.28);
+  border-left-color: #f2efe9;
 }
-
 .demo-step strong {
   display: block;
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-  color: #f4f8fa;
+  font-size: 13px;
+  font-weight: 500;
+  color: #f2efe9;
 }
-
 .demo-step span {
   display: block;
-  margin-top: 2px;
+  margin-top: 3px;
+  font-family: var(--mono);
   font-size: 11px;
-  line-height: 1.35;
-  color: rgba(206, 220, 228, 0.78);
+  line-height: 1.4;
+  color: rgba(242, 239, 233, 0.55);
 }
 
 @keyframes fade-in {
