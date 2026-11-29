@@ -38,9 +38,11 @@
 
 <br />
 
-<img src="assets/screenshots/web-nf01-explore.png" alt="NULLFUNK NF-01 3D Web Hardware Simulation & Holographic Presenters" width="100%" />
+<a href="https://www.loom.com/share/e87fbd0a271948d79fec520a4c91cf58">
+  <img src="assets/screenshots/web-film-hero.png" alt="NULLFUNK NF-01 3D Web Hardware Simulation &amp; Narrated Product Film" width="100%" />
+</a>
 
-<sub><strong>NF-01 Studio Simulation (<code>apps/web</code>):</strong> Brushed gunmetal wedge, 3:2 glass OLED driven by live Rust WebAssembly audio, tactile TUNE/VOLUME knobs, backlit preset keys 1–6, and holographic presenters.</sub>
+<sub><strong>NF-01 Studio Simulation &amp; Narrated 3D Film (<code>apps/web</code>):</strong> Brushed gunmetal wedge, 3:2 glass OLED driven by live Rust WebAssembly audio, tactile TUNE/VOLUME knobs, backlit preset keys 1–6, and holographic presenters. <a href="https://www.loom.com/share/e87fbd0a271948d79fec520a4c91cf58"><strong>▶ Watch the 2-minute live web demo on Loom</strong></a>.</sub>
 
 <br /><br />
 
@@ -74,28 +76,39 @@
 A **single pure-Rust workspace** (`crates/`) and a **shared OLED screen & 4-tier AI inference layer** (`packages/`) compile into **three complete, runnable applications** plus **publicly hosted offline DJ models**.
 
 ### 1. 3D Web Hardware Studio & Narrated Film (`apps/web`)
-> **"The presentation is the app."** Opens with a narrated product film featuring holographic Victor & Imanol presenters (voiced with local offline Chatterbox TTS), then hands straight into **Explore 3D** — a real-time studio simulation wired two-way to the live **708 KB Rust WebAssembly `AudioWorklet`** (`packages/wasm-pkg`).
+> **"The presentation is the app."** Opens with a narrated product film featuring holographic Victor & Imanol presenters (voiced with local offline Chatterbox TTS), then hands straight into **Explore 3D** — a real-time studio simulation wired two-way to the live **708 KB Rust WebAssembly `AudioWorklet`** (`packages/wasm-pkg`). **[▶ Watch the full 2-minute web demo on Loom](https://www.loom.com/share/e87fbd0a271948d79fec520a4c91cf58)**.
 
 - **Tactile 3D Hardware:** Drag the knurled chrome **TUNE** and matte-black **VOLUME** knobs with physical detent clicks, or tap backlit keys **1–6** (`berlin-techno`, `acid-house`, `dub-techno`, `synthwave`, `jazz`, `ambient`).
 - **Glass Synth Overlay (`TAB`):** Full 28-genre bank with family filters, 7 real-time Radio DSP faders, 5 audio-reactive OLED modes, 6 hardware color palettes, live model telemetry, and the Survivor Field Log prompt box.
 - **Zero-Setup Offline Audio:** Streams `TimGM6mb.sf2` SoundFont2 asynchronously into WASM and routes prompts through `@nullfunk/inference` (`local-llama` → WebGPU ONNX / WASM GGUF → instant 0 ms WASM director).
 
-<p align="center">
-  <img src="assets/screenshots/web-nf01-synth-overlay.png" alt="NULLFUNK NF-01 Glass Synth Overlay (TAB)" width="100%" />
-</p>
-
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/web-3d-detail-op1.png" alt="NF-01 3D Macro Detail — OP-1 Rig Amber OLED" width="100%" /><br />
-      <sub><strong>3D Macro Detail — <code>OP-1 RIG</code> · Amber OLED</strong><br />Spinning tape reels, ballistic VU meter, transducer cone &amp; 3D audio mesh behind beveled glass.</sub>
+      <img src="assets/screenshots/web-film-live-demo.png" alt="NF-01 3D Live Demo — Berlin Techno WASM Rust Synth" width="100%" /><br />
+      <sub><strong>Live 3D Hardware Demo — <code>BERLIN TECHNO</code> (WASM Rust Synth)</strong><br />Real-time audio-reactive wireframe mesh, waveform landscape &amp; 28-genre procedural audio.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/web-3d-detail-spectrum.png" alt="NF-01 3D Macro Detail — Spectrum VFD Cyan OLED" width="100%" /><br />
-      <sub><strong>3D Macro Detail — <code>SPECTRUM</code> · VFD Cyan OLED</strong><br />48-band real-time DFT spectrum analyzer, harmonic field wireframe &amp; live DSP telemetry.</sub>
+      <img src="assets/screenshots/web-film-json-directive.png" alt="NF-01 3D Blueprint — Live DjDirective JSON Projection" width="100%" /><br />
+      <sub><strong>Natural-Language Prompt → <code>DjDirective</code> JSON</strong><br /><code>"orange dust drifting across the dry basin"</code> steered into microtonal <code>D maqam bayati</code>.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/web-film-offline.png" alt="NF-01 3D Low-Angle Profile — 100% Airplane Mode" width="100%" /><br />
+      <sub><strong>100% Airplane Mode — <code>OP-1 RIG</code> OLED &amp; Weathered Chassis</strong><br />Knurled chrome encoder, rust patina chamfer, spinning tape reels &amp; ballistic VU meter.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/web-film-partners.png" alt="NF-01 3D Studio — Holographic Presenters &amp; BIG BERLIN HACK Partners" width="100%" /><br />
+      <sub><strong>Holographic Presenters &amp; Partner Blueprint Stage</strong><br />Google DeepMind · Distil Labs · Tavily · Aikido etched onto the interactive 3D studio floor.</sub>
     </td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="assets/screenshots/web-nf01-synth-overlay.png" alt="NULLFUNK NF-01 Glass Synth Overlay (TAB)" width="100%" /><br />
+  <sub><strong>Interactive Glass Synth Overlay (<code>TAB</code>):</strong> Full 28-genre bank, 7 live DSP faders, 5 OLED modes, 6 palettes &amp; Survivor Field Log.</sub>
+</p>
 
 ---
 
