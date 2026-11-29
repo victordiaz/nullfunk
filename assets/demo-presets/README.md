@@ -8,14 +8,14 @@ Each preset below is embedded directly as a 1-click **DEMO PRESETS** button in t
 
 | # | GUI Button | Human Input (what the listener types) | Resulting Sound / Mode | JSON File |
 |---|---|---|---|---|
-| 01 | `01 ACID 303` | `"copper wire sparking in the bunker"` | Punchy 126 BPM 303 Acid House (`A minor`) | [01_acid_reactor_303.json](01_acid_reactor_303.json) |
-| 02 | `02 FUNK` | `"found a warm tape under the floorboards"` | Groovy 108 BPM Soul Funk (`E dorian`) | [02_chrome_soul_funk.json](02_chrome_soul_funk.json) |
-| 03 | `03 DUB` | `"heavy fog over the flooded subway"` | Deep 76 BPM One-Drop Reggae Dub (`G minor`) | [03_kingston_reggae_dub.json](03_kingston_reggae_dub.json) |
-| 04 | `04 MAQAM` | `"orange dust drifting across the dry basin"` | Microtonal 92 BPM Downtempo (`D maqam bayati`, -50c) | [04_eastern_maqam_downtempo.json](04_eastern_maqam_downtempo.json) |
-| 05 | `05 JAZZ` | `"last candle in the empty lounge"` | Swung 116 BPM Smoke Jazz (`D dorian`, blues bends) | [05_smoke_jazz_club.json](05_smoke_jazz_club.json) |
-| 06 | `06 CLASSICAL` | `"rain on the cracked conservatory glass"` | Chamber Classical (`D harmonic minor`, drums muted) | [06_chamber_classical.json](06_chamber_classical.json) |
-| 07 | `07 AMBIENT` | `"3 AM ash snow, I can't sleep"` | Japanese `D hirajoshi` Ambient + Just Intonation shimmer | [07_ash_ambient_koto.json](07_ash_ambient_koto.json) |
-| 08 | `08 DRONE` | `"just the reactor hum keeping the frost back"` | Deep subterranean `C in-sen` Drone (58 BPM) | [08_monolith_drone.json](08_monolith_drone.json) |
+| 01 | `01 CLASSICAL` | `"rain on the cracked conservatory glass"` | Chamber Classical (`D harmonic minor`, drums muted) | [01_chamber_classical.json](01_chamber_classical.json) |
+| 02 | `02 ACID 303` | `"copper wire sparking in the bunker"` | Punchy 126 BPM 303 Acid House (`A minor`) | [02_acid_reactor_303.json](02_acid_reactor_303.json) |
+| 03 | `03 AMBIENT` | `"3 AM ash snow, I can't sleep"` | Japanese `D hirajoshi` Ambient + Just Intonation shimmer | [03_ash_ambient_koto.json](03_ash_ambient_koto.json) |
+| 04 | `04 JAZZ` | `"last candle in the empty lounge"` | Swung 116 BPM Smoke Jazz (`D dorian`, blues bends) | [04_smoke_jazz_club.json](04_smoke_jazz_club.json) |
+| 05 | `05 DRONE` | `"just the reactor hum keeping the frost back"` | Deep subterranean `C in-sen` Drone (58 BPM) | [05_monolith_drone.json](05_monolith_drone.json) |
+| 06 | `06 MAQAM` | `"orange dust drifting across the dry basin"` | Microtonal 92 BPM Downtempo (`D maqam bayati`, -50c) | [06_eastern_maqam_downtempo.json](06_eastern_maqam_downtempo.json) |
+| 07 | `07 FUNK` | `"found a warm tape under the floorboards"` | Groovy 108 BPM Soul Funk (`E dorian`) | [07_chrome_soul_funk.json](07_chrome_soul_funk.json) |
+| 08 | `08 DUB` | `"heavy fog over the flooded subway"` | Deep 76 BPM One-Drop Reggae Dub (`G minor`) | [08_kingston_reggae_dub.json](08_kingston_reggae_dub.json) |
 
 ---
 

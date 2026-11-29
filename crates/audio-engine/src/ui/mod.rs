@@ -79,52 +79,52 @@ struct DemoPreset {
 
 const DEMO_PRESETS: &[DemoPreset] = &[
     DemoPreset {
-        label: "01 ACID 303",
-        file: "01_acid_reactor_303.json",
-        prompt: "copper wire sparking in the bunker",
-        json: include_str!("../../../../assets/demo-presets/01_acid_reactor_303.json"),
-    },
-    DemoPreset {
-        label: "02 FUNK",
-        file: "02_chrome_soul_funk.json",
-        prompt: "found a warm tape under the floorboards",
-        json: include_str!("../../../../assets/demo-presets/02_chrome_soul_funk.json"),
-    },
-    DemoPreset {
-        label: "03 DUB",
-        file: "03_kingston_reggae_dub.json",
-        prompt: "heavy fog over the flooded subway",
-        json: include_str!("../../../../assets/demo-presets/03_kingston_reggae_dub.json"),
-    },
-    DemoPreset {
-        label: "04 MAQAM",
-        file: "04_eastern_maqam_downtempo.json",
-        prompt: "orange dust drifting across the dry basin",
-        json: include_str!("../../../../assets/demo-presets/04_eastern_maqam_downtempo.json"),
-    },
-    DemoPreset {
-        label: "05 JAZZ",
-        file: "05_smoke_jazz_club.json",
-        prompt: "last candle in the empty lounge",
-        json: include_str!("../../../../assets/demo-presets/05_smoke_jazz_club.json"),
-    },
-    DemoPreset {
-        label: "06 CLASSICAL",
-        file: "06_chamber_classical.json",
+        label: "01 CLASSICAL",
+        file: "01_chamber_classical.json",
         prompt: "rain on the cracked conservatory glass",
-        json: include_str!("../../../../assets/demo-presets/06_chamber_classical.json"),
+        json: include_str!("../../../../assets/demo-presets/01_chamber_classical.json"),
     },
     DemoPreset {
-        label: "07 AMBIENT",
-        file: "07_ash_ambient_koto.json",
+        label: "02 ACID 303",
+        file: "02_acid_reactor_303.json",
+        prompt: "copper wire sparking in the bunker",
+        json: include_str!("../../../../assets/demo-presets/02_acid_reactor_303.json"),
+    },
+    DemoPreset {
+        label: "03 AMBIENT",
+        file: "03_ash_ambient_koto.json",
         prompt: "3 AM ash snow, I can't sleep",
-        json: include_str!("../../../../assets/demo-presets/07_ash_ambient_koto.json"),
+        json: include_str!("../../../../assets/demo-presets/03_ash_ambient_koto.json"),
     },
     DemoPreset {
-        label: "08 DRONE",
-        file: "08_monolith_drone.json",
+        label: "04 JAZZ",
+        file: "04_smoke_jazz_club.json",
+        prompt: "last candle in the empty lounge",
+        json: include_str!("../../../../assets/demo-presets/04_smoke_jazz_club.json"),
+    },
+    DemoPreset {
+        label: "05 DRONE",
+        file: "05_monolith_drone.json",
         prompt: "just the reactor hum keeping the frost back",
-        json: include_str!("../../../../assets/demo-presets/08_monolith_drone.json"),
+        json: include_str!("../../../../assets/demo-presets/05_monolith_drone.json"),
+    },
+    DemoPreset {
+        label: "06 MAQAM",
+        file: "06_eastern_maqam_downtempo.json",
+        prompt: "orange dust drifting across the dry basin",
+        json: include_str!("../../../../assets/demo-presets/06_eastern_maqam_downtempo.json"),
+    },
+    DemoPreset {
+        label: "07 FUNK",
+        file: "07_chrome_soul_funk.json",
+        prompt: "found a warm tape under the floorboards",
+        json: include_str!("../../../../assets/demo-presets/07_chrome_soul_funk.json"),
+    },
+    DemoPreset {
+        label: "08 DUB",
+        file: "08_kingston_reggae_dub.json",
+        prompt: "heavy fog over the flooded subway",
+        json: include_str!("../../../../assets/demo-presets/08_kingston_reggae_dub.json"),
     },
 ];
 
