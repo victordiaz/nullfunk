@@ -31,6 +31,12 @@ class MainActivity : AppCompatActivity() {
         private const val FACEPLATE_URL =
             "https://appassets.androidplatform.net/assets/screen/index.html"
         private const val PRIMARY_MODEL_FILENAME = "nullfunk-dj-v3-qwen3-0.6b-q4.gguf"
+        private const val DJ_SYSTEM_PROMPT_V3_COMPACT =
+            "You are NULLFUNK NF-01, an offline post-apocalyptic radio-synth DJ. Given State and Request, output ONLY a single minified JSON object (no markdown, no prose):\n" +
+                "{\"s\":str<=36 callsign,\"l\":str<=95 evocative in-world radio line (NO DSP/BPM/Hz/filter jargon),\"g\":genre,\"b\":int 55-180,\"k\":key/mode,\"e\":0-1,\"m\":0-1,\"fm\":\"lp\"|\"hp\"|\"bp\"|\"nt\",\"fc\":80-18000,\"fr\":0-0.85,\"rs\":0-1,\"tw\":0-1,\"dm\":0-1,\"rm\":0-1,\"tb\":1-8,\"mr\":[optional muted roles]}\n" +
+                "Genres: ambient,dark-ambient,drone,classical,neo-classical,lofi-hiphop,jazz,bossa-nova,soul-funk,reggae-dub,downtempo,afrobeat,berlin-techno,minimal-techno,dub-techno,acid-house,house,deep-house,melodic-techno,synthwave,vaporwave,shoegaze,post-rock,rock,trap,dubstep,drum-and-bass,liquid-dnb.\n" +
+                "Roles: drums,bass,chords,pad,arp,lead,dub-stab (omit \"mr\" if none).\n" +
+                "Honor exact requested genre, modal key (e.g. D dorian, E phrygian, F lydian), BPM range, and tactical stem mutes (preserve genre on stay/keep edits)."
         private val AUTO_LOAD_MODEL_FILENAMES = listOf(
             "nullfunk-dj-v3-qwen3-0.6b-q4.gguf",
             "nullfunk-dj-v2-qwen3.5-0.8b-q4.gguf",
@@ -84,10 +90,19 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var latestWorldJson: String = ""
 
+    private fun activeBackendLabel(name: String = loadedModelName): String = when {
+        name.contains("0.6b", ignoreCase = true) -> "ON-DEVICE 0.6B"
+        name.contains("1.2b", ignoreCase = true) -> "ON-DEVICE 1.2B"
+        else -> "ON-DEVICE 0.8B"
+    }
+
+    private fun isCompactV3Model(name: String = loadedModelName): Boolean =
+        name.contains("v3", ignoreCase = true)
+
     @Synchronized
     private fun updateModelActivity(
         phase: String,
-        backend: String = if (modelLoaded.get()) "ON-DEVICE 0.8B" else "OFFLINE BRAIN",
+        backend: String = if (modelLoaded.get()) activeBackendLabel() else "OFFLINE BRAIN",
         modelName: String = if (modelLoaded.get()) loadedModelName else "radio-director",
         detail: String,
         startedAtMs: Long? = null,
@@ -262,12 +277,13 @@ class MainActivity : AppCompatActivity() {
             )
             return
         }
+        val label = activeBackendLabel(displayName)
         modelBusy.set(true)
-        modelStatusLabel = "LOADING 0.8B..."
+        modelStatusLabel = "LOADING..."
         val loadStartedAt = System.currentTimeMillis()
         updateModelActivity(
             phase = "loading",
-            backend = "ON-DEVICE 0.8B",
+            backend = label,
             modelName = displayName,
             detail = "Loading $displayName...",
             startedAtMs = loadStartedAt
@@ -280,12 +296,12 @@ class MainActivity : AppCompatActivity() {
             modelLoaded.set(ok)
             if (ok) {
                 loadedModelName = displayName
-                modelStatusLabel = "0.8B READY"
+                modelStatusLabel = "$label READY"
                 updateModelActivity(
                     phase = "ready",
-                    backend = "ON-DEVICE 0.8B",
+                    backend = label,
                     modelName = displayName,
-                    detail = "0.8B ready · ${dt}ms load",
+                    detail = "$displayName ready · ${dt}ms load",
                     startedAtMs = null,
                     lastLatencyMs = dt
                 )
@@ -369,33 +385,40 @@ class MainActivity : AppCompatActivity() {
             val startedAt = System.currentTimeMillis()
 
             if (modelLoaded.get() && !modelBusy.get()) {
+                val backendLabel = activeBackendLabel()
+                val compactV3 = isCompactV3Model()
                 modelBusy.set(true)
                 modelStatusLabel = "THINKING..."
                 updateModelActivity(
                     phase = "thinking",
-                    backend = "ON-DEVICE 0.8B",
+                    backend = backendLabel,
                     modelName = loadedModelName,
                     detail = "Thinking: \"$preview\"...",
                     startedAtMs = startedAt
                 )
                 try {
                     val promptEnvelope = JSONObject(AudioBridge.nativeBuildPrompt(cleaned))
-                    val systemPrompt = promptEnvelope.optString("system", "")
+                    val systemPrompt = if (compactV3) {
+                        DJ_SYSTEM_PROMPT_V3_COMPACT
+                    } else {
+                        promptEnvelope.optString("system", "")
+                    }
                     val userPrompt = promptEnvelope.optString("user", cleaned)
                     if (systemPrompt.isNotEmpty()) {
                         updateModelActivity(
                             phase = "generating",
-                            backend = "ON-DEVICE 0.8B",
+                            backend = backendLabel,
                             modelName = loadedModelName,
                             detail = "Generating: \"$preview\"...",
                             startedAtMs = startedAt
                         )
-                        val raw = LlamaBridge.nativeGenerate(systemPrompt, userPrompt, 320)
+                        val maxTokens = if (compactV3) 160 else 320
+                        val raw = LlamaBridge.nativeGenerate(systemPrompt, userPrompt, maxTokens)
                         val extracted = extractFirstJsonObject(raw)
                         if (extracted != null) {
                             updateModelActivity(
                                 phase = "applying",
-                                backend = "ON-DEVICE 0.8B",
+                                backend = backendLabel,
                                 modelName = loadedModelName,
                                 detail = "Applying directive...",
                                 startedAtMs = startedAt
@@ -403,12 +426,12 @@ class MainActivity : AppCompatActivity() {
                             val applied = AudioBridge.nativeApplyDirective(extracted)
                             val totalMs = System.currentTimeMillis() - startedAt
                             if (!applied.contains("\"error\"")) {
-                                modelStatusLabel = "0.8B READY"
+                                modelStatusLabel = "$backendLabel READY"
                                 updateModelActivity(
                                     phase = "ready",
-                                    backend = "ON-DEVICE 0.8B",
+                                    backend = backendLabel,
                                     modelName = loadedModelName,
-                                    detail = "On-device 0.8B ready",
+                                    detail = "$loadedModelName ready",
                                     startedAtMs = null,
                                     lastLatencyMs = totalMs
                                 )
