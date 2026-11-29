@@ -198,10 +198,13 @@ function attachBrowserWasmAssetsMiddleware(middlewares: {
       serveFileWithRange(req, res, entry.filePath, entry.mime);
       return;
     }
+    // Unknown model-runtime paths stop here; other /models/ files (the presenters'
+    // .glb holograms in public/models/) fall through to Vite's static server.
     if (
       rawUrl === '/wllama/wllama.wasm' ||
       rawUrl.startsWith('/ort/') ||
-      rawUrl.startsWith('/models/')
+      rawUrl.startsWith('/models/onnx-') ||
+      (rawUrl.startsWith('/models/') && rawUrl.endsWith('.gguf'))
     ) {
       res.statusCode = 404;
       res.end('Asset not found');
