@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { lineAt, SPEAKERS, tour } from '../tour';
+import { lineAt, SPEAKERS, tour, useTourStarted } from '../tour';
 
 /**
- * Subtitle overlay for the narrated tour: speaker + line, in sync with the tour clock
- * (advanced in the canvas by CameraRig; polled here once per animation frame).
+ * Minimal cinema subtitle bar synced to the Chatterbox voiceover.
  */
 export function Narration() {
+  const started = useTourStarted();
   const [index, setIndex] = useState(-1);
   const [progress, setProgress] = useState(0);
 
@@ -21,11 +21,12 @@ export function Narration() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  if (index < 0) return null;
+  if (!started || index < 0) return null;
   const { line } = lineAt(tour.now);
+  if (!line.text || line.speaker === 'none') return null;
+
   return (
     <div className="narration" aria-live="polite">
-      {/* keyed on the line, so each one fades in */}
       <div className="narration-line" key={index}>
         <span className={`narration-speaker speaker-${line.speaker}`}>{SPEAKERS[line.speaker]}</span>
         <p>{line.text}</p>
