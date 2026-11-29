@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
@@ -26,7 +26,6 @@ jobs:
         with:
           components: rustfmt
       - name: Check formatting
-        working-directory: labs/audio-engine
         run: cargo fmt --all -- --check
 
   check-and-test:
@@ -42,18 +41,13 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "labs/audio-engine -> target"
       - name: Clippy
-        working-directory: labs/audio-engine
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit & integration tests
-        working-directory: labs/audio-engine
-        run: cargo test --all-targets
+        run: cargo test --workspace --all-targets
       - name: Smoke test offline demo
-        working-directory: labs/audio-engine
         run: |
-          cargo run -- demo --style berlin-techno --out output/ci_smoke
+          cargo run -p nullfunk-audio-engine -- demo --style berlin-techno --out output/ci_smoke
           test -s output/ci_smoke.mid
           test -s output/ci_smoke.wav
 

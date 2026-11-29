@@ -270,28 +270,55 @@ pub const VALID_FILTER_MODES: &[&str] = &["low_pass", "high_pass", "band_pass", 
 pub const VALID_TRACK_ROLES: &[&str] =
     &["drums", "bass", "chords", "pad", "arp", "lead", "dub-stab"];
 
+/// Normalize compact v3 filter mode abbreviations (`lp`, `hp`, `bp`, `nt`) into canonical slugs.
+pub fn normalize_filter_mode(mode: &str) -> &str {
+    match mode {
+        "lp" => "low_pass",
+        "hp" => "high_pass",
+        "bp" => "band_pass",
+        "nt" => "notch",
+        other => other,
+    }
+}
+
 /// Canonical Autonomous Radio DJ directive contract shared between the Distil Labs SLM
-/// (`distil/job_description.json`, `distil/dj_train.jsonl`) and the NULLFUNK NF-01 Rust audio engine.
+/// (`distil/job_description.json`, `distil/dj_train.jsonl`, `distil/dataset_v3/`) and the
+/// NULLFUNK NF-01 Rust audio engine. Accepts both verbose v2 keys and compact v3 aliases.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DjDirective {
+    #[serde(alias = "s")]
     pub station_name: String, // non-empty, <= 64 chars
-    pub dj_log: String,       // non-empty, <= 200 chars (short post-apocalyptic DJ broadcast line)
-    pub genre: String,        // one of the 28 LiveGenre kebab-case slugs
+    #[serde(alias = "l")]
+    pub dj_log: String, // non-empty, <= 200 chars (short post-apocalyptic DJ broadcast line)
+    #[serde(alias = "g")]
+    pub genre: String, // one of the 28 LiveGenre kebab-case slugs
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub frequency_mhz: Option<f32>, // optional legacy FM field (87.5..=108.0); omitted in v2
-    pub bpm: u16,             // 55..=180
-    pub key: String,          // non-empty musical key e.g. "F minor"
-    pub energy: f32,          // 0.0..=1.0
-    pub mutation_rate: f32,   // 0.0..=1.0
-    pub filter_mode: String,  // "low_pass" | "high_pass" | "band_pass" | "notch"
-    pub filter_cutoff: f32,   // 80.0..=18000.0
+    pub frequency_mhz: Option<f32>, // optional legacy FM field (87.5..=108.0); omitted in v2/v3
+    #[serde(alias = "b")]
+    pub bpm: u16, // 55..=180
+    #[serde(alias = "k")]
+    pub key: String, // non-empty musical key e.g. "F minor"
+    #[serde(alias = "e")]
+    pub energy: f32, // 0.0..=1.0
+    #[serde(alias = "m")]
+    pub mutation_rate: f32, // 0.0..=1.0
+    #[serde(alias = "fm")]
+    pub filter_mode: String, // "low_pass"|"high_pass"|"band_pass"|"notch" (or v3 "lp"|"hp"|"bp"|"nt")
+    #[serde(alias = "fc")]
+    pub filter_cutoff: f32, // 80.0..=18000.0
+    #[serde(alias = "fr")]
     pub filter_resonance: f32, // 0.0..=0.85
-    pub radio_static: f32,    // 0.0..=1.0
-    pub tape_wear: f32,       // 0.0..=1.0
-    pub delay_mix: f32,       // 0.0..=1.0
-    pub reverb_mix: f32,      // 0.0..=1.0
-    pub transition_bars: u8,  // 1..=8
-    #[serde(default)]
+    #[serde(alias = "rs")]
+    pub radio_static: f32, // 0.0..=1.0
+    #[serde(alias = "tw")]
+    pub tape_wear: f32, // 0.0..=1.0
+    #[serde(alias = "dm")]
+    pub delay_mix: f32, // 0.0..=1.0
+    #[serde(alias = "rm")]
+    pub reverb_mix: f32, // 0.0..=1.0
+    #[serde(alias = "tb")]
+    pub transition_bars: u8, // 1..=8
+    #[serde(default, alias = "mr")]
     pub muted_roles: Vec<String>, // subset of "drums","bass","chords","pad","arp","lead","dub-stab"
 }
 
@@ -342,7 +369,7 @@ impl DjDirective {
         }
         check_f32_range("energy", self.energy, 0.0, 1.0)?;
         check_f32_range("mutation_rate", self.mutation_rate, 0.0, 1.0)?;
-        if !VALID_FILTER_MODES.contains(&self.filter_mode.as_str()) {
+        if !VALID_FILTER_MODES.contains(&normalize_filter_mode(&self.filter_mode)) {
             return Err(SchemaError::InvalidFilterMode(self.filter_mode.clone()));
         }
         check_f32_range("filter_cutoff", self.filter_cutoff, 80.0, 18_000.0)?;
@@ -366,7 +393,8 @@ impl DjDirective {
     /// and validate strictly before returning.
     pub fn parse_and_validate(raw: &str) -> Result<Self, SchemaError> {
         let trimmed = strip_code_fences(raw);
-        let directive: Self = serde_json::from_str(trimmed)?;
+        let mut directive: Self = serde_json::from_str(trimmed)?;
+        directive.filter_mode = normalize_filter_mode(&directive.filter_mode).to_string();
         directive.validate()?;
         Ok(directive)
     }
@@ -397,6 +425,8 @@ impl DjDirective {
         }
         self.energy = clamp_finite(self.energy, 0.0, 1.0, 0.65);
         self.mutation_rate = clamp_finite(self.mutation_rate, 0.0, 1.0, 0.45);
+        self.filter_mode = normalize_filter_mode(&self.filter_mode).to_string();
+        self.filter_mode = normalize_filter_mode(&self.filter_mode).to_string();
         if !VALID_FILTER_MODES.contains(&self.filter_mode.as_str()) {
             self.filter_mode = "low_pass".to_string();
         }

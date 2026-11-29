@@ -6,6 +6,11 @@ members = [
     "crates/nullfunk-wasm",
     "crates/nullfunk-android",
 ]
+exclude = [
+    "labs/audio-engine",
+    "labs/radio-director",
+    "labs/android-app/rust",
+]
 
 [profile.dev]
 opt-level = 1

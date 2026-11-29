@@ -14,20 +14,11 @@ use nullfunk_radio_director::world::WorldState;
 use serde_json::json;
 use std::sync::{Mutex, OnceLock};
 
+#[derive(Default)]
 struct DirectorBrain {
     world: WorldState,
     _scheduler: ShowScheduler,
     memory: DialMemory,
-}
-
-impl Default for DirectorBrain {
-    fn default() -> Self {
-        Self {
-            world: WorldState::default(),
-            _scheduler: ShowScheduler::default(),
-            memory: DialMemory::default(),
-        }
-    }
 }
 
 /// Wrapper around a headless `LiveEngine` (created via `start_with_sample_rate`, so any
